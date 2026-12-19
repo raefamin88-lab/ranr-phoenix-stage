@@ -1,0 +1,542 @@
+ { try { return alParse((JSON.parse(localStorage.getItem("hg_alert_marks") || "{}"))[me]); } catch (e) { return {}; } };
+const alSaveLocal = (me, m) => { try { const o = JSON.parse(localStorage.getItem("hg_alert_marks") || "{}"); o[me] = alFmt(m); localStorage.setItem("hg_alert_marks", JSON.stringify(o)); } catch (e) { /* storage may be off */ } };
+const alMine = (h, me) => (AT(h, "sensor.glass_alert_log", "log") || []).filter(a => String(a.to || "").includes(me));
+const alSeen = (h, me) => Date.parse(String(ST(h, ALSEEN[me]) || "").replace(" ", "T")) || 0;
+const alMarks = (h, me) => { const s = ST(h, ALMARK[me]); return s == null || s === "unknown" || s === "unavailable" ? alLocal(me) : alParse(s); };
+const alTone = a => { const t = (a.title || "") + " " + (a.msg || ""); if (/🔴/.test(t) || /overdrawn|safety|smoke|alarm|offline|left open|urgent|failed|can'?t reach/i.test(t)) return "r"; if (/🟡|needs you|approve|question|reply|waiting|\bdue\b|running low/i.test(t) || (Array.isArray(a.actions) && a.actions.some(x => !x.i))) return "y"; if (/🟢|✅|\bdone\b|approved|all good/i.test(t)) return "g"; return "b"; };
+const alSrc = a => { const t = String(a.tag || ""); if (/^ask-/.test(t)) return "a question (" + t.slice(4) + ")"; const m = /^agent-(.+)$/.exec(t); if (m) return m[1].replace(/-/g, " "); return t && !/^rp-/.test(t) ? t.replace(/[-_]/g, " ") : "Home Assistant"; };
+const alHidKey = "hg_alert_hidden";
+const alHid = () => { try { return new Set(JSON.parse(localStorage.getItem(alHidKey) || "[]")); } catch (e) { return new Set(); } };
+const alHidSave = s => { try { localStorage.setItem(alHidKey, JSON.stringify([...s].slice(-300))); } catch (e) { /* kept for this visit only */ } };
+const alUnread = (a, seen, marks) => { const k = marks[alId(a.t)]; return k === "r" ? false : k === "u" ? true : Date.parse(a.t) > seen; };
+const alCount = h => { const me = alWho(h), seen = alSeen(h, me), mk = alMarks(h, me); return alMine(h, me).filter(a => alUnread(a, seen, mk)).length; };
+const alTrim = (m, seen, log) => { const byId = new Map(log.map(a => [alId(a.t), a])); const out = {};
+  for (const [id, k] of Object.entries(m)) { const a = byId.get(id); if (!a) continue; const base = Date.parse(a.t) > seen; if ((k === "u") !== base) out[id] = k; }   // keep only marks that differ from the floor, and only for alerts still in the log
+  let s = alFmt(out); const ids = Object.keys(out).sort((x, y) => parseInt(x, 36) - parseInt(y, 36)); while (s.length > 255 && ids.length) { delete out[ids.shift()]; s = alFmt(out); } return out; };
+class HgAlerts extends HgEl {
+  connectedCallback() {
+    const nb = this.hasAttribute("data-page-scroll") && this.shadowRoot && this.shadowRoot.querySelector(".al-body");
+    if (nb && this._scY > 0) { const wantY = this._scY; nb.scrollTop = wantY;
+      requestAnimationFrame(() => { if (this.isConnected && nb.isConnected && this._scY === wantY && nb.scrollTop !== wantY) nb.scrollTop = wantY; }); }
+  }
+  renderV4() {   // glass5 g6: New / Today / Week (+ Hidden), 7 rows then ➕, tap = open (and mark read), ✕ hide with undo, the v3 reply / action buttons (actsHtml / act). Select mode and By type were retired in v4cleanup; all Alerts views scroll inside .al-body on the Alerts page.
+    const pageSc = this.hasAttribute("data-page-scroll");
+    const resetSc = !!this._resetSc; this._resetSc = false;
+    const ab0 = pageSc && this.shadowRoot && this.shadowRoot.querySelector(".al-body");
+    const keepY = !resetSc ? (ab0 && this.isConnected ? ab0.scrollTop : (this._scY || 0)) : 0;
+    if (resetSc) this._scY = 0;
+    const h = this._hass, me = alWho(h), tz = tzOf(h), raef = isRaef(h), RO = /zigbee|credits?|tally|receipt|kitchen table|\bhub\b/i;
+    const L = alMine(h, me).filter(a => raef || !RO.test((a.title || "") + " " + (a.msg || ""))), seen = this._seenOv != null ? this._seenOv : alSeen(h, me);
+    const hs = String(ST(h, ALMARK[me]) || ""), hsv = hs === "unknown" || hs === "unavailable" ? null : hs;
+    if (this._mk == null || (hsv != null && hsv !== this._hs && hsv !== alFmt(this._mk))) { this._mk = hsv != null ? alParse(hsv) : alLocal(me); this._hs = hsv; }
+    const mk = this._mk, isU = a => alUnread(a, seen, mk), hid = this._hid, today = ymd(new Date(), tz), wk0 = ymd(new Date(Date.now() - 6 * 864e5), tz);
+    const old = L.filter(a => alertIsOld(a) && !hid.has(alId(a.t))), vis = L.filter(a => !hid.has(alId(a.t)) && !alertIsOld(a)), nHid = L.filter(a => hid.has(alId(a.t))).length, unread = vis.filter(isU);
+    let f = this._f4 || "new"; if (f === "hid" && !nHid) f = "new"; if (f === "old" && !old.length) f = "new";
+    const shown = f === "new" ? unread : f === "today" ? vis.filter(a => ymd(new Date(a.t), tz) === today) : f === "week" ? vis.filter(a => ymd(new Date(a.t), tz) >= wk0) : f === "old" ? old : L.filter(a => hid.has(alId(a.t)));
+    const ord = shown.filter(a => alTone(a) === "r").concat(shown.filter(a => alTone(a) !== "r"));   // fitmore1: 🔴 rows first while keeping newest-first order within each group
+    const cut = this._moreA ? ord : ord.slice(0, 7);
+    const kindOf = a => { const t = (a.title || "") + " " + (a.msg || ""); return /bill|\bdue\b|\$|overdrawn|payment|rent|paid|budget|spend|owe/i.test(t) ? "money" : /house|heater|garage|door|bins?\b|light|plug|camera|alarm|smoke|battery|aircon|climate|washing|oven|power/i.test(t) ? "house" : ""; };
+    const rowH = a => { const id = alId(a.t), nw = isU(a), open = this._open === id, tn = alTone(a), st = { r: "bad", y: "soon", g: "ok", b: "info" }[tn], k = kindOf(a), strip = !raef && (k === "money" || k === "house"), isH = hid.has(id);
+      return `<div class="rl${nw ? " nw" : ""}${open ? " op" : ""}" data-al="${id}"${k ? ` data-kind="${k}"` : ""} role="button" tabindex="0" aria-expanded="${open}" style="--c:var(--${st})"><span class="ic" aria-hidden="true">${v4dot(st)}</span><span><div class="t">${esc(a.title || "Alert")}</div><div class="m">${esc(hm(new Date(a.t), tz))} · ${esc(alSrc(a))}${nw ? " · new" : ""}</div></span><span class="r">${strip ? "" : `<button type="button" class="tk" data-dx="${id}" aria-label="${isH ? "Bring back" : "Hide"}: ${esc(a.title || "Alert")}">${isH ? G4.up : G4.cross}</button>`}</span>`
+        + (open ? `<div class="am4">${esc(a.msg)}<span class="m">From ${esc(alSrc(a))}</span>${strip ? "" : this.actsHtml(a, tz)}</div>` : "") + `</div>`; };
+    const segs = [["new", "New " + unread.length], ["today", "Today"], ["week", "Week"]].concat(old.length ? [["old", "Old " + old.length]] : []).concat(nHid ? [["hid", "Hidden " + nHid]] : []);
+    const ALCSS = `:host([data-page-scroll]){display:flex;flex-direction:column;min-height:0}:host([data-page-scroll]) .v4{flex:1 1 auto;min-height:0}:host([data-page-scroll]) .v4>.hd{flex:none}.al-body{display:flex;flex-direction:column;gap:12px}:host([data-page-scroll]) .al-body{flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-bottom:80px}`;
+    v4me(this, `<style>${ALCSS}</style>` + v4hd("🔔 Alerts", "me", `<span>${unread.length ? unread.length + " new" : "all read"}</span>`, ME_PATH)
+      + `<div class="al-body"${pageSc ? " data-pg-scroll" : ""}>` + v4seg("Show", segs, f)
+      + (unread.length && f !== "hid" ? `<button type="button" class="pill" data-pop="readall" style="align-self:flex-start">✓ Mark all read</button>` : "")
+      + (f === "old" && old.length ? `<button type="button" class="pill" data-pop="clearold" style="align-self:flex-start">✓ Clear all ${old.length} old (hides them, nothing deleted)</button>` : "")
+      + (cut.length ? `<div>${cut.map(rowH).join("")}</div>` : v4calm(L.length ? "Nothing here" : "No alerts yet")) + v4more(ord.length - cut.length, "more") + `</div>`, "alerts");
+    const r = this.shadowRoot, nb = pageSc && r.querySelector(".al-body"); if (nb) { keepSc(nb, y => { this._scY = y; }); if (keepY) nb.scrollTop = keepY; }
+    const byId = new Map(L.map(a => [alId(a.t), a]));
+    r.querySelectorAll("[data-al]").forEach(el => { const go = () => { const id = el.dataset.al, a = byId.get(id); if (!a) return; const opening = this._open !== id; this._open = opening ? id : null; this._rp = null;
+        if (opening && isU(a)) { const m = Object.assign({}, this._mk); m[id] = "r"; this.writeMarks(me, m, Object.assign({}, this._mk), ""); } else this.touch(); };
+      el.addEventListener("click", ev => { if (ev.target.closest && (ev.target.closest(".am4") || ev.target.closest("[data-dx]"))) return; go(); });
+      el.addEventListener("keydown", ev => { if (ev.target.closest && ev.target.closest(".am4")) return; if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(); } }); });
+    r.querySelectorAll("[data-dx]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); const id = b.dataset.dx, a = byId.get(id); if (!a) return; const was = this._hid.has(id);
+      if (was) this._hid.delete(id); else { this._hid.add(id); if (this._open === id) this._open = null; } alHidSave(this._hid);
+      if (!was) { if (isU(a)) { const m = Object.assign({}, this._mk); m[id] = "r"; this.writeMarks(me, m, Object.assign({}, this._mk), ""); } HG.undoToast("Hidden: " + (a.title || "Alert"), () => { this._hid.delete(id); alHidSave(this._hid); this.touch(); }); }
+      this.touch(); }));
+    r.querySelectorAll(".ab").forEach(b => b.addEventListener("click", () => { const a = byId.get(b.dataset.id), x = a && a.actions[+b.dataset.k]; if (!x) return;
+      if (x.i) { this._rp = this._rp && this._rp.id === b.dataset.id ? null : { id: b.dataset.id, text: "" }; this.touch(); setTimeout(() => { const i = r.querySelector(".rpi"); if (i) i.focus(); }, 30); return; }
+      b.disabled = true; b.textContent = "Sending…"; this.act(a, x.a, null, x.t + " sent"); }));
+    r.querySelectorAll(".rpi").forEach(i => { i.addEventListener("input", () => { if (this._rp) this._rp.text = i.value; }); i.addEventListener("keydown", ev => { if (ev.key === "Enter") { ev.preventDefault(); const sb = r.querySelector(".rps"); if (sb) sb.click(); } }); });
+    r.querySelectorAll(".rps").forEach(b => b.addEventListener("click", () => { const a = byId.get(b.dataset.id), x = a && (a.actions || []).find(z => z.i), t = ((this._rp && this._rp.text) || "").trim(); if (!x) return; if (!t) { HG.toast("Type your reply first"); return; } b.disabled = true; b.textContent = "Sending…"; this.act(a, x.a, t, "Reply sent"); }));
+  }
+  onSeg(k) { this._f4 = k; this._moreA = false; this._resetSc = true; this.touch(); }
+  onPop(k) { if (k === "more") { this._moreA = true; this.touch(); } else if (k === "readall") this.readAll(); else if (k === "clearold") { const me = alWho(this._hass); alMine(this._hass, me).filter(alertIsOld).forEach(a => this._hid.add(alId(a.t))); alHidSave(this._hid); this._f4 = "new"; HG.toast("Old alerts cleared (still in Hidden)"); this.touch(); } }
+  watch() { return ["sensor.glass_alert_log", "sensor.glass_alert_status", ALSEEN.raef, ALSEEN.nusrat, ALMARK.raef, ALMARK.nusrat]; }
+  /* Raef 20/10 16:20: every alert shows the same buttons as its phone push; a press calls script.glass_alert_action {action, reply_text} (the person = the logged-in HA user).
+     Log entries hold push_id + actions[{a, t, i}]; sensor.glass_alert_status.answered{push_id: {by, at, choice, reply}} / answered_tags[] say who answered. */
+  actsHtml(a, tz) {
+    const h = this._hass, S = (h.states["sensor.glass_alert_status"] || {}).attributes || {}, ansd = S.answered || {}, tags = S.answered_tags || [], r = (a.push_id ? ansd[a.push_id] : null) || (a.tag && S.by_tag ? S.by_tag[a.tag] : null) || null;
+    const who = v => { v = String(v || ""); return v ? v[0].toUpperCase() + v.slice(1) : "someone"; }, tm = v => { const d = new Date(v); return isNaN(+d) ? "" : " " + hm(d, tz); };
+    if (r || (a.tag && tags.includes(a.tag))) {
+      if (!r) return `<div class="ax" style="color:var(--ok);font-weight:800">✓ Answered</div>`;
+      return `<div class="ax" style="color:var(--ok);font-weight:800">${r.reply ? "↩️ " + esc(who(r.by)) + " replied: " + esc(String(r.reply)) : "✓ " + esc(String(r.choice || "Answered")) + " by " + esc(who(r.by))}${esc(tm(r.at))}</div>`;
+    }
+    const acts = Array.isArray(a.actions) ? a.actions : []; if (!acts.length || Date.now() - Date.parse(a.t) > 48 * 3600000) return "";
+    const id = alId(a.t), open = this._rp && this._rp.id === id, btn = "min-height:48px;padding:0 16px;border-radius:999px;background:var(--s3);color:var(--tx);font-size:15px;font-weight:800";
+    return `<div class="ax" style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;gap:8px;flex-wrap:wrap">${acts.map((x, k) => `<button type="button" class="ab" data-id="${id}" data-k="${k}" style="${btn}${k === 0 && !x.i ? ";background:var(--ok);color:#0B1020" : ""}">${x.i ? "💬 " : ""}${esc(x.t || "Reply")}</button>`).join("")}</div>
+      ${open ? `<div style="display:flex;gap:8px"><input class="rpi" data-id="${id}" value="${esc(this._rp.text || "")}" enterkeyhint="send" autocomplete="off" aria-label="Your reply" placeholder="Type your reply" style="flex:1;min-width:0;min-height:48px;border-radius:16px;border:1px solid var(--line);background:var(--s3);color:var(--tx);font:700 16px Manrope,system-ui,sans-serif;padding:0 14px"><button type="button" class="rps" data-id="${id}" style="${btn};background:var(--info);color:#0B1020">Send</button></div>` : ""}</div>`;
+  }
+  async act(a, action, text, label) {
+    const h = this._hass, id = alId(a.t);
+    try { const d = { action }; if (text != null) d.reply_text = text; if (action === "REPLY" && a.tag) d.tag = a.tag;   /* the Android REPLY action needs the entry's tag */
+      await h.callService("script", "glass_alert_action", d); HG.toast(label || "Sent"); this._rp = null; this.touch(); }
+    catch (e) { HG.toast("Not sent: " + (e.message || e)); }
+  }
+  config() { this._open = null; this._hid = alHid(); this._rp = null; this._seenOv = null; this._mk = null; this._hs = null; this._sel = null; this._f = "all"; this._g = "day"; try { this._f = localStorage.getItem("hg_alert_filter") || "all"; this._g = localStorage.getItem("hg_alert_group") || "day"; } catch (e) { /* defaults */ } }
+  async writeMarks(me, m, prev, label) {
+    const h = this._hass, L = alMine(h, me), seen = this._seenOv != null ? this._seenOv : alSeen(h, me); m = alTrim(m, seen, L);
+    this._mk = m; this._hs = alFmt(m); alSaveLocal(me, m); this.touch();
+    const put = mm => h.callService("input_text", "set_value", { entity_id: ALMARK[me], value: alFmt(mm) });
+    try { await put(m); } catch (e) { HG.toast("Saved on this phone only: " + (e.message || e)); }
+    if (label) HG.undoToast(label, async () => { const p = alTrim(prev, seen, L); this._mk = p; this._hs = alFmt(p); alSaveLocal(me, p); this.touch(); try { await put(p); } catch (e) { /* kept locally */ } });
+  }
+  async readAll() {
+    const h = this._hass, me = alWho(h), tz = tzOf(h), p = n => String(n).padStart(2, "0"), d = new Date(), loc = new Date(d.toLocaleString("en-US", { timeZone: tz }));
+    const s = loc.getFullYear() + "-" + p(loc.getMonth() + 1) + "-" + p(loc.getDate()) + " " + p(loc.getHours()) + ":" + p(loc.getMinutes()) + ":" + p(loc.getSeconds());
+    this._seenOv = +d; this._mk = {}; this._hs = ""; alSaveLocal(me, {}); this.touch();
+    try { await h.callService("input_datetime", "set_datetime", { entity_id: ALSEEN[me], datetime: s }); await h.callService("input_text", "set_value", { entity_id: ALMARK[me], value: "" }); HG.toast("All read ✓"); }
+    catch (e) { this._seenOv = null; this.touch(); HG.toast("Not saved: " + (e.message || e)); }
+  }
+  render() {
+    return this.renderV4();
+  }
+}
+
+/* ------------------------------------------------------------------ Parity group 3 (18/10): Plants, Washing machine, TV control, Room humidity.
+   Same sensors as v1: binary_sensor.*_dry, sensor.*_soil_moisture, number.*_soil_warning; input_boolean.washing_running + input_number.washing_cycle_minutes + automation.washing_done_alert;
+   media_player.living_area_tv + switch.tv_plug; sensor.*_temperature_humidity. No new data paths. */
+const humOf = (h, k) => { const e = HUM[k]; if (!e) return null; const v = parseFloat(ST(h, e)); return isNaN(v) ? null : Math.round(v); };
+const humChip = (h, k) => { const v = humOf(h, k); return v == null ? "" : `<span style="font-size:15px;font-weight:800;color:#7DD3FC" aria-label="humidity ${v} percent">💧 ${v}%</span>`; };
+const plantVoice = h => { const e = h.states[PLANT_VOICE]; return e ? String(e.state || "").toLowerCase().replace(/\s+/g, "").split(",").filter(Boolean) : ["kalanchoe"]; };   // helper missing = the package default
+const plantNone = { word: "none", off: true, isDry: false, soil: null, t: null, days: null, tag: "⚪", big: "No word from the plant", small: "The sensor has gone quiet. I won't guess." };
+function plantState(h, p) {   // word: fine | soon | now | none. A plant that is not on the voice list, or has no real soil number, is "none" with NO number (never the cached one).
+  const soilN = p.soil ? parseFloat(ST(h, p.soil)) : NaN, flag = p.need ? ST(h, p.need) : p.dry ? ST(h, p.dry) : null;
+  if (!plantVoice(h).includes(p.k) || isNaN(soilN) || (flag !== null && (!flag || flag === "unavailable" || flag === "unknown"))) return plantNone;
+  const soil = Math.round(soilN), tN = p.t ? parseFloat(ST(h, p.t)) : NaN, hi = p.need ? num(AT(h, p.need, "off_above"), 35) : null;
+  let word = flag === "on" ? "now" : p.need && soilN <= hi ? "soon" : "fine";
+  if (p.lim) { const L = p.lim, dryAt = L.dryEnt ? num(ST(h, L.dryEnt), L.dry) : L.dry;   // the plant's own lines (a silent plant never gets here: it returned plantNone above)
+    word = flag === "on" || soilN <= dryAt ? "now" : soilN <= dryAt + L.soon ? "soon" : soilN >= L.wet ? "wet" : "fine"; }
+  const dN = p.days ? parseFloat(ST(h, p.days)) : NaN, d = isNaN(dN) ? null : dN;
+  const mv = p.need ? parseFloat(AT(h, p.need, "minutes_since_value_change")) : NaN, stuck = !isNaN(mv) && mv > 720 ? " · number last moved " + Math.round(mv / 60) + " h ago" : "";
+  const wat = !p.days ? "" : d == null ? " · no watering seen yet" : d < 1 ? " · watered today" : " · watered " + Math.round(d) + (Math.round(d) === 1 ? " day ago" : " days ago");
+  const tail = word === "now" ? " · give it a drink" : word === "soon" ? " · getting dry" : word === "wet" ? " · too wet, let it drain" : wat;
+  return { word, off: false, isDry: word === "now", soil, t: isNaN(tN) ? null : tN, days: d, stuckH: stuck ? Math.round(mv / 60) : 0, tag: word === "now" ? "🔴" : word === "soon" || word === "wet" ? "🟡" : "🟢",
+    big: word === "now" ? "Water now" : word === "soon" ? "Water soon" : word === "wet" ? "Too wet" : "Fine", small: "soil " + soil + "%" + tail + stuck };
+}
+const plantsCard = h => {
+  const st = PLANTS.map(p => [p, plantState(h, p)]), kp = PLANTS[0], lo = num(AT(h, kp.need, "on_at_or_below"), 25), hi = num(AT(h, kp.need, "off_above"), 35);
+  return `<section class="c"><h2 class="o">🪴 Plants</h2>${st.map(([p, s]) => `<div class="row"><span style="font-size:28px" aria-hidden="true">${s.off ? "⚪" : "🪴"}</span><div class="t">${esc(p.n)}<span class="s">${esc(s.small)}${s.t != null ? " · " + s.t.toFixed(1) + "°" : ""}</span></div><span class="ok${s.word === "now" ? " bad" : s.word === "soon" ? " w" : s.off ? " nw" : ""}">${s.tag} ${s.big}</span></div>`).join("")}<span class="s">I flag Kalanchoe at ${lo}% and say OK again above ${hi}%. Those lines are a guess for now.</span></section>`;
+};
+function washState(h) {
+  const run = ST(h, "input_boolean.washing_running") === "on", tot = num(ST(h, "input_number.washing_cycle_minutes"), 55);
+  if (run) { const since = Date.parse((h.states["input_boolean.washing_running"] || {}).last_changed || ""), el = isNaN(since) ? 0 : (Date.now() - since) / 6e4; return { kind: "run", el, left: tot - el, tot, pct: Math.min(100, Math.max(0, 100 * el / tot)) }; }
+  const lt = AT(h, "automation.washing_done_alert", "last_triggered"), t = lt ? Date.parse(lt) : NaN;
+  if (!isNaN(t) && Date.now() - t < 10800000) { const hung = String(ST(h, "input_text.washing_hung_stamp") || "") === String(lt).slice(0, 60); if (!hung) return { kind: "done", stamp: String(lt).slice(0, 60), ago: Math.round((Date.now() - t) / 6e4) }; }
+  return { kind: "idle" };
+}
+const setHung = (h, stamp) => h.callService("input_text", "set_value", { entity_id: "input_text.washing_hung_stamp", value: String(stamp).slice(0, 60) });   // 19/10: shared by both phones. A new wash gives a new stamp, so it resets itself.
+const fmtMin = m => { m = Math.max(0, Math.round(m)); return m >= 60 ? Math.floor(m / 60) + " h " + (m % 60) + " min" : m + " min"; };
+function washCard(h) {
+  const W = washState(h);
+  const body = W.kind === "run" ? `<div class="t" style="font-size:18px;font-weight:800">Running · ${W.left > 1 ? "about " + fmtMin(W.left) + " left" : "should be finished"}<span class="s">started ${fmtMin(W.el)} ago · an estimate from the usual ${W.tot} min</span></div><div style="height:12px;border-radius:999px;background:var(--s3);overflow:hidden"><i style="display:block;height:100%;width:${W.pct.toFixed(0)}%;background:var(--house);border-radius:999px"></i></div>`
+    : W.kind === "done" ? `<div class="t" style="font-size:18px;font-weight:800">Done ✅<span class="s">finished ${fmtMin(W.ago)} ago</span></div><button type="button" id="wh" data-s="${esc(W.stamp)}" style="min-height:56px;border-radius:999px;background:var(--ok);color:#0B1020;font-size:18px;font-weight:800">🧺 Hung out ✓</button>`
+    : `<div class="t" style="font-size:18px;font-weight:800">Idle <span class="s">the machine isn't running</span></div>`;
+  return `<section class="c"><h2 class="o">🧺 Washing machine</h2>${body}</section>`;
+}
+
+/* ---- TV in the Living room sheet */
+function tvHtml(h, conf) {
+  const mp = h.states["media_player.living_area_tv"], pl = h.states["switch.tv_plug"]; if (!mp) return "";
+  const A = mp.attributes || {}, sf = num(A.supported_features), can = b => !!(sf & b), un = mp.state === "unavailable" || mp.state === "unknown", on = !un && mp.state !== "off";
+  const vol = A.volume_level == null ? null : Math.round(A.volume_level * 100), btn = (k, t, x) => `<button type="button" class="tvb" data-tv="${k}" ${x || ""} style="min-height:52px;border-radius:16px;background:var(--s3);font-size:16px;font-weight:800;color:var(--tx);padding:0 12px">${t}</button>`;
+  return `<section style="border-radius:22px;padding:16px;background:var(--s1);display:flex;flex-direction:column;gap:10px"><div class="hd"><h2 class="o" style="font-size:20px">📺 TV</h2><span class="s" style="font-weight:800">${un ? "asleep or not reachable" : on ? "on" : "off"}</span></div>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${can(128) ? btn("on", "🔌 Turn on", un ? "disabled" : "") : ""}${can(256) ? btn("off", "🔌 Turn off", un || !on ? "disabled" : "") : ""}</div>
+    ${can(4) ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">${btn("vm", "🔉 −", un || !on ? "disabled" : "")}<span class="o" style="font-size:24px;font-weight:700">${vol == null ? "–" : vol + "%"}</span>${btn("vp", "🔊 +", un || !on ? "disabled" : "")}</div>` : ""}
+    ${can(8) ? btn("mute", A.is_volume_muted ? "🔇 Muted · tap to unmute" : "🔇 Mute", un || !on ? "disabled" : "") : ""}
+    ${pl ? (conf ? `<div style="border-radius:16px;padding:12px;background:rgba(248,113,113,.14);display:flex;flex-direction:column;gap:8px"><b style="font-size:16px">Are you sure? ${pl.state === "on" ? "The TV loses its power." : "The TV gets its power back."}</b><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${btn("plugyes", "Yes, do it")}${btn("plugno", "Cancel")}</div></div>`
+      : btn("plug", "🔌 TV wall plug · " + (pl.state === "on" ? "on" : pl.state === "off" ? "off" : "offline") + " ›", pl.state === "unavailable" ? "disabled" : "")) : ""}</section>`;
+}
+function tvWire(w, h) {
+  const q = w.shadowRoot.querySelectorAll("[data-tv]"), E = "media_player.living_area_tv", mp = h.states[E], A = (mp && mp.attributes) || {};
+  q.forEach(b => b.addEventListener("click", () => {
+    const k = b.dataset.tv, v = A.volume_level == null ? .2 : A.volume_level;
+    if (k === "on") svc(h, "media_player", "turn_on", { entity_id: E });
+    else if (k === "off") svc(h, "media_player", "turn_off", { entity_id: E });
+    else if (k === "vm" || k === "vp") svc(h, "media_player", "volume_set", { entity_id: E, volume_level: Math.max(0, Math.min(1, Math.round((v + (k === "vp" ? .05 : -.05)) * 100) / 100)) });
+    else if (k === "mute") svc(h, "media_player", "volume_mute", { entity_id: E, is_volume_muted: !A.is_volume_muted });
+    else if (k === "plug") { w._tvc = true; w.touch(); }
+    else if (k === "plugno") { w._tvc = false; w.touch(); }
+    else if (k === "plugyes") { w._tvc = false; const on = ST(h, "switch.tv_plug") === "on"; askDo("TV wall plug " + (on ? "off" : "on"), on ? "Plug off" : "Plug on", "switch.turn_" + (on ? "off" : "on"), { entity_id: "switch.tv_plug" }); w.touch(); }
+  }));
+}
+
+/* ------------------------------------------------------------------ register */
+/* ================================================================== 18/10/2026 parity group 4 (Raef): Ask Claude, Bots page, Timers, camera motion, HA backup + Zigbee bridge. Same sensors/scripts as v1. */
+const botWho = h => (h.user && h.user.id === RAEF_UID) ? "raef" : "nusrat";
+const ASKW = ["input_text.claude_ask", "input_text.claude_last_answer", "input_boolean.claude_ask_enabled"];
+function askCard(h, draft, inSheet) {   // inSheet: the sheet title already says Ask Claude, so the card draws no second heading (hgdecide 12/11)
+  const on = ST(h, "input_boolean.claude_ask_enabled") === "on", last = String(ST(h, "input_text.claude_last_answer") || "");
+  const lastOk = last && !/^(unknown|unavailable)$/.test(last);
+  return `<section class="c" style="border:1px solid var(--me)">${inSheet ? "" : `<h2 class="o">🤖 Ask Claude</h2>`}
+    ${on ? `<div style="display:flex;gap:8px"><input id="aq" type="text" maxlength="255" value="${esc(draft || "")}" placeholder="Type a question…" aria-label="Ask Claude a question" style="flex:1;min-width:0;min-height:52px;border-radius:16px;border:1px solid var(--line);background:var(--s3);color:var(--tx);font:700 17px Manrope,system-ui,sans-serif;padding:0 14px;outline:none"><button type="button" id="as" style="min-width:84px;min-height:52px;border-radius:999px;background:var(--me);color:#0B1020;font-size:17px;font-weight:800">Send</button></div>
+    <span class="s">Goes to the next Claude sweep · the answer comes to your phone in about 2 hours · nothing is spent here</span>` : `<span class="s">⏸️ Ask Claude is switched off</span>`}
+    ${lastOk ? `<div class="row" style="border:0"><span aria-hidden="true" style="font-size:24px">💬</span><span class="t">${esc(last)}</span></div>` : ""}</section>`;
+}
+function askWire(el, h) {
+  const r = el.shadowRoot, i = r.getElementById("aq"), b = r.getElementById("as"); if (!i || !b) return;
+  i.addEventListener("input", () => { el._aq = i.value; });
+  b.addEventListener("click", async () => {
+    const q = (i.value || "").trim(); if (q.length < 3) { HG.toast("Type a question first"); return; }
+    b.disabled = true;
+    try { await h.callService("input_text", "set_value", { entity_id: "input_text.claude_ask", value: q.slice(0, 255) }); await h.callService("script", "claude_ask", { who: botWho(h) }); el._aq = ""; i.value = ""; HG.toast("Sent to Claude ✅ the answer comes to your phone"); }
+    catch (e) { HG.toast("Not sent: " + (e.message || e)); }
+    b.disabled = false;
+  });
+}
+
+const botAt = s => { s = String(s || ""); const m = s.match(/^(\d{4})-(\d\d)-(\d\d)[T ](\d\d:\d\d)/); return m ? m[3] + "/" + m[2] + " " + m[4] : s.slice(0, 16); };
+/* ---- Slice E2 (20/10, Tess; Raef 20/10 11:40): pause chips ⏸ 2 h / 1 day / till 6 am / 1 week / ▶︎ resume. Bots (house, planner, Fieldy live) go through script.bot_pause / bot_resume and
+   input_datetime.pause_until_<bot>; Controls automations go through script.lifeos_auto {entity, action, hours} (keeper switches them back on; sensor.lifeos_reports.paused has the time). */
+const PAUSE_BOT = { "input_boolean.house_bot_enabled": "house_bot", "input_boolean.planner_bot_enabled": "planner_bot", "input_boolean.fieldy_live_enabled": "fieldy_live" };
+const PAUSE_WATCH = Object.values(PAUSE_BOT).map(k => "input_datetime.pause_until_" + k).concat(["sensor.lifeos_reports"]);
+const pauseOk = e => !!PAUSE_BOT[e] || (/^automation\./.test(e) && !/z2m|heater|safety/.test(e));
+function pauseUntil(h, ent) {   // "YYYY-MM-DDTHH:MM" local, or ""
+  const k = PAUSE_BOT[ent];
+  if (k) { const st = ST(h, "input_datetime.pause_until_" + k); return st && /^20\d\d-/.test(st) && Date.parse(String(st).replace(" ", "T")) > Date.now() ? String(st).replace(" ", "T").slice(0, 16) : ""; }
+  const p = AT(h, "sensor.lifeos_reports", "paused"); const u = p && typeof p === "object" ? p[ent] : ""; return u && Date.parse(u) > Date.now() ? String(u).slice(0, 16) : "";
+}
+function pauseChips(h, ent) {
+  if (!pauseOk(ent) || (!PAUSE_BOT[ent] && !h.states["script.lifeos_auto"]) || (PAUSE_BOT[ent] && !h.states["script.bot_pause"])) return "";
+  const u = pauseUntil(h, ent), bs = "min-height:44px;padding:0 14px;border-radius:999px;background:var(--s3);color:var(--tx);font-size:14px;font-weight:800", a = `data-pe="${esc(ent)}"`;
+  if (u) return `<span class="s" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">⏸ paused until ${esc(wd(u.slice(0, 10)))} ${esc(t12(+u.slice(11, 13) * 60 + +u.slice(14, 16)))} <button type="button" ${a} data-ps="resume" style="${bs};background:var(--ok);color:#0B1020">▶︎ Resume now</button></span>`;
+  return `<span style="display:flex;gap:8px;flex-wrap:wrap;padding-top:6px">${[["⏸ 2 h", "2"], ["⏸ 1 day", "24"], ["⏸ till 6 am", "6am"], ["⏸ 1 week", "168"]].map(([l, v]) => `<button type="button" ${a} data-ps="${v}" style="${bs}">${l}</button>`).join("")}</span>`;
+}
+async function doPause(h, ent, spec, name) {
+  const k = PAUSE_BOT[ent], tz = tzOf(h), now = new Date(), d = ymd(now, tz), six = (hourOf(h, now) < 6 ? d : addDays(d, 1));
+  try {
+    if (spec === "resume") { if (k) await h.callService("script", "bot_resume", { bot: k }); else await h.callService("script", "lifeos_auto", { entity: ent, action: "resume" }); HG.toast(name + " is back on"); return; }
+    if (k) await h.callService("script", "bot_pause", spec === "6am" ? { bot: k, until: six + " 06:00:00" } : { bot: k, hours: +spec });
+    else { const hrs = spec === "6am" ? Math.max(1, Math.ceil((Date.parse(six + "T06:00:00Z") - Date.parse(d + "T" + lclock(now, tz) + ":00Z")) / 3600000)) : +spec; await h.callService("script", "lifeos_auto", { entity: ent, action: "pause", hours: Math.min(168, hrs) }); }
+    HG.undoToast(name + " paused " + (spec === "6am" ? "till 6 am" : spec === "2" ? "for 2 hours" : spec === "24" ? "for a day" : "for a week"), () => doPause(h, ent, "resume", name));
+  } catch (e) { HG.toast("Not paused: " + (e.message || e)); }
+}
+function pauseWire(root, h) {
+  root.querySelectorAll("[data-pe]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); const row = b.closest(".row"), t = row && row.querySelector(".t"), nm = ((t && t.firstChild && t.firstChild.textContent) || b.dataset.pe).trim(); doPause(h, b.dataset.pe, b.dataset.ps, nm); }));
+}
+
+/* 19/10 Controls: automations in groups. Heater safety is shown but never switchable. */
+const AUTOG = [["🛏️ KIDS: BEDTIME AND WAKE", /^automation\.kids_(bedtime|morning)/, false], ["🔔 REMINDERS", /^automation\.(bins_reminder|low_battery_alert|pantry_low_)/, false], ["🔥 HEATER SAFETY", /^automation\.heater_safety_/, true], ["📡 ZIGBEE WATCHERS", /^automation\.z2m_/, false]];
+/* Controls: timers + push times (v1 min/max kept, read from the helper itself) */
+const TIM = [["🔥", "Oil heater max", "input_number.oil_heater_max_hours", " h"], ["🛁", "Bathroom heater max", "input_number.bathroom_heater_max_hours", " h"], ["🚗", "Garage alert after", "input_number.garage_alert_minutes", " min"], ["💡", "Driveway light on for", "input_number.driveway_light_minutes", " min"]];
+const TIMD = [["☀️", "Morning push", "input_datetime.morning_push_time"], ["🌆", "Evening push", "input_datetime.evening_push_time"], ["🌙", "Quiet hours start", "input_datetime.quiet_hours_start"], ["🌅", "Quiet hours end", "input_datetime.quiet_hours_end"]];
+const t12 = m => { const hh = Math.floor(m / 60), mm = m % 60; return ((hh % 12) || 12) + ":" + String(mm).padStart(2, "0") + (hh < 12 ? " am" : " pm"); };
+function timersHtml(el, h, o) {
+  o = o || {};
+  const ov = el._tv = el._tv || {}, cur = (e, real) => { const o = ov[e]; return o && Date.now() - o.t < 8000 ? o.v : real; };
+  const stp = (e, d, t, st) => `<button type="button" class="sp" data-e="${e}" data-d="${d}"${st ? ' data-st="' + st + '"' : ""} data-t="${esc(t)}" aria-label="${d > 0 ? "More" : "Less"} ${esc(t)}" style="min-width:48px;min-height:48px;border-radius:999px;background:var(--s3);font-size:24px;font-weight:800">${d > 0 ? "+" : "−"}</button>`;
+  const nr = ([ic, t, e, u, st, dp]) => { const s = h.states[e]; if (!s || s.state === "unavailable") return ""; const v = cur(e, num(s.state)); return `<div class="row"><span aria-hidden="true">${ic}</span><div class="t">${esc(t)}</div>${stp(e, -1, t, st)}<b style="min-width:72px;text-align:center;font-size:18px">${esc(String(+v.toFixed(dp == null ? 1 : dp)))}${u}</b>${stp(e, 1, t, st)}</div>`; };
+  const dr = ([ic, t, e]) => { const s = h.states[e]; if (!s || s.state === "unavailable") return ""; const a = s.attributes || {}, v = cur(e, num(a.hour) * 60 + num(a.minute)); return `<div class="row"><span aria-hidden="true">${ic}</span><div class="t">${esc(t)}</div>${stp(e, -1, t)}<b style="min-width:88px;text-align:center;font-size:18px">${t12(v)}</b>${stp(e, 1, t)}</div>`; };
+  const html = (o.tim || TIM).map(nr).join("") + (o.timd || TIMD).map(dr).join("");
+  return html ? `<section class="c" style="padding:14px 18px;gap:0"><h2 class="o" style="font-size:20px;color:var(--house);padding:4px 0 6px">${o.title || "⏱️ TIMERS"}</h2>${html}<span class="s" style="padding-top:6px">${o.note || "Tap − or + · it saves by itself · times move 15 minutes at a time"}</span></section>` : "";
+}
+function timersWire(el, h) {
+  const tt = el._tt = el._tt || {};
+  el.shadowRoot.querySelectorAll(".sp").forEach(b => b.addEventListener("click", () => {
+    const e = b.dataset.e, d = +b.dataset.d, t = b.dataset.t, s = h.states[e]; if (!s) return; const a = s.attributes || {}, isT = e.startsWith("input_datetime."), o = el._tv[e];
+    const base = o && Date.now() - o.t < 8000 ? o.v : (isT ? num(a.hour) * 60 + num(a.minute) : num(s.state));
+    let v; if (isT) v = (((base + d * 15) % 1440) + 1440) % 1440; else if (b.dataset.st) { v = +(base + d * num(b.dataset.st)).toFixed(2); v = Math.min(num(a.max, v), Math.max(num(a.min, v), v)); } else { const st = num(a.step, 1); v = Math.round((base + d * st) / st) * st; v = Math.min(num(a.max, v), Math.max(num(a.min, v), v)); v = +v.toFixed(2); }
+    el._tv[e] = { v, t: Date.now() }; el.touch(); clearTimeout(tt[e]);
+    tt[e] = setTimeout(async () => {
+      try { if (isT) await h.callService("input_datetime", "set_datetime", { entity_id: e, time: String(Math.floor(v / 60)).padStart(2, "0") + ":" + String(v % 60).padStart(2, "0") + ":00" }); else await h.callService("input_number", "set_value", { entity_id: e, value: v }); HG.toast("Saved: " + t + " " + (isT ? t12(v) : v)); }
+      catch (err) { HG.toast("Not saved: " + (err.message || err)); delete el._tv[e]; el.touch(); }
+    }, 700);
+  }));
+}
+
+/* Security: camera motion alarm + vibration sensor */
+const SECW = ["switch.garage_garage_camera_motion_alarm", "binary_sensor.vibration_sensor_vibration"];
+function secExtra(el, h) {
+  const ov = el._ov = el._ov || {}, e = "switch.garage_garage_camera_motion_alarm", s = h.states[e], vb = h.states["binary_sensor.vibration_sensor_vibration"]; let out = "";
+  if (s && s.state !== "unavailable") { const real = s.state === "on", o = ov[e], on = o && Date.now() - o.t < 9000 ? o.v : real; out += `<div class="row"><span aria-hidden="true">📷</span><div class="t">Garage camera motion alarm<span class="s">${on ? "on" : "off"}</span></div><button type="button" class="tw" data-e="${e}" data-t="Garage camera motion alarm" role="switch" aria-checked="${on}" aria-label="Garage camera motion alarm"><span class="tg ${on ? "on" : ""}"><i></i></span></button></div>`; }
+  if (vb && vb.state !== "unavailable") out += `<div class="row"><span aria-hidden="true">📳</span>Vibration sensor<span class="ok ${vb.state === "on" ? "bad" : ""}" style="margin-left:auto">${vb.state === "on" ? "⚠️ Shaking" : "✅ Still"}</span></div>`;
+  return out;
+}
+function secWire(el, h) {
+  el.shadowRoot.querySelectorAll(".tw").forEach(b => b.addEventListener("click", () => {
+    const e = b.dataset.e, want = b.getAttribute("aria-checked") !== "true";
+    el._ov[e] = { v: want, t: Date.now() }; el.touch(); setTimeout(() => el.touch(), 9200);
+    Appr.queue([[{ key: "ctl:" + e + ":" + Date.now(), title: b.dataset.t + (want ? " on" : " off"), yesWord: want ? "Turned on" : "Turned off", yes: { s: "switch." + (want ? "turn_on" : "turn_off"), d: { entity_id: e } }, no: null }, "yes"]]);
+  }));
+}
+
+/* Admin: HA backup + Zigbee bridge. Red when the backup is older than 3 days (or missing) or the bridge is down. */
+const ADMW = ["sensor.backup_last_successful_automatic_backup", "sensor.backup_next_scheduled_automatic_backup", "binary_sensor.zigbee2mqtt_bridge_connection_state"];
+function backupHtml(h) {
+  const ts = e => { const s = h.states[e]; if (!s || /^(unknown|unavailable)$/.test(s.state)) return null; const d = new Date(s.state); return isNaN(d) ? null : d; };
+  const fmt = d => d ? d.toLocaleString("en-AU", { timeZone: tzOf(h), day: "2-digit", month: "2-digit", hour: "numeric", minute: "2-digit", hour12: true }).replace(",", "") : "unknown";
+  const last = ts("sensor.backup_last_successful_automatic_backup"), next = ts("sensor.backup_next_scheduled_automatic_backup"), age = last ? (Date.now() - last.getTime()) / 864e5 : null, old = age == null || age > 3;
+  const z = h.states["binary_sensor.zigbee2mqtt_bridge_connection_state"], zOk = z && z.state === "on";
+  const pill = (ok, t) => `<span class="ok ${ok ? "" : "w"}" style="${ok ? "" : "background:rgba(248,113,113,.18);color:#FCA5A5"}">${t}</span>`;
+  return `<section class="c"><h2 class="o">💾 Backup and Zigbee</h2>
+    <div class="row"><span class="t">Last Home Assistant backup<span class="s">${esc(fmt(last))}${age != null ? " · " + (age < 1 ? "today" : Math.floor(age) + (Math.floor(age) === 1 ? " day ago" : " days ago")) : ""}</span></span>${pill(!old, old ? "🔴 old" : "✅ fresh")}</div>
+    <div class="row"><span class="t">Next backup<span class="s">${esc(fmt(next))}</span></span></div>
+    <div class="row"><span class="t">Zigbee bridge</span>${pill(!!zOk, zOk ? "✅ connected" : "🔴 down")}</div></section>`;
+}
+
+/* ================================================================== 19/10/2026 📌 Message board (Raef + Nusrat). Page /hg-plan/board, linked only from Plan.
+   Data: private sensor.lifeos_noteboard (PC database, never in the web feed). Writes: script.lifeos_board (who did it = the HA login). */
+const BOARD_E = "sensor.lifeos_noteboard";
+const bMe = h => h && h.user ? (h.user.id === RAEF_UID ? "raef" : h.user.id === NUSRAT_UID ? "nusrat" : "") : "";
+const bOther = u => u === "raef" ? "nusrat" : "raef";
+const bName = u => u === "raef" ? "Raef" : u === "nusrat" ? "Nusrat" : u === "both" ? "Both" : "";
+const bCol = u => u === "raef" ? "#60A5FA" : "#F9A8D4";
+const bNotes = h => { const a = AT(h, BOARD_E, "notes"); return Array.isArray(a) ? a : []; };
+const bMine = (h, me) => bNotes(h).filter(n => n.from === me || n.to === me || n.to === "both");
+const bIsNewFor = (n, me) => n.from !== me && (n.to === me || n.to === "both") && !n.done_at && !(n.seen && n.seen[me]);
+const bUnread = h => { const me = bMe(h); return me ? Math.max(0, num(AT(h, BOARD_E, "unread_" + me), 0)) : 0; };
+const BKIND = { message: ["💬 Message", "rgba(125,211,252,.16)", "#BAE6FD", "💬"], reminder: ["⏰ Reminder", "rgba(249,168,212,.2)", "#FBCFE8", "⏰"], notice: ["📢 Notice", "rgba(251,191,36,.18)", "#FDE68A", "📢"], howto: ["📋 How-to", "rgba(96,165,250,.18)", "#BFDBFE", "📋"] };
+const BEMO = ["👍", "❤️", "✅", "😂"], BEMO_MORE = ["😮", "🙏", "🎉", "😢"];
+const bDate = s => { const d = new Date(s); return isNaN(d) ? null : d; };
+const bClock = (d, tz) => d.toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: tz }).toLowerCase().replace(/\s/g, " ");
+const bWhen = (s, tz) => { const d = bDate(s); if (!d) return ""; const n = new Date(), y = new Date(n.getTime() - 864e5), t = bClock(d, tz);
+  return d.toDateString() === n.toDateString() ? t : d.toDateString() === y.toDateString() ? "Yesterday " + t : d.toLocaleDateString("en-AU", { weekday: "short", timeZone: tz }) + " " + t; };
+const bBuzz = (s, tz) => { const d = bDate(s); if (!d) return ""; const n = new Date(), tm = new Date(n.getTime() + 864e5), t = bClock(d, tz);
+  return (d.toDateString() === n.toDateString() ? "Today " : d.toDateString() === tm.toDateString() ? "Tomorrow " : d.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short", timeZone: tz }) + " ") + t; };
+const bISO = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0") + "T" + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+const bPresets = () => { const n = new Date(), a = new Date(n.getTime() + 36e5), t7 = new Date(n), t9 = new Date(n); t7.setHours(19, 0, 0, 0); const late = t7 <= n; if (late) t7.setDate(t7.getDate() + 1); t9.setDate(t9.getDate() + 1); t9.setHours(9, 0, 0, 0);
+  return [["h1", "In 1 hour", a], ["t7", late ? "Tomorrow 7 pm" : "Tonight 7 pm", t7], ["t9", "Tomorrow 9 am", t9]]; };
+const BCSS = `.wrap{display:flex;flex-direction:column;gap:12px}.s{font-size:14px;font-weight:600;color:var(--tx2)}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{min-height:40px;padding:0 11px;border-radius:999px;background:var(--s2,#18223A);color:var(--tx2,#C3CCDD);font-size:14px;font-weight:800;display:flex;align-items:center;gap:6px;white-space:nowrap;flex:none}.chip.on{background:#7DD3FC;color:#0B1020}
+  h2.sec{margin:6px 0 0;font-family:Outfit,sans-serif;font-size:15px;font-weight:700;letter-spacing:.06em;color:var(--tx2,#C3CCDD)}
+  .n{border-radius:22px;padding:14px 16px 12px;display:flex;flex-direction:column;gap:8px;position:relative;min-width:0}
+  .n.r{background:linear-gradient(160deg,#1B3150 0%,var(--s1,#121A2E) 85%);border-left:6px solid #60A5FA}.n.u{background:linear-gradient(160deg,#3A2140 0%,var(--s1,#121A2E) 85%);border-left:6px solid #F9A8D4}
+  .n.nw.r{box-shadow:0 0 0 2px #60A5FA inset}.n.nw.u{box-shadow:0 0 0 2px #F9A8D4 inset}.n.dn{opacity:.75}.n.gh{opacity:.6}
+  .top{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800;min-width:0}.top .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .av{width:30px;height:30px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;color:#0B1020;flex:none}
+  .tag{margin-left:auto;font-size:13px;font-weight:800;padding:4px 10px;border-radius:999px;white-space:nowrap;flex:none}
+  .body{font-size:17px;font-weight:700;line-height:1.35;overflow-wrap:anywhere;white-space:pre-wrap}.dn .body{text-decoration:line-through;text-decoration-color:rgba(255,255,255,.4)}
+  .foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .re{min-height:36px;padding:0 12px;border-radius:999px;background:rgba(255,255,255,.07);font-size:14px;font-weight:800;display:flex;align-items:center;gap:4px;color:var(--tx)}.re.me{background:rgba(125,211,252,.25)}.re.go{background:#4ADE80;color:#0B1020}
+  .seen{margin-left:auto;font-size:13px;font-weight:700;color:#86EFAC}.tm{margin-left:auto;font-size:13px;font-weight:700;color:var(--tx2,#C3CCDD)}
+  .step{display:flex;align-items:flex-start;gap:10px;font-size:15px;font-weight:700;padding:4px 0}.bx{width:24px;height:24px;border-radius:8px;border:2px solid #60A5FA;flex:none;display:flex;align-items:center;justify-content:center;font-size:14px}
+  .bz{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:14px;background:rgba(249,168,212,.12);flex-wrap:wrap}
+  .rpl{border-radius:14px;background:rgba(0,0,0,.25);padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+  .rb{display:flex;gap:8px}.rb input{flex:1;min-width:0;min-height:48px;border-radius:16px;border:1px solid var(--line);background:var(--s3);color:var(--tx);font:700 16px Manrope,system-ui,sans-serif;padding:0 14px;outline:none}
+  .rb button,.mn button{min-height:48px;padding:0 16px;border-radius:999px;background:#7DD3FC;color:#0B1020;font-size:15px;font-weight:800}.mn{display:flex;gap:8px;flex-wrap:wrap}.mn button{background:var(--s3);color:var(--tx)}.mn button.bad{color:#FCA5A5}
+  .empty{border-radius:22px;padding:28px 18px;background:var(--s1,#121A2E);text-align:center;font-size:18px;font-weight:800;color:var(--tx2,#C3CCDD)}
+  #sheet{position:fixed;inset:0;z-index:60;display:none}#sheet.on{display:block}.bd{position:absolute;inset:0;background:rgba(0,0,0,.55)}
+  .sh{position:absolute;inset:0;max-height:none;overflow:hidden;border-radius:0;background:var(--s2,#18223A);padding:calc(12px + env(safe-area-inset-top)) 18px calc(8px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:16px;box-sizing:border-box;max-width:none;margin:0}
+  .gr{align-self:center;width:48px;height:5px;border-radius:999px;background:var(--line,#33415F);flex:none}.lb{font-size:14px;font-weight:800;color:var(--tx2,#C3CCDD);letter-spacing:.04em}.row2{display:flex;gap:8px;flex-wrap:wrap}
+  .c{min-height:48px;padding:0 16px;border-radius:999px;background:var(--s1,#121A2E);font-size:15px;font-weight:800;display:flex;align-items:center;gap:6px;color:var(--tx2,#C3CCDD);border:1px solid var(--s4,#27345A)}.c.on{background:#7DD3FC;color:#0B1020;border-color:#7DD3FC}.c.pk.on{background:#F9A8D4;border-color:#F9A8D4}
+  .ta{min-height:120px;width:100%;box-sizing:border-box;border-radius:20px;background:var(--s1,#121A2E);border:2px solid #7DD3FC;padding:14px 16px;font:700 18px/1.35 Manrope,system-ui,sans-serif;color:var(--tx);outline:none;resize:vertical}
+  .tg{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 14px;border-radius:18px;background:var(--s1,#121A2E);text-align:left;width:100%}.tg b{font-size:16px}.sw{margin-left:auto;width:52px;height:30px;border-radius:999px;position:relative;flex:none;background:var(--line,#33415F)}.sw i{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:999px;background:var(--tx,#F2F5FA);transition:left .15s}.sw.on{background:#4ADE80}.sw.on i{left:25px}
+  .go{min-height:60px;border-radius:999px;background:#7DD3FC;color:#0B1020;font-size:18px;font-weight:800;width:100%}.si{width:100%;box-sizing:border-box;min-height:52px;border-radius:16px;border:1px solid var(--line);background:var(--s1,#121A2E);color:var(--tx);font:700 16px Manrope,system-ui,sans-serif;padding:0 14px;outline:none}`;
+class HgBoard extends HgEl {
+  watch() { return [BOARD_E]; }
+  config() { this._f = "all"; this._built = false; this._sheet = null; this._opt = {}; this._more = null; this._reply = null; this._menu = null; this._newIds = new Set(); this._marked = new Set(); this._ghosts = []; this._dirtyPaint = false; }
+  connectedCallback() { this._loc = () => this.syncSheet(); window.addEventListener("location-changed", this._loc); this._iv = setInterval(() => this.touch(), 60000); this._unsub = Appr.sub(() => { if (this._built) this.paint(); }); }
+  disconnectedCallback() { window.removeEventListener("location-changed", this._loc); clearInterval(this._iv); clearInterval(this._pw); if (this._unsub) this._unsub(); }
+  isNew() { return /[?&]new=1/.test(location.search); }
+  render() {
+    const h = this._hass, me = bMe(h);
+    if (!this._built) {
+      this.shadowRoot.innerHTML = `<style>${TOK}${V4VARS}${BCSS}${BOARD4CSS}</style><div class="wrap" data-v4><div class="chips" id="chips" role="tablist" aria-label="Filter notes"></div><div id="list" aria-live="polite"></div></div><div id="sheet"></div>`;
+      const q = s => this.shadowRoot.querySelector(s);
+      q("#chips").addEventListener("click", e => { const b = e.target.closest("[data-f]"); if (b) { this._f = b.dataset.f; this.paint(); } });
+      q("#list").addEventListener("click", e => this.onList(e));
+      q("#list").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "rp") { e.preventDefault(); this.sendReply(); } });
+      q("#list").addEventListener("focusout", () => setTimeout(() => { if (this._dirtyPaint && !this.typing()) { this._dirtyPaint = false; this.paint(); } }, 150));
+      this._built = true;
+    }
+    if (!me) { this.shadowRoot.querySelector("#list").innerHTML = `<div class="empty">The board is just for Raef and Nusrat 📌</div>`; this.shadowRoot.querySelector("#chips").innerHTML = ""; return; }
+    this.paint(); this.syncSheet();
+  }
+  typing() { const a = this.shadowRoot.activeElement; return !!(a && /^(INPUT|TEXTAREA)$/.test(a.tagName)); }
+  view(n) { const o = this._opt[n.id]; if (!o || Date.now() - o.t > 7000) return n; return o.fn(JSON.parse(JSON.stringify(n))); }
+  patch(id, fn) { this._opt[id] = { t: Date.now(), fn }; this.paint(); setTimeout(() => { if (this._built) this.paint(); }, 7200); }
+  paint() {
+    const h = this._hass, me = bMe(h); if (!h || !me || !this._built) return;
+    if (this.typing() && this.shadowRoot.querySelector("#list").contains(this.shadowRoot.activeElement)) { this._dirtyPaint = true; return; }
+    const tz = tzOf(h), all = bMine(h, me).map(n => this.view(n)).filter(n => !Appr.gone.has("board:hide:" + n.id));
+    for (const n of all) if (bIsNewFor(n, me)) this._newIds.add(n.id);
+    const fresh = [...this._newIds].filter(id => !this._marked.has(id)); if (fresh.length) { fresh.forEach(id => this._marked.add(id)); clearTimeout(this._st); this._st = setTimeout(() => { const hh = this._hass; if (hh) hh.callService("script", "lifeos_board", { action: "seen" }).catch(() => { fresh.forEach(id => this._marked.delete(id)); }); }, 1500); }
+    const forMe = all.filter(n => n.from !== me && (n.to === me || n.to === "both")), newN = forMe.filter(n => this._newIds.has(n.id) && !n.done_at).length;
+    const f = this._f, keep = n => f === "me" ? (n.from !== me && (n.to === me || n.to === "both")) : f === "rem" ? n.kind === "reminder" : f === "how" ? n.kind === "howto" : true;
+    const list = all.filter(keep), pinned = list.filter(n => n.pinned), isNw = n => !n.pinned && this._newIds.has(n.id) && !n.done_at;
+    const nw = list.filter(isNw), earlier = list.filter(n => !n.pinned && !isNw(n));
+    this.shadowRoot.querySelector("#chips").innerHTML = [["all", "All · " + all.length], ["me", "For me" + (newN ? " · " + newN + " new" : " · " + forMe.length)], ["rem", "⏰ Reminders"], ["how", "📋 How-to"]].map(([k, t]) => `<button type="button" class="chip ${f === k ? "on" : ""}" data-f="${k}" role="tab" aria-selected="${f === k}">${esc(t)}</button>`).join("");
+    const sec = (t, a) => a.length ? `<h2 class="sec">${t}</h2>` + a.map(n => this.card(n, me, tz)).join("") : "";
+    const ghosts = this._ghosts.filter(g => Date.now() - g.t < 12000 && bMine(h, me).length <= g.n0 && !(Appr.gone.has("board:post:" + g.t) && !Appr.pending.some(j => j.list[0][0].key === "board:post:" + g.t) && Date.now() - g.t > 7000)).map(g => `<section class="n ${me === "raef" ? "r" : "u"} gh"><div class="top"><span class="av" style="background:${bCol(me)}">${me[0].toUpperCase()}</span><span class="nm">Posting…</span></div><div class="body">${esc(g.text)}</div></section>`).join("");
+    const empty = !all.length && !ghosts ? `<div class="empty">No notes yet – leave ${bName(bOther(me))} one ✏️</div>` : "";
+    this.shadowRoot.querySelector("#list").innerHTML = ghosts + sec("📌 PINNED", pinned) + sec("NEW", nw) + sec("EARLIER", earlier) + empty + (all.length ? `<span class="s" style="text-align:center;display:block;margin-top:8px">Done notes tidy away after 7 days · pinned ones stay</span>` : "");
+  }
+  card(n, me, tz) {
+    const k = BKIND[n.kind] || BKIND.message, mine = n.from === me, other = bOther(me), dn = !!n.done_at, isNw = this._newIds.has(n.id) && !n.pinned && !dn;
+    const to = n.to === n.from ? "Note to self" : bName(n.from) + " → " + bName(n.to), id = n.id;
+    const reacts = Object.entries(n.reacts || {}).filter(([, u]) => u.length).map(([em, u]) => `<button type="button" class="re ${u.includes(me) ? "me" : ""}" data-act="react" data-id="${id}" data-em="${esc(em)}" aria-label="${esc(em)} ${u.length}, tap to ${u.includes(me) ? "remove" : "add"}">${esc(em)} ${u.length}</button>`).join("");
+    const picker = this._more === id ? `<div class="foot" style="width:100%">${[...BEMO, ...BEMO_MORE].map(em => `<button type="button" class="re" data-act="react" data-id="${id}" data-em="${em}" aria-label="React ${em}">${em}</button>`).join("")}</div>` : "";
+    const steps = n.kind === "howto" && (n.steps || []).length ? `<div style="display:flex;flex-direction:column">${n.steps.map((s, i) => `<div class="step"><span class="bx">${i + 1}</span><span>${esc(s)}</span></div>`).join("")}</div>` : "";
+    const buzz = n.kind === "reminder" && n.remind_at ? `<div class="bz"><span style="font-size:20px" aria-hidden="true">⏰</span><span style="font-size:15px;font-weight:800">${esc(bBuzz(n.remind_at, tz))}</span><span class="s">· buzzes ${n.to === "both" ? "both phones" : n.to === me ? "your phone" : bName(n.to) + "'s phone"}</span></div>` : "";
+    const rpl = (n.replies || []).length ? `<div class="rpl">${n.replies.map(r => `<span><span style="font-size:13px;font-weight:800;color:${r.from === "raef" ? "#93C5FD" : "#F9A8D4"}">${esc(bName(r.from))} · ${esc(bWhen(r.at, tz))}</span><br><span style="font-size:15px;font-weight:700;overflow-wrap:anywhere">${esc(r.text)}</span></span>`).join("")}</div>` : "";
+    const seenBy = mine && n.to !== n.from ? (n.to === "both" ? (n.seen && n.seen[other] ? `✓✓ Seen by ${bName(other)}` : "✓ Sent") : (n.seen && n.seen[n.to] ? `✓✓ Seen by ${bName(n.to)}` : "✓ Sent")) : "";
+    const canDone = (n.kind === "reminder" || n.kind === "message") && !dn, recip = !mine || n.to === me;
+    const acts = (canDone ? `<button type="button" class="re ${n.kind === "reminder" && !mine ? "go" : ""}" data-act="done" data-id="${id}">✅ Done</button>` : "") + (n.kind === "reminder" && !dn && n.to !== "both" && n.to === me ? `<button type="button" class="re" data-act="later" data-id="${id}">⏰ Later</button>` : "");
+    const doneLine = dn ? `<span class="s">Done by ${esc(bName(n.done_by))} · ${esc(bWhen(n.done_at, tz))}</span><button type="button" class="re" data-act="undone" data-id="${id}">↩ Not done</button>` : "";
+    const menu = this._menu === id ? `<div class="mn"><button type="button" data-act="edit" data-id="${id}">✏️ Edit</button><button type="button" data-act="${n.pinned ? "unpin" : "pin"}" data-id="${id}">📌 ${n.pinned ? "Unpin" : "Pin"}</button><button type="button" class="bad" data-act="hide" data-id="${id}">🗑️ Delete</button></div>` : "";
+    const rp = this._reply === id ? `<div class="rb"><input id="rp" enterkeyhint="send" autocomplete="off" placeholder="Reply to ${esc(bName(n.from === me ? n.to === "both" ? other : n.to : n.from))}…" aria-label="Reply"><button type="button" data-act="sendreply">Send</button></div>` : "";
+    return `<section class="n ${n.from === "raef" ? "r" : "u"} ${isNw ? "nw" : ""} ${dn ? "dn" : ""}" data-n="${id}"><div class="top"><span class="av" style="background:${bCol(n.from)}">${esc(bName(n.from)[0] || "?")}</span><span class="nm">${esc(to)}</span><span class="tag" style="background:${dn ? "rgba(74,222,128,.16)" : k[1]};color:${dn ? "#86EFAC" : k[2]}">${dn ? "✅ Done" : k[0]}</span></div>
+      <div class="body">${esc(n.text)}</div>${n.photo ? `<span class="s">📷 photo saved in Drive › Other</span>` : ""}${steps}${buzz}${rpl}
+      <div class="foot">${acts}${reacts}<button type="button" class="re" data-act="more" data-id="${id}" aria-label="More reactions">＋</button><button type="button" class="re" data-act="reply" data-id="${id}">💬 Reply</button>${doneLine}${seenBy ? `<span class="seen">${esc(seenBy)}</span>` : ""}<span class="${seenBy ? "s" : "tm"}">${esc(bWhen(n.created_at, tz))}${n.edited ? " · edited" : ""}</span>${mine ? `<button type="button" class="re" data-act="menu" data-id="${id}" aria-label="More options for this note">⋯</button>` : ""}</div>${picker}${menu}${rp}</section>`;
+  }
+  noteOf(id) { return bNotes(this._hass).find(n => n.id === id); }
+  call(data) { return this._hass.callService("script", "lifeos_board", data); }
+  fail(e) { HG.toast("Not saved: " + ((e && e.message) || e)); }
+  onList(e) {
+    const b = e.target.closest("[data-act]"); if (!b) return; const a = b.dataset.act, id = +b.dataset.id, me = bMe(this._hass), n = this.noteOf(id);
+    if (a === "more") { this._more = this._more === id ? null : id; this.paint(); }
+    else if (a === "menu") { this._menu = this._menu === id ? null : id; this.paint(); }
+    else if (a === "reply") { this._reply = this._reply === id ? null : id; this.paint(); if (this._reply === id) { const i = this.shadowRoot.querySelector("#rp"); if (i) i.focus(); } }
+    else if (a === "sendreply") this.sendReply();
+    else if (a === "react") { const em = b.dataset.em; this._more = null; this.patch(id, x => { x.reacts = x.reacts || {}; const u = x.reacts[em] = (x.reacts[em] || []).slice(); const i = u.indexOf(me); if (i >= 0) u.splice(i, 1); else u.push(me); return x; }); this.call({ action: "react", id, emoji: em }).catch(err => this.fail(err)); }
+    else if (a === "done") { this.patch(id, x => { x.done_at = new Date().toISOString(); x.done_by = me; return x; }); this.call({ action: "done", id }).then(() => HG.toast("Done ✓")).catch(err => this.fail(err)); }
+    else if (a === "undone") { this.patch(id, x => { x.done_at = null; x.done_by = null; return x; }); this.call({ action: "undone", id }).catch(err => this.fail(err)); }
+    else if (a === "later") { this.patch(id, x => x); this.call({ action: "later", id }).then(() => HG.toast("OK – I'll buzz again in an hour ⏰")).catch(err => this.fail(err)); }
+    else if (a === "pin" || a === "unpin") { this._menu = null; this.patch(id, x => { x.pinned = a === "pin"; return x; }); this.call({ action: a, id }).then(() => HG.toast(a === "pin" ? "Pinned 📌" : "Unpinned")).catch(err => this.fail(err)); }
+    else if (a === "hide") { this._menu = null; Appr.queue([[{ key: "board:hide:" + id, title: "Note deleted", yesWord: "Deleted", yes: { s: "script.lifeos_board", d: { action: "hide", id } }, no: null }, "yes"]]); }
+    else if (a === "edit" && n) { this._menu = null; this._sheet = { edit: id, kind: n.kind, to: n.to === n.from ? "me" : n.to === "both" ? "both" : "other", text: n.text, steps: (n.steps || []).slice(), whenKey: n.remind_at ? "pick" : "", when: n.remind_at || "", pin: n.pinned, push: false, photo: false }; this.paint(); this.drawSheet(); }
+  }
+  sendReply() {
+    const i = this.shadowRoot.querySelector("#rp"), id = this._reply, t = i ? i.value.trim() : ""; if (!id || !t) return;
+    const me = bMe(this._hass); this._reply = null; if (i) i.blur();
+    this.patch(id, x => { x.replies = (x.replies || []).concat([{ id: 0, from: me, text: t, at: new Date().toISOString() }]); return x; });
+    this.call({ action: "reply", id, text: t }).then(() => HG.toast("Replied")).catch(err => this.fail(err));
+  }
+  /* ---------- the New note sheet (opens with ?new=1 or from ⋯ › Edit) */
+  syncSheet() {
+    if (!this._built) return; const want = this.isNew();
+    if (want && !this._sheet) { this._sheet = { edit: 0, kind: "message", to: "other", text: "", steps: [""], whenKey: "", when: "", pin: false, push: false, photo: false }; this.drawSheet(); }
+    else if (!want && this._sheet && !this._sheet.edit) { this._sheet = null; this.drawSheet(); }
+  }
+  closeSheet() { const edit = this._sheet && this._sheet.edit; HG.fpClose("note-sheet"); this._sheet = null; clearInterval(this._pw); this.drawSheet(); if (!edit && this.isNew()) HG.go("/hg-plan/board", true); }
+  drawSheet() {
+    const host = this.shadowRoot.querySelector("#sheet"), s = this._sheet, h = this._hass; if (!host) return;
+    if (!s) { host.className = ""; host.innerHTML = ""; return; }
+    const me = bMe(h), other = bOther(me), st = s, edit = !!s.edit, pre = bPresets();
+    const chip = (cls, on, attrs, t) => `<button type="button" class="c ${cls} ${on ? "on" : ""}" ${attrs}>${t}</button>`;
+    const pn = st.to === "both" ? "their phones" : st.to === "me" ? "" : (other === "nusrat" ? "her" : "his") + " phone";
+    host.className = "on";
+    host.innerHTML = `<div class="bd" id="bd"></div><section class="sh" role="dialog" aria-label="${edit ? "Edit note" : "New note"}">
+      <div data-hd style="display:flex;align-items:center;justify-content:space-between"><span class="o" style="font-size:28px;font-weight:700">${edit ? "✏️ Edit note" : "✏️ New note"}</span><button type="button" id="sx" aria-label="Close" style="width:48px;height:48px;border-radius:999px;background:var(--s4,#27345A);font-size:20px;font-weight:800">✕</button></div>
+      ${edit ? "" : `<div style="display:flex;flex-direction:column;gap:8px"><span class="lb">WHAT KIND</span><div class="row2">${Object.entries(BKIND).map(([k, v]) => chip("", st.kind === k, `data-k="${k}"`, v[0])).join("")}</div></div>
+      <div style="display:flex;flex-direction:column;gap:8px"><span class="lb">FOR</span><div class="row2">${chip("pk", st.to === "other", 'data-to="other"', (other === "nusrat" ? "💗 " : "") + bName(other))}${chip("", st.to === "me", 'data-to="me"', "Me")}${chip("", st.to === "both", 'data-to="both"', "👫 Both")}</div></div>`}
+      <div><textarea class="ta" id="tx" rows="3" maxlength="600" placeholder="${st.kind === "howto" ? "What is this how-to for? e.g. If the Wi-Fi drops" : "Write your note…"}" aria-label="Note text">${esc(st.text)}</textarea><div class="s" style="margin-top:8px">🎤 Tap the mic on your keyboard to talk instead</div></div>
+      ${st.kind === "howto" ? `<div style="display:flex;flex-direction:column;gap:8px"><span class="lb">STEPS</span>${st.steps.map((x, i) => `<div class="rb"><input class="si" data-i="${i}" value="${esc(x)}" maxlength="200" placeholder="Step ${i + 1}" aria-label="Step ${i + 1}">${st.steps.length > 1 ? `<button type="button" data-rm="${i}" aria-label="Remove step ${i + 1}" style="min-width:48px;border-radius:999px;background:var(--s4,#27345A);font-size:18px;font-weight:800">✕</button>` : ""}</div>`).join("")}<button type="button" class="c" id="addst" style="align-self:flex-start">＋ Add step</button></div>` : ""}
+      ${st.kind === "reminder" ? `<div style="display:flex;flex-direction:column;gap:8px"><span class="lb">WHEN TO BUZZ</span><div class="row2">${pre.map(([k, l]) => chip("", st.whenKey === k, `data-w="${k}"`, l)).join("")}${chip("", st.whenKey === "pick", 'data-w="pick"', "📅 Pick…")}</div>${st.whenKey === "pick" ? `<input class="si" type="datetime-local" id="bdt" value="${esc(st.when || bISO(new Date(Date.now() + 36e5)))}" aria-label="Pick a date and time">` : ""}${st.when ? `<span class="s">Buzzes ${esc(bBuzz(st.when, tzOf(h)))}</span>` : ""}</div>` : ""}
+      ${edit ? "" : `<button type="button" class="tg" id="tpin" role="switch" aria-checked="${st.pin}"><span style="font-size:22px">📌</span><span style="display:flex;flex-direction:column"><b>Pin to the top</b><span class="s">stays until you unpin it</span></span><span class="sw ${st.pin ? "on" : ""}"><i></i></span></button>
+      ${st.to === "me" ? "" : `<button type="button" class="tg" id="tpush" role="switch" aria-checked="${st.push}"><span style="font-size:22px">📲</span><span style="display:flex;flex-direction:column"><b>Send to ${pn} now</b><span class="s">a notification, not just on the board</span></span><span class="sw ${st.push ? "on" : ""}"><i></i></span></button>`}`}
+      <button type="button" class="go" id="post">${edit ? "Save changes" : "Post to the board"}</button>
+      ${edit ? "" : `<button type="button" class="tg" id="ph" style="justify-content:center"><span>📷 ${st.photo ? "Photo added ✓ (filed in Drive › Other)" : "Add a photo"}</span></button>`}</section>`;
+    HG.fp(host.querySelector(".sh"), "note-sheet", { keep: "[data-hd]" });   // noscroll 17/11: full-screen, paged
+    const q = x => host.querySelector(x), setTx = () => { const t = q("#tx"); if (t) st.text = t.value; };
+    q("#bd").addEventListener("click", () => this.closeSheet()); q("#sx").addEventListener("click", () => this.closeSheet());
+    const t = q("#tx"); t.addEventListener("input", () => { st.text = t.value; }); setTimeout(() => { try { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } catch (e) { /* focus is a nicety */ } }, 60);
+    host.querySelectorAll("[data-k]").forEach(b => b.addEventListener("click", () => { setTx(); st.kind = b.dataset.k; if (st.kind === "reminder") { st.push = st.to !== "me"; if (!st.whenKey) { st.whenKey = "t7"; st.when = bISO(bPresets()[1][2]); } } else if (st.kind !== "reminder") st.push = false; if (st.kind === "howto" && !st.steps.length) st.steps = [""]; this.drawSheet(); }));
+    host.querySelectorAll("[data-to]").forEach(b => b.addEventListener("click", () => { setTx(); st.to = b.dataset.to; if (st.to === "me") st.push = false; else if (st.kind === "reminder") st.push = true; this.drawSheet(); }));
+    host.querySelectorAll("[data-w]").forEach(b => b.addEventListener("click", () => { setTx(); const k = b.dataset.w; st.whenKey = k; if (k === "pick") st.when = st.when || bISO(new Date(Date.now() + 36e5)); else st.when = bISO(pre.find(p => p[0] === k)[2]); this.drawSheet(); }));
+    const dt = q("#bdt"); if (dt) dt.addEventListener("change", () => { st.when = dt.value; this.drawSheet(); });
+    host.querySelectorAll(".si[data-i]").forEach(i => i.addEventListener("input", () => { st.steps[+i.dataset.i] = i.value; }));
+    host.querySelectorAll("[data-rm]").forEach(b => b.addEventListener("click", () => { setTx(); st.steps.splice(+b.dataset.rm, 1); this.drawSheet(); }));
+    const ad = q("#addst"); if (ad) ad.addEventListener("click", () => { setTx(); if (st.steps.length < 12) st.steps.push(""); this.drawSheet(); setTimeout(() => { const l = host.querySelectorAll(".si[data-i]"); if (l.length) l[l.length - 1].focus(); }, 50); });
+    const tp = q("#tpin"); if (tp) tp.addEventListener("click", () => { setTx(); st.pin = !st.pin; this.drawSheet(); });
+    const tu = q("#tpush"); if (tu) tu.addEventListener("click", () => { setTx(); st.push = !st.push; this.drawSheet(); });
+    const ph = q("#ph"); if (ph) ph.addEventListener("click", () => { setTx(); if (HG.photo) { HG.photo.open(h, "board"); clearInterval(this._pw); this._pw = setInterval(() => { const S = HG.photo.state; if (S.msg && /^(Got it|\d+ of)/.test(S.msg) && !st.photo) { st.photo = true; } if (!S.open) { clearInterval(this._pw); if (this._sheet === st) this.drawSheet(); } }, 600); } });
+    q("#post").addEventListener("click", () => this.post());
+  }
+  post() {
+    const s = this._sheet, h = this._hass; if (!s) return; const t = this.shadowRoot.querySelector("#tx"); if (t) s.text = t.value;
+    const text = s.text.trim(), steps = s.steps.map(x => x.trim()).filter(Boolean);
+    if (!text) { HG.toast("Write something first ✏️"); return; }
+    if (s.kind === "howto" && !steps.length) { HG.toast("Add at least one step"); return; }
+    if (s.kind === "reminder" && !s.when) { HG.toast("Pick when to buzz ⏰"); return; }
+    if (s.edit) {
+      const d = { action: "edit", id: s.edit, text }; if (s.kind === "howto") d.steps = JSON.stringify(steps); if (s.kind === "reminder") d.remind_at = s.when;
+      this.closeSheet(); this.call(d).then(() => HG.toast("Saved")).catch(err => this.fail(err)); return;
+    }
+    const d = { action: "post", kind: s.kind, to: s.to, text, pin: !!s.pin, push_now: !!s.push && s.to !== "me" }; if (s.kind === "howto") d.steps = JSON.stringify(steps); if (s.kind === "reminder") d.remind_at = s.when; if (s.photo) d.photo_url = "drive:Home Glass Photos/Other";
+    const g = { t: Date.now(), text, n0: bMine(h, bMe(h)).length }; this._ghosts.push(g); setTimeout(() => { if (this._built) this.paint(); }, 12100);
+    this.closeSheet();
+    Appr.queue([[{ key: "board:post:" + g.t, title: text.length > 40 ? text.slice(0, 40) + "…" : text, yesWord: "Posted", yes: { s: "script.lifeos_board", d }, no: null }, "yes"]]);
+    this.paint();
+  }
+}
+
+/* The Plan page's 📌 Board card: the two newest unseen notes, how many pinned notices, and a way in. */
+class HgBoardCard extends HgEl {
+  watch() { return [BOARD_E]; }
+  render() {
+    const h = this._hass, me = bMe(h); if (!me) { this.shadowRoot.innerHTML = ""; return; }
+    const href = this._c.href || "/hg-plan/board", tz = tzOf(h), all = bMine(h, me), fresh = all.filter(n => bIsNewFor(n, me)).sort((a, b) => b.id - a.id), pinned = all.filter(n => n.pinned && !n.done_at);
+    const notice = pinned.filter(n => n.kind === "notice").length, av = u => `<span style="width:30px;height:30px;border-radius:999px;background:${bCol(u)};color:#0B1020;font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none" aria-hidden="true">${esc(bName(u)[0])}</span>`;
+    const line = n => { const k = BKIND[n.kind] || BKIND.message; return `<div style="display:flex;align-items:center;gap:10px">${av(n.from)}<span style="font-size:16px;font-weight:700;line-height:1.3;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${k[3]} ${esc(n.text)}${n.kind === "reminder" && n.remind_at ? ` <span style="color:var(--tx2);font-weight:600">· ${esc(bClock(bDate(n.remind_at) || new Date(), tz))}</span>` : ""}</span></div>`; };
+    const from = [...new Set(fresh.map(n => bName(n.from)))].join(" and ");
+    const last = pinned.slice().sort((a, b) => b.id - a.id)[0];
+    this.shadowRoot.innerHTML = `<style>${TOK}a{text-decoration:none;color:var(--tx);border-radius:24px;padding:16px 18px;background:linear-gradient(160deg,#3A2140 0%,var(--s1,#121A2E) 80%);border:1px solid #5B3560;display:flex;flex-direction:column;gap:10px}h2{margin:0;font-size:24px;font-weight:600}</style>
+      <a href="${esc(href)}" data-go="${esc(href)}" aria-label="Open the message board${fresh.length ? ", " + fresh.length + " new" : ""}"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 class="o">📌 Board</h2>${fresh.length ? `<span style="font-size:14px;font-weight:800;padding:6px 12px;border-radius:999px;background:#F9A8D4;color:#0B1020">${fresh.length} new from ${esc(from)}</span>` : ""}</div>
+      ${fresh.length ? fresh.slice(0, 2).map(line).join("") : `<span style="font-size:16px;font-weight:800;color:#86EFAC">All caught up ✓</span>${last ? line(last) : ""}`}
+      <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:14px;font-weight:600;color:var(--tx2)">${notice ? "📢 " + notice + " pinned notice" + (notice === 1 ? "" : "s") : pinned.length ? "📌 " + pinned.length + " pinned" : ""}</span><span style="font-size:15px;font-weight:800;color:#F9A8D4">Open board ›</span></div></a>`;
+    this.wireLinks();
+  }
+}
+
+/* 19/10 (Raef: "one to-do list, three views"): the Plan page's To-do card = GitHub Issues through sensor.ranr_todo (tools/todo_feed.py every 15 min).
+   Red > yellow > blue, five at most, parked ones hidden. Items labelled raef-only show only to Raef. Tapping an item opens the issue; nothing here changes an issue. */
+class HgTodoCard extends HgEl {
+  watch() { return ["sensor.ranr_todo"]; }
+  render() {
+    const h = this._hass, st = h.states["sensor.ranr_todo"], A = (st || {}).attributes || {}, isR = h.user && h.user.id === RAEF_UID;
+    const DOT = { r: "🔴", y: "🟡", b: "🔵", w: "⚪" }, ORD = { r: 0, y: 1, b: 2, w: 3 };
+    const all = (A.items || []).filter(x => !x.parked && (isR || !x.raef_only)).sort((a, b) => (ORD[a.c] - ORD[b.c]) || (a.n - b.n));
+    const n = c => all.filter(x => x.c === c).length, more = Math.max(0, all.length - 5), issues = A.issues_url || "https://github.com/raefamin88-lab/RANR/issues";
+    const upd = A.updated ? String(A.updated).slice(11, 16) : "";
+    const line = x => `<a class="it" href="${esc(x.url)}" target="_blank" rel="noopener" aria-label="Open to-do ${x.n}"><span aria-hidden="true">${DOT[x.c] || DOT.w}</span><span class="t">${esc(x.t)}</span>${x.pc ? `<span class="pc" title="needs the PC">🖥️</span>` : ""}</a>`;
+    this.shadowRoot.innerHTML = `<style>${TOK}.c{border-radius:24px;padding:16px 18px;background:var(--s1);display:flex;flex-direction:column;gap:10px}h2{margin:0;font-size:24px;font-weight:600;color:var(--plan)}
+      .s{font-size:14px;font-weight:700;color:var(--tx2)}.it{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--tx);font-size:16px;font-weight:700;line-height:1.3;min-height:36px}
+      .t{min-width:0;flex:1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.pc{font-size:14px}.ft{display:flex;justify-content:space-between;align-items:center}.go{font-size:15px;font-weight:800;color:var(--plan);text-decoration:none}</style>
+      <section class="c"><div class="ft"><h2 class="o">🤖 Claude &amp; house jobs</h2><span class="s">${st ? `${DOT.r} ${n("r")} · ${DOT.y} ${n("y")} · ${DOT.b} ${n("b")}` : ""}</span></div>
+      ${!st ? `<span class="s" style="font-size:16px">The to-do feed hasn't run yet (task 'RANR Todo Feed').</span>` : all.length ? all.slice(0, 5).map(line).join("") : `<span style="font-size:16px;font-weight:800;color:#86EFAC">Nothing open ✓</span>`}
+      <div class="ft"><span class="s">${more ? `+${more} more` : ""}${upd ? (more ? " · " : "") + "updated " + esc(upd) : ""}</span><a class="go" href="${esc(issues)}" target="_blank" rel="noopener">All on GitHub ›</a></div></section>`;
+  }
+}
+
+/* ------------------------------------------------------------------ Slice N: the Crew page, The Hub page (Raef only), The Kitchen Table (Raef only) */
+const isRaef = h => !!(h && h.user && h.user.id === RAEF_UID);
+const agoMin = (h, s) => { const m = /^(\d\d)\/(\d\d) (\d\d):(\d\d)$/.exec(s || ""); if (!m) return null; const n = new Date(), d = new Date(n.getFullYear(), +m[2] - 1, +m[1], +m[3], +m[4]); return Math.round((n - d) / 6e4); };
+
+class HgCrew extends HgEl {
+  renderV4() {   // glass5 g6: ring (Raef: week % of the credits; Nusrat: bots that are fine) + traffic row + 7 rows + ➕. Run / pause / resume / stop-all only for Raef (same scripts as v3).
+    const h = this._hass; if (!isRaef(h)) return v4me(this, v4calm("This page is private to Raef"), "crew");   // 31/10 ~20:55: Crew stays Raef-only
+    const S = h.states["sensor.crew_status"], A = (S && S.attributes) || {}, me = alWho(h), tz = tzOf(h), raef = isRaef(h);
+    const mem = A.members || [], paused = A.paused || {}, allP = !!paused.all, mode = S ? S.state : "";
+    const when = iso => { const d = new Date(iso); return isNaN(d) ? (/^\d\d\/\d\d \d\d:\d\d/.test(String(iso)) ? String(iso) : "never") : wd(ymd(d, tz)) + " " + hm(d, tz); };
+    const isP = m => !!(paused[m.member] || paused.all), cnt = { live: 0, shadow: 0, paused: 0, bad: 0 };
+    mem.forEach(m => { if (isP(m)) cnt.paused++; else if ((m.mode || mode) === "live") cnt.live++; else cnt.shadow++; if (m.ok === false) cnt.bad++; });
+    const cd = hubCredits(h), fine = mem.filter(m => m.ok !== false).length;
+    const ring = raef ? v4ring(isNaN(cd.pct) ? null : cd.pct, cd.st === "off" ? "soon" : cd.st, 84, Math.round(cd.pct) + "%", "of week") : v4ring(mem.length ? fine / mem.length * 100 : null, "ok", 84, String(fine), "of " + mem.length + " fine");
+    const cut = this._all ? mem : mem.slice(0, 7);
+    const row = m => { const p = isP(m), open = this._pm === m.member, nm = crewNice(h, m), em = (/^\p{Extended_Pictographic}/u.exec(nm) || ["🤖"])[0], rest = nm.replace(/^\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}]*\s*/u, "");
+      const btn = raef ? `<button type="button" class="tk" data-run="${esc(m.member)}" aria-label="Run ${esc(rest)} now"${S ? "" : " disabled"}>${G4.play}</button>` + (p ? `<button type="button" class="tk" data-res="${esc(m.member)}" aria-label="Resume ${esc(rest)}">${G4.play}</button>` : `<button type="button" class="tk" data-pm="${esc(m.member)}" aria-expanded="${open}" aria-label="Pause ${esc(rest)}">${G4.pause}</button>`) : "";
+      return `<div class="rl" style="--c:var(--${p ? "off" : m.ok === false ? "bad" : m.ok === true ? "ok" : "off"})"><span class="ic" aria-hidden="true">${em}</span><span><div class="t">${esc(rest)}</div><div class="m">${p ? "⏸ paused · " : ""}${m.ok === false ? "not OK · " : ""}${esc(m.last ? when(m.last) : "never run")}${m.head ? " · " + esc(String(m.head).slice(0, 60)) : ""}</div></span><span class="r">${btn}</span></div>`
+        + (raef && open ? `<div class="pills">${[["2 h", 0], ["1 day", 1], ["till 6 am", 2], ["1 week", 3]].map(([l, k]) => `<button type="button" class="pill" data-pz="${esc(m.member)}" data-k="${k}">⏸ ${l}</button>`).join("")}</div>` : ""); };
+    const stopB = raef && S ? (allP ? `<button type="button" class="pill" data-resall="1" style="color:var(--ok);align-self:flex-start">▶ resume all</button>` : `<button type="button" class="pill" data-stopall="1" style="align-self:flex-start">${this._sa ? "Stop all? tap again" : "⏸ pause all"}</button>`) : "";
+    v4me(this, v4hd("🤖 Crew", "me", "", ME_PATH) + stopB + `<div class="ringrow">${ring}<div style="flex:1">${S ? v4traffic([["Live " + cnt.live, "ok", ""], ["Shadow " + cnt.shadow, "info", ""], ["Paused " + cnt.paused, "off", ""], ["Not OK " + cnt.bad, cnt.bad ? "soon" : "ok", ""]]) : v4calm("The crew is not installed yet")}</div></div>`
+      + (S && !raef ? `<div class="note">view only</div>` : "") + (cut.length ? `<div>${cut.map(row).join("")}</div>` : S ? v4calm("No crew members reported yet") : "") + v4more(mem.length - cut.length, "more") + gemBlock(A, raef) + memBlock(this, h), "crew");
+    const r = this.shadowRoot, call = (s, d, ok) => h.callService("script", s, d).then(() => ok && HG.toast(ok)).catch(e => HG.toast("Not saved: " + (e.message || e)));
+    if (!raef) return;
+    memWire(this, r, h);
+    const PZ = [{ hours: 2 }, { hours: 24 }, { until_6am: true }, { hours: 168 }];
+    r.querySelectorAll("[data-run]").forEach(b => b.addEventListener("click", () => { h.callService("input_text", "set_value", { entity_id: "input_text.crew_wake", value: b.dataset.run + "|" + me }).then(() => HG.toast("Asked to run now (within 5 min)")).catch(e => HG.toast("Not saved: " + (e.message || e))); }));
+    r.querySelectorAll("[data-pm]").forEach(b => b.addEventListener("click", () => { this._pm = this._pm === b.dataset.pm ? null : b.d
