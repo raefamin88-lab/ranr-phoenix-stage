@@ -1,0 +1,643 @@
+h)) ? hint : "auto"; PH.open = true; PH.busy = false; PH.files = []; PH.msg = ""; phDraw(); }, send: phSend, state: PH };
+class HgPhotos extends HgEl {
+  renderV4() {   // glass5 g6: add-a-photo button + hints + the v3 "recent photos" list (phRecent) in the v4 frame; the photo sheet itself is the v3 one (HG.photo)
+    const h = this._hass, hd = v4hd("📸 Photos", "me", "", ME_PATH);
+    if (!isParent(h)) return v4me(this, hd + v4calm("Photos are private to Raef and Nusrat"), "photos");
+    const isR = isRaef(h), hint = (k, t) => `<button type="button" class="pill" data-ph="${k}">${t}</button>`;
+    v4me(this, `<style>${MECSS}${ME4CSS}</style>` + hd + `<button type="button" class="pill big" data-ph="" style="--c:var(--me);width:100%">📸 Add a photo</button><div class="pills" style="justify-content:center">${hint("pantry", "🥫 pantry")}${hint("document", "📄 document")}${isR ? hint("receipt", "🧾 receipt") + hint("roster", "📷 Roster photo") : ""}</div>`
+      + `<div class="note">🥫 pantry shelf = stock goes up (you get an Undo) · 📄 document = Drive + locked in the Vault to check${isR ? " · 🧾 receipt = Drive" : ""}</div>` + phRecent(h), "photos");
+  }
+  watch() { return ["sensor.lifeos_photos"]; }
+  render() {
+    const h = this._hass;
+    return this.renderV4();
+  }
+}
+
+PAGES.push(["Add a photo", "\ud83d\udcf8", "/hg-me/photos", "photo camera scan upload pantry photo receipt document"]); PT["/hg-me/photos"] = PAGES[PAGES.length - 1];
+
+/* ---- My order: the Now page's cards, in each person's own order (saved per person on their phone) */
+const NOW_CARDS = [["needs", "👍", "Needs you"], ["today", "📅", "Today"], ["house", "🏠", "House"], ["weather", "🌤️", "Weather"], ["money", "💰", "Money ring"], ["girls", "🧒", "The girls"], ["meals", "🍽️", "Meals & shopping"], ["todos", "✅", "To-dos"]];
+const NOW_BASE = ["needs", "today", "house", "weather", "money", "girls"];
+const NOW_DEFAULT = { [NUSRAT_UID]: ["today", "girls", "meals", "todos", "needs", "house", "weather", "money"] };   // Nusrat: her calendar + the girls, meals & shopping, her to-dos, approvals for her
+const ordKey = h => "hg_order_" + ((h && h.user && h.user.id) || "me");
+function nowPref(h) {
+  const uid = h && h.user && h.user.id, known = NOW_CARDS.map(x => x[0]); let p = null;
+  try { p = JSON.parse(localStorage.getItem(ordKey(h)) || "null"); } catch (e) { p = null; }
+  const base = NOW_DEFAULT[uid] || NOW_BASE, order = ((p && p.order) || base).filter(i => known.includes(i));
+  known.forEach(i => { if (!order.includes(i)) order.push(i); });
+  const hide = p ? (p.hide || []).filter(i => known.includes(i)) : known.filter(i => !base.includes(i));
+  return { order, hide };
+}
+function orderCards(c, h) {
+  const cards = c.cards || []; if (c.order !== "now") return cards;
+  const by = Object.fromEntries(cards.filter(k => k.id).map(k => [k.id, k])), out = cards.filter(k => !k.id), P = nowPref(h); let half = [];
+  const flush = () => { if (half.length === 2) out.push({ type: "row", cols: 2, gap: 12, cards: half }); else half.forEach(x => out.push(x)); half = []; };
+  for (const id of P.order) { const k = by[id]; if (!k || P.hide.includes(id)) continue; if (k.half) { half.push(k); if (half.length === 2) flush(); } else { flush(); out.push(k); } }
+  flush(); return out;
+}
+function nowOrderHtml(h, title, sub) {
+  const P = nowPref(h), lab = Object.fromEntries(NOW_CARDS.map(x => [x[0], x]));
+  return `<section class="c"><style>.mv{width:48px;height:48px;border-radius:14px;background:var(--s3);font-size:20px;font-weight:800;flex:none}.mv[disabled]{opacity:.3}.hd2{min-height:48px;padding:0 14px;border-radius:999px;background:var(--s3);font-size:14px;font-weight:800;flex:none}.rs{min-height:52px;border-radius:999px;background:var(--s3);font-size:16px;font-weight:800;margin-top:6px}</style>
+    <h2 class="o" style="font-size:20px;color:var(--me)">${title || "🏠 MY NOW SCREEN"}</h2><span class="s">${sub || "Move cards up or down, or hide the ones you don't use. Saved for you on this phone."}</span>
+    ${P.order.map((id, i) => { const x = lab[id], hid = P.hide.includes(id);
+      return `<div class="row" style="opacity:${hid ? .55 : 1}"><span aria-hidden="true" style="font-size:24px">${x[1]}</span><div class="t">${esc(x[2])}${hid ? `<span class="s">hidden</span>` : ""}</div>
+        <button type="button" class="mv" data-id="${id}" data-d="-1" aria-label="Move ${esc(x[2])} up"${i === 0 ? " disabled" : ""}>↑</button><button type="button" class="mv" data-id="${id}" data-d="1" aria-label="Move ${esc(x[2])} down"${i === P.order.length - 1 ? " disabled" : ""}>↓</button>
+        <button type="button" class="hd2" data-id="${id}" aria-pressed="${hid}" aria-label="${hid ? "Show" : "Hide"} ${esc(x[2])}">${hid ? "Show" : "Hide"}</button></div>`; }).join("")}
+    <button type="button" id="ordreset" class="rs">Reset to my usual order</button></section>`;
+}
+function wireNowOrder(root, h, done) {
+  const save = P => { try { localStorage.setItem(ordKey(h), JSON.stringify({ order: P.order, hide: P.hide })); } catch (e) { HG.toast("This phone can't save settings"); } done(); };
+  root.querySelectorAll(".mv").forEach(b => b.addEventListener("click", () => { const P = nowPref(h), i = P.order.indexOf(b.dataset.id), j = i + +b.dataset.d; if (j < 0 || j >= P.order.length) return; [P.order[i], P.order[j]] = [P.order[j], P.order[i]]; save(P); }));
+  root.querySelectorAll(".hd2").forEach(b => b.addEventListener("click", () => { const P = nowPref(h), id = b.dataset.id; P.hide = P.hide.includes(id) ? P.hide.filter(x => x !== id) : P.hide.concat(id); save(P); }));
+  const r = root.querySelector("#ordreset"); if (r) r.addEventListener("click", () => { try { localStorage.removeItem(ordKey(h)); } catch (e) { /* nothing was saved */ } done(); });
+}
+
+/* ---- Now tiles that Nusrat's order brings up top: dinner tonight + shopping, and my to-dos */
+class HgNowTile extends HgEl {
+  dinnerImg(iso) {   // glass5 g8: the Mealie photo path the meals copy put in the night's description ("... | img /api/media/recipes/<id>/images/min-original.webp"), else null = OpenMoji plate
+    const h = this._hass, now = Date.now();
+    if (h && h.callWS && !this._imgBusy && (!this._imgT || now - this._imgT > 600000)) { this._imgBusy = true; this._imgT = now;
+      Promise.resolve(h.callWS({ type: "todo/item/list", entity_id: "todo.dinner_plan" })).then(r => { const m = {};
+        for (const i of (r && r.items) || []) { const x = /\| img (\/api\/media\/recipes\/[\w-]+\/images\/[\w.-]+)/.exec(i.description || ""); if (x && i.due) m[String(i.due).slice(0, 10)] = x[1]; }
+        this._imgs = m; }).catch(() => { /* no list yet: the plate keeps the OpenMoji dinner */ }).finally(() => { this._imgBusy = false; this.touch(); }); }
+    const p = (this._imgs || {})[iso]; return p ? MEALIE_BASE + p : null; }
+  watch() { return ["sensor.lifeos_mealplan", "todo.shopping_list_2", "todo.my_tasks", "todo.nusrat_alam_s_list"]; }
+  render() {
+    const h = this._hass, p = this._c.preset, t = ymd(new Date(), tzOf(h)); let ic, lab, main, sub, path;
+    if (p === "meals") {
+      const d = (MPA(h).dinners || []).find(x => (x.cook === t || x.left === t) && x.status !== "suggested"), n = num(ST(h, "todo.shopping_list_2"));
+      ic = "🍽️"; lab = "Dinner tonight"; main = d ? String(d.name).replace(/\s*\([^)]*\)/g, "") : "Nothing planned"; sub = n + " to buy"; path = "/hg-plan/meals";
+    } else {
+      const nus = h.user && h.user.id === NUSRAT_UID, n = num(ST(h, nus ? "todo.nusrat_alam_s_list" : "todo.my_tasks"));
+      ic = "✅"; lab = "My to-dos"; main = String(n); sub = n === 1 ? "thing to do" : "things to do"; path = "/hg-plan/lists?tab=" + (nus ? "nusrat" : "mine");
+    }
+    this.shadowRoot.innerHTML = `<style>${TOK}a{border-radius:24px;padding:16px;background:var(--s1);display:flex;flex-direction:column;gap:4px;min-height:120px;justify-content:center}.s{font-size:14px;font-weight:700;color:var(--tx2)}
+      .m{font-family:Outfit,sans-serif;font-weight:700;line-height:1.15;${p === "meals" ? "font-size:18px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden" : "font-size:40px"}}</style>
+      <a href="${esc(path)}" data-go="${esc(path)}" aria-label="${esc(lab + ": " + main + ", " + sub)}"><span style="font-size:26px" aria-hidden="true">${ic}</span><span class="s">${esc(lab)}</span><span class="m">${esc(main)}</span><span class="s">${esc(sub)}</span></a>`;
+    this.wireLinks();
+  }
+}
+
+/* ---- Weather & wear (full page, opens from the Now weather card) */
+const wxIc = k => ({ kids: "👕", home: "🏠", window: "🪟", windows: "🪟", dry: "🧺", drying: "🧺", rain: "☔" }[k] || "💡");
+const h12 = s => { const m = /^(\d{1,2}):(\d\d)/.exec(String(s || "")); if (!m) return ""; const H = +m[1]; return (H % 12 || 12) + ":" + m[2] + " " + (H < 12 ? "am" : "pm"); };
+class HgWeatherPage extends HgEl {
+  renderV4() {   // glass5 g1: sky + warnings + 3 instruments + 12-h rain line + 7 day cells + up to 3 advice rows, all sensor.lifeos_weather as v3
+    const h = this._hass, W = (h.states["sensor.lifeos_weather"] || {}).attributes || {}, now = W.now || {}, daily = W.daily || [], hourly = W.hourly || [], today = daily[0] || {};
+    if (!daily.length && !hourly.length) return v4draw(this, v4calm("The weather isn't loading yet"), "wxp");
+    const warn = (W.warnings || []).map(w => typeof w === "string" ? w : (w.title || w.headline || w.t || "Weather warning"));
+    const adv = (W.advice || []).filter(a => a && a.t).slice(0, 3);
+    const inst = `<div class="grid3">${v4inst("💨", now.wind == null ? null : Math.round(num(now.wind)) + " " + (now.wunit || "km/h"), "wind", "info", "")}${v4inst("🏠", insideOf(h) == null ? null : insideOf(h).toFixed(1) + "°", "living room", "house", "/hg-house/climate")}${v4inst("☔", today.p == null ? null : num(today.p) + "%", "rain today", "info", "")}</div>`;
+    const cells = `<div class="cells">${daily.slice(1, 8).map(d => `<div class="cell"><span>${esc(d.d)}</span><span class="e" aria-hidden="true">${wEmo(d.c, d.p)}</span><span>${Math.round(num(d.hi))}°</span><span>${Math.round(num(d.lo))}°</span></div>`).join("")}</div>`;
+    v4draw(this, v4sky({ t: now.temp == null ? null : num(now.temp, NaN), hi: today.hi == null ? null : num(today.hi), lo: today.lo == null ? null : num(today.lo), rain: num(today.p), c: now.cond }, "/hg-now/weather")
+      + (warn.length ? v4rows(warn.map(w => ["⚠️", w, "", "", "", "bad", ""])) : "") + inst + `<div class="lab">Rain chance, next 12 hours</div>` + v4spark(hourly.slice(0, 12).map(x => num(x.p)), "info") + cells
+      + (adv.length ? v4rows(adv.map(a => [wxIc(a.k), a.t, "", "", "", "", ""])) : v4calm("Nothing special today")), "wxp");
+  }
+  watch() { return ["sensor.lifeos_weather"]; }
+  render() {
+    const h = this._hass, W = (h.states["sensor.lifeos_weather"] || {}).attributes || {}, now = W.now || {}, daily = W.daily || [], hourly = W.hourly || [], today = daily[0] || {};
+    return this.renderV4();
+  }
+}
+
+/* ---- Kid profiles (parents only): ported from v1 ha_glass_kids.py */
+const SECI = { milestone: ["🚩", "Milestone"], school: ["🎒", "School"], growth: ["📏", "Growth (height / weight)"], need: ["⚠️", "Need"], want: ["🎁", "Want / wish list"], activity: ["🏀", "Activity / favourite"], person: ["👥", "Person / contact"], doc: ["📄", "Document"], money: ["🐷", "Money"], medical: ["🩺", "Medical (private)"] };
+const FACTK = [["dob", "Date of birth"], ["school", "School / care"], ["class", "Class / year"], ["teacher", "Teacher"], ["gp", "GP (private)"], ["dentist", "Dentist (private)"], ["allergies", "Allergies (private)"], ["medications", "Medications (private)"], ["conditions", "Conditions (private)"], ["medicare", "Medicare note (private, no number)"], ["shoe_size", "Shoe size"], ["clothes_size", "Clothes size"], ["favourites", "Favourites"], ["pocket_money", "Pocket money"]];
+class HgKid extends HgEl {
+  renderV4() {   // glass5 g4: parents only, exactly v3's rule (isParent: Raef + Nusrat). Headings and counts only; "Open the full profile" sets _full, which hands this card back to the unchanged v3 page (forms, ticks, medical).
+    const h = this._hass, k = this._c.kid && KC[this._c.kid] ? this._c.kid : "aleenah", K = KC[k], name = K.name, col = KID_COL[k], back = "/hg-family/" + k;
+    if (!isParent(h)) return v4draw(this, v4hd("Profiles", col, "", back) + `<div class="calm"><i aria-hidden="true">✓</i>Profiles are for Mum and Dad. Ask them if you need something from ${esc(name)}'s profile.</div>`, "kid:" + k, back);
+    const P = (AT(h, "sensor.lifeos_kids_profile", "kids") || {})[name] || { facts: {}, items: {} }, M = (AT(h, "sensor.lifeos_kids_med", "kids") || {})[name] || { facts: {}, items: {} };
+    const IT = P.items || {}, MI = M.items || {}, n = (...a) => a.reduce((s, x) => s + (x || []).length, 0), tc = P.to_check || 0;
+    const med = Object.keys(M.facts || {}).length + n(MI.medical, MI.doc), sch = n(IT.school, P.todo) + (Object.keys(P.facts || {}).filter(x => /school|class|teacher|care/.test(x)).length);
+    const line = (ic, t, c) => [ic, t, c ? c + (c === 1 ? " line" : " lines") : "nothing yet", "›", "full", col, "family"];
+    v4draw(this, v4hd(name + "'s profile", col, `<span>parents only</span>`, back) + `<div class="ringrow">${v4avatar(k, 56)}<div class="lab">${tc ? tc + " to check · " : ""}headings only here. The details stay on the full profile.</div></div>`
+      + v4rows([line("🚩", "Milestones", n(IT.milestone)), line("🎒", "Schooling", sch), ["🎁", "Needs & wants", num(P.open_needs) + " open", "›", "full", col, "family"], line("📏", "Growth & health log", n(IT.growth)), line("🩺", "Medical", med), line("🏀", "Activities & people", n(IT.activity, IT.person)), line("📄", "Docs & money", n(IT.doc, IT.money))], h)
+      + `<div class="pills"><button type="button" class="pill" data-pop="full">Open the full profile</button></div>`, "kid:" + k, back);
+  }
+  onPop(key) { if (key === "full" && isParent(this._hass)) { this._full = true; this.touch(); } }
+  watch() { return ["sensor.lifeos_kids_profile", "sensor.lifeos_kids_med", "sensor.lifeos_girls"]; }
+  config() { this._form = null; this._f = {}; }
+  render() {
+    if (!this._full) return this.renderV4();
+    const h = this._hass, k = this._c.kid, K = KC[k], name = K.name, back = `<button type="button" class="bk" id="bk" aria-label="Back to ${name}">‹ ${name}</button>`;
+    const act = this.shadowRoot.activeElement; if (this._form && act && act.closest && act.closest("#form")) return;   // never wipe a form mid-typing
+    if (!isParent(h)) { this.shadowRoot.innerHTML = `<style>${TOK}${FCSS}</style><div class="wrap">${back}<section class="c"><h2 class="o">Profiles are for Mum and Dad</h2><span class="s">Ask them if you need something from ${name}'s profile.</span></section></div>`; this.shadowRoot.getElementById("bk").addEventListener("click", () => HG.back("/hg-family/" + k)); return; }
+    const P = (AT(h, "sensor.lifeos_kids_profile", "kids") || {})[name] || { facts: {}, items: {} }, M = (AT(h, "sensor.lifeos_kids_med", "kids") || {})[name] || { facts: {}, items: {} };
+    const F = P.facts || {}, IT = P.items || {}, MF = M.facts || {}, MI = M.items || {}, fv = x => (F[x] || {}).v || "";
+    const chip = x => x && x.check && !x.done ? (x.id != null ? `<button type="button" class="ck" data-id="${x.id}" aria-label="Mark as correct: ${esc(x.t)}">check ✓</button>` : `<span class="ck">check</span>`) : "";
+    const sub = x => [dmy(x.date), x.d].filter(Boolean).join(" · ");
+    const row = (ic, t, s, x, tick) => `<div class="pr">${tick && x ? `<button type="button" class="tb" data-id="${x.id}" data-done="${x.done ? 1 : 0}" role="checkbox" aria-checked="${!!x.done}" aria-label="${esc(x.t)}">${x.done ? "✅" : "⬜"}</button>` : `<span class="e" aria-hidden="true">${ic}</span>`}<div class="t"><span${x && x.done ? ' style="opacity:.6;text-decoration:line-through"' : ""}>${t}</span>${s ? `<span class="s">${s}</span>` : ""}</div>${chip(x)}</div>`;
+    const none = t => `<span class="s">${esc(t)}</span>`;
+    const itemRow = (s, x, tick) => row(SECI[s] ? SECI[s][0] : "•", esc(x.t + (x.v ? " · " + x.v : "")), esc(sub(x)), x, tick);
+    const list = (secs, ttl, empty) => { const L = secs.flatMap(s => (IT[s] || []).map(x => itemRow(s, x))); return `<section class="c"><div class="hd"><h2 class="o">${ttl}</h2><span class="s">${L.length || ""}</span></div>${L.join("") || none(empty)}</section>`; };
+    const sch = []; if (fv("school")) sch.push(row("🏫", esc(fv("school")), esc(fv("class")), F.school)); else if (fv("care")) sch.push(row("🧸", esc(fv("care")), "", F.care));
+    if (fv("teacher")) sch.push(row("🧑‍🏫", esc("Teacher: " + fv("teacher")), "", F.teacher));
+    (P.todo || []).forEach(t => sch.push(row("📋", esc(t.t), esc("to do · " + dmy(t.date)), null)));
+    const ab = P.absences || []; if (ab.length) sch.push(row("⚠️", esc(ab.length + " absences on record"), esc(ab.slice(0, 5).map(a => dmy(a.date).slice(0, 5)).join(", ") + (fv("school_phone") ? " · " + fv("school_phone") : "")), null));
+    (IT.school || []).forEach(x => sch.push(itemRow("school", x)));
+    const nw = [...(IT.need || []).map(x => itemRow("need", x, true)), ...(IT.want || []).map(x => itemRow("want", x, true))];
+    const med = []; [["gp", "🩺", "GP"], ["dentist", "🦷", "Dentist"], ["allergies", "⚠️", "Allergies"], ["medications", "💊", "Medications"], ["conditions", "📋", "Conditions"], ["medicare", "🪪", "Medicare"]].forEach(([key, ic, n]) => { if (MF[key]) med.push(row(ic, esc(n + ": " + MF[key].v), "", MF[key])); });
+    ["medical", "doc"].forEach(s => (MI[s] || []).forEach(x => med.push(itemRow(s === "doc" ? "doc" : "medical", x))));
+    const age = P.age || "", cls = fv("class") || fv("school") || fv("care"), tc = P.to_check || 0;
+    let bday = ""; { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(fv("dob") || "").trim()); if (m) { const n0 = new Date(), ty = +ymd(n0, tzOf(h)).slice(0, 4), t0 = Date.parse(ymd(n0, tzOf(h)) + "T00:00:00Z"); let by = ty, bt = Date.UTC(by, +m[2] - 1, +m[1]); if (bt < t0) { by++; bt = Date.UTC(by, +m[2] - 1, +m[1]); } const dd = Math.round((bt - t0) / 864e5);
+      bday = "Birthday · turns " + (by - +m[3]) + " on " + m[1].padStart(2, "0") + "/" + m[2].padStart(2, "0") + " · ✨ " + (dd === 0 ? "today! 🎉" : dd + " day" + (dd === 1 ? "" : "s")) + (dd <= 30 ? " · party plan on the Board?" : ""); } }
+    this.shadowRoot.innerHTML = `<style>${TOK}${FCSS}${FORMCSS}
+      .pr{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--s3);min-height:56px}.pr:first-of-type{border-top:0}.pr .e{font-size:24px;width:48px;text-align:center;flex:none}.pr .t{flex:1;min-width:0;display:flex;flex-direction:column;font-size:16px;font-weight:700}
+      .tb{width:48px;height:48px;border-radius:14px;background:var(--s3);font-size:22px;flex:none}.ck{font-size:13px;font-weight:800;padding:6px 10px;border-radius:999px;background:rgba(251,191,36,.18);color:var(--warn);flex:none;min-height:32px}
+      .ac{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.ac button{min-height:56px;border-radius:18px;background:var(--s2);font-size:15px;font-weight:800;padding:0 6px;color:var(--tx)}.ac button[disabled]{opacity:.4}
+      </style><div class="wrap" style="--kc:${K.hex};--cc:${K.hex}">${back}
+      <section style="border-radius:32px;padding:20px;background:${K.hero};display:flex;align-items:center;gap:16px"><span class="o" style="width:72px;height:72px;border-radius:26px;background:${K.hex};color:#0B1020;font-size:38px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none" aria-hidden="true">${K.ini}</span>
+        <div style="display:flex;flex-direction:column;gap:2px"><h1 class="o" style="font-size:30px;font-weight:700">${name}'s profile</h1><span class="s" style="font-weight:700">${esc([age || "add date of birth", cls].filter(Boolean).join(" · "))}</span>${bday ? `<span class="s" style="font-weight:700">🎂 ${esc(bday)}</span>` : ""}<span style="font-size:17px;font-weight:800;color:var(--money)">⭐ ${num(P.stars)}${tc ? ` · <span style="color:var(--warn)">${tc} to check</span>` : ""}</span></div></section>
+      <div class="ac"><button type="button" id="ba">＋ Add</button><button type="button" id="bf">Set a detail</button><button type="button" id="bc"${tc ? "" : " disabled"}>✓ All correct</button></div>
+      <div id="form"></div>
+      ${list(["milestone"], "🚩 Milestones", "No milestones yet: first tooth, first day, first swim…")}
+      <section class="c"><h2 class="o">🎒 Schooling</h2>${sch.join("") || none("No school yet: add where she goes with “Set a detail”.")}</section>
+      <section class="c"><div class="hd"><h2 class="o">🎁 Needs &amp; wants</h2><span class="s">${num(P.open_needs)} open need${num(P.open_needs) === 1 ? "" : "s"}</span></div>${nw.join("") || none("Nothing yet. Add school shoes, a new drink bottle, a birthday wish…")}${nw.length ? `<span class="s">Tap a box to tick one off</span>` : ""}</section>
+      ${list(["growth"], "📏 Growth &amp; health log", "Add height and weight now and then.")}
+      <section class="c"><h2 class="o">🩺 Medical · parents only</h2>${med.join("") || none("Add GP, allergies, medicines and check-ups with “Set a detail” or “Add”.")}<span class="s">Only you and Nusrat see this page. Never store Medicare or card numbers here.</span></section>
+      ${list(["activity", "person"], "🏀 Activities &amp; people", "Sport, classes, friends and their parents' numbers, favourite things.")}
+      ${list(["doc", "money"], "📄 Docs &amp; money", "Medicare or passport expiry reminders, pocket money, savings.")}</div>`;
+    const R = this.shadowRoot;
+    R.getElementById("bk").addEventListener("click", () => HG.back("/hg-family/" + k));
+    R.getElementById("ba").addEventListener("click", () => { this._form = this._form === "add" ? null : "add"; this._f = { section: "milestone", what: "", detail: "", date: "", value: "" }; this.drawForm(); });
+    R.getElementById("bf").addEventListener("click", () => { this._form = this._form === "fact" ? null : "fact"; this._f = { key: "dob", value: "" }; this.drawForm(); });
+    R.getElementById("bc").addEventListener("click", () => askDo(name + "'s pre-filled lines are correct", "Marked correct", "script.lifeos_kid_confirm_all", { kid: name }));
+    R.querySelectorAll(".tb").forEach(b => b.addEventListener("click", () => svc(h, "script", "lifeos_kid_item", { id: +b.dataset.id, action: b.dataset.done === "1" ? "undone" : "done" })));
+    R.querySelectorAll("button.ck").forEach(b => b.addEventListener("click", () => svc(h, "script", "lifeos_kid_item", { id: +b.dataset.id, action: "confirm" })));
+    this.drawForm();
+  }
+  drawForm() {
+    const host = this.shadowRoot.getElementById("form"); if (!host) return;
+    if (!this._form) { host.innerHTML = ""; return; }
+    const f = this._f, name = KC[this._c.kid].name, add = this._form === "add";
+    host.innerHTML = add ? `<div class="fm" role="form" aria-label="Add to ${name}'s profile"><div class="fh"><h3 class="o">Add to ${name}'s profile</h3><button type="button" class="x" id="x" aria-label="Close">✕</button></div>
+      <div><span class="lab">What kind</span><div class="cr">${Object.entries(SECI).map(([k, v]) => `<button type="button" class="cp ${f.section === k ? "on" : ""}" data-s="${k}" aria-pressed="${f.section === k}">${v[0]} ${esc(v[1])}</button>`).join("")}</div></div>
+      <div><label class="lab" for="fw">What</label><input class="tx" id="fw" maxlength="120" autocomplete="off" placeholder="e.g. Started swimming lessons" value="${esc(f.what)}"></div>
+      <div><label class="lab" for="fd">Details (optional)</label><input class="tx" id="fd" maxlength="200" autocomplete="off" value="${esc(f.detail)}"></div>
+      <div><label class="lab" for="fe">Date (optional)</label><input class="tx" id="fe" type="date" value="${esc(f.date)}"></div>
+      <div><label class="lab" for="fv">Value (optional, e.g. 112 cm, $20)</label><input class="tx" id="fv" maxlength="60" autocomplete="off" value="${esc(f.value)}"></div>
+      <div class="er" id="er" role="alert"></div><button type="button" class="sv" id="sv">Add</button><span class="s">You get 5 seconds to Undo before it's saved.</span></div>`
+    : `<div class="fm" role="form" aria-label="Set a detail for ${name}"><div class="fh"><h3 class="o">Set a detail</h3><button type="button" class="x" id="x" aria-label="Close">✕</button></div>
+      <div><span class="lab">Which detail</span><div class="cr">${FACTK.map(([k, l]) => `<button type="button" class="cp ${f.key === k ? "on" : ""}" data-k="${k}" aria-pressed="${f.key === k}">${esc(l)}</button>`).join("")}</div></div>
+      <div><label class="lab" for="fv">Value${f.key === "dob" ? " (dd/mm/yyyy)" : ""}</label><input class="tx" id="fv" maxlength="120" autocomplete="off" value="${esc(f.value)}"></div>
+      <div class="er" id="er" role="alert"></div><button type="button" class="sv" id="sv">Save</button><span class="s">You get 5 seconds to Undo before it's saved.</span></div>`;
+    const q = s => host.querySelector(s);
+    q("#x").addEventListener("click", () => { this._form = null; this.drawForm(); });
+    host.querySelectorAll("[data-s]").forEach(b => b.addEventListener("click", () => { this.keep(); f.section = b.dataset.s; this.drawForm(); }));
+    host.querySelectorAll("[data-k]").forEach(b => b.addEventListener("click", () => { this.keep(); f.key = b.dataset.k; this.drawForm(); }));
+    q("#sv").addEventListener("click", () => {
+      this.keep(); const er = q("#er");
+      if (add) {
+        const what = f.what.trim(); if (!what) { er.textContent = "Type what it is first."; q("#fw").focus(); return; }
+        Appr.queue([[{ key: "kadd:" + name + ":" + Date.now(), title: name + ": " + what, yesWord: "Added", yes: { s: "script.lifeos_kid_add", d: { kid: name, section: f.section, title: what, detail: f.detail.trim(), date: dmy(f.date), value: f.value.trim() } }, no: null }, "yes"]]);
+      } else {
+        const v = f.value.trim(); if (!v) { er.textContent = "Type the value first."; q("#fv").focus(); return; }
+        const lab = (FACTK.find(x => x[0] === f.key) || [0, f.key])[1].replace(/\s*\(.*$/, "");
+        Appr.queue([[{ key: "kfact:" + name + ":" + Date.now(), title: name + ": " + lab + " = " + v, yesWord: "Saved", yes: { s: "script.lifeos_kid_fact", d: { kid: name, key: f.key, value: v } }, no: null }, "yes"]]);
+      }
+      this._form = null; this.drawForm();
+    });
+    setTimeout(() => { try { (q("#fw") || q("#fv")).focus(); } catch (e) { /* keyboard stays closed */ } }, 50);
+  }
+  keep() { const q = s => this.shadowRoot.querySelector("#form " + s), f = this._f, v = s => (q(s) || {}).value; if (this._form === "add") { f.what = v("#fw") ?? f.what; f.detail = v("#fd") ?? f.detail; f.date = v("#fe") ?? f.date; f.value = v("#fv") ?? f.value; } else f.value = v("#fv") ?? f.value; }
+}
+
+/* ---- Bills with "+ Add" (same flow as v1: fill the three new_bill_* helpers, then script.lifeos_bill action add; 5 s Undo first) */
+class HgBills extends HgEl {
+  renderV4() {   // glass5 g3. State and methods are v3's: _mode list|cal, _open (= the Paid segment), _mo/_day (calendar), _adding/_f + drawForm() (the Add form, now Raef only: it sends script.lifeos_bill). Rows are kind money.
+    const act = this.shadowRoot.activeElement; if (this._adding && act && act.closest && act.closest("#form")) return;   // never wipe the form mid-typing
+    const h = this._hass, M = (h.states["sensor.lifeos_money"] || {}).attributes || {}, P = M.pay || {}, raef = isRaef(h);
+    if (!M.pay) return v4draw(this, `<div class="ringrow">${v4ring(null, "money", 84, "", "")}<div class="lab">Bills aren't loading yet.</div></div>`, "bills");
+    const come = (P.come || []).slice().sort((a, b) => String(a.d).localeCompare(String(b.d))), A = (P.ahead || [])[0] || {}, late = P.late || [], paid = P.paid || [], paidT = paid.reduce((a, b) => a + num(b.v), 0), big = A.big || [];
+    const total = paid.length + come.length + late.length, seg = this._mode === "cal" ? "cal" : this._open ? "paid" : "list", S = AT(h, "sensor.lifeos_money", "subscriptions") || [];
+    let list = "";
+    if (seg === "cal") list = this.cal4(h);
+    else if (seg === "paid") {   // fitmore3: Paid section folds cleanly inside scrolling page
+      const paidRows = paid.map(b => billRow4(h, b, "ok", "", " · paid"));
+      list = paidRows.length ? v4fsec(this, [{ id: "paid", t: "Paid this pay", n: paidRows.length, b: v4rows(paidRows, h), red: false }]) + `<div class="note">${paid.length} paid · ${$0(paidT)} this pay</div>` : v4calm("Nothing paid yet this pay");
+    } else {   // fitmore3: Bills fold into headline + count sections; any section holding a 🔴 row starts open
+      const R = redOf("money", h);   // redmarks 30/10: a dot on each bill the Money badge counts (late, or due within 3 days)
+      const graceX = (P.grace || []).filter(g => !come.some(c => c.n === g.n && c.d === g.d && num(c.v) === num(g.v)));   /* a Life OS bill due yesterday is only in pay.grace */
+      const dueRows = [
+        ...late.map(b => billRow4(h, b, "bad").concat(redBill(R, b))),
+        ...graceX.map(b => billRow4(h, b, "soon", "", " · due yesterday, not posted yet").concat(redBill(R, b))),
+        ...(P.unconfirmed || []).map(b => billRow4(h, b, "soon", "", " · not confirmed"))
+      ], laterRows = [];
+      for (const b of come.filter(b => !b.late)) {
+        const row = b.grace ? billRow4(h, b, "soon", "", " · due yesterday, not posted yet").concat(redBill(R, b))
+          : b.new ? billRow4(h, b, "soon", "", " · new bill?").concat(redBill(R, b))
+          : billRow4(h, b, billSt(h, b, false)).concat(redBill(R, b));
+        (b.grace || b.new || row[5] === "bad" || row[7] ? dueRows : laterRows).push(row);
+      }
+      const dueRed = late.length > 0 || dueRows.some(r => r[5] === "bad" || r[7]);
+      const nextRows = big.map(b => billRow4(h, b, "off", "", " · next pay"));
+      const subRows = SHOW_OLD_SUBS && S.length ? S.map(x => [billIc(x.name || "")[1], x.name, subWhen(x) + " · " + (x.cycle || ""), `<span class="v">${$2(num(x.amount))}</span>${edBtn("sub", x.id, x.name)}`, "", "info", "money"]) : [];
+      const secs = v4fsec(this, [
+        { id: "due", t: "Due now & soon", n: dueRows.length, b: v4rows(dueRows, h), red: dueRed },
+        { id: "later", t: "Later before payday", n: laterRows.length, b: v4rows(laterRows, h), red: false },
+        { id: "next", t: "Next pay", n: nextRows.length, b: v4rows(nextRows, h), red: false },
+        { id: "subs", t: "🔁 Subscriptions", n: subRows.length, b: v4rows(subRows, h), red: false }
+      ]);
+      list = (dueRows.length || laterRows.length || nextRows.length ? secs + `<div class="note">Bills tick themselves when the bank matches. ${A.n || 0} on the next pay · ${$0(num(A.total))}</div>` : v4calm("Nothing before payday") + (subRows.length ? secs : ""));   // ✏️ edit = the v3 edit sheet, Raef only (the kit strips the button for Nusrat)
+    }
+    const body = `<style>${FORMCSS.replace(/\.lab\{[^}]*\}/, "")}${MONEY4CSS}</style>` + (raef ? `<div id="form"></div>` : this.isAdd() ? `<div class="note">Bills are added by Raef.</div>` : "")
+      + `<div class="ringrow">${v4ring(total ? paid.length / total * 100 : null, late.length ? "bad" : "money", 84, String(paid.length), "of " + total + " paid")}<div style="flex:1;min-width:0"><span class="lab">this fortnight · ${$0(num(P.before_pay))} before payday · ${late.length} late</span>${bill14(h)}</div></div>`
+      + v4seg("Bills view", [["list", "Coming"], ["cal", "Calendar"], ["paid", "Paid"]], seg) + list;
+    v4draw(this, body, "bills");
+    this._adding = raef && this.isAdd(); if (this._adding && !this._f) this._f = { vendor: "", amt: "", due: ymd(new Date(), tzOf(h)) };
+    this.drawForm();
+  }
+  cal4(h) {   // the v3 calendar (billCalHtml) in v4 clothes: same sensor.lifeos_billcal, same month limits, same day pick
+    const tz = tzOf(h), C = (h.states["sensor.lifeos_billcal"] || {}).attributes || {}, ev = C.events || [], pays = new Set((C.paydays || []).map(x => String(x).slice(0, 10))), today = ymd(new Date(), tz);
+    if (!this._mo) this._mo = [+today.slice(0, 4), +today.slice(5, 7) - 1];
+    const [y, m] = this._mo, key = y + "-" + String(m + 1).padStart(2, "0"), lo = String(C.from || today).slice(0, 7), hi = String(C.to || today).slice(0, 7);
+    const dim = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(), off = (new Date(Date.UTC(y, m, 1)).getUTCDay() + 6) % 7, by = {}, sel = this._day || today;
+    for (const e of ev) (by[String(e.d).slice(0, 10)] = by[String(e.d).slice(0, 10)] || []).push(e);
+    const colr = e => e.paid ? "var(--ok)" : e.k === "afterpay" ? "var(--grape)" : e.k === "sub" ? "var(--info)" : "var(--soon)", cells = [];
+    for (let i = 0; i < off; i++) cells.push(`<span></span>`);
+    for (let d = 1; d <= dim; d++) { const k = key + "-" + String(d).padStart(2, "0"), es = by[k] || [];
+      cells.push(`<button type="button" class="d${k === today ? " t" : ""}${pays.has(k) ? " pay" : ""}${k === sel ? " sel" : ""}" data-pop="d:${k}" style="--c:var(--money)" aria-label="${esc(dmy(k))}${es.length ? ", " + es.length + " bills" : ""}${pays.has(k) ? ", payday" : ""}">${d}<span class="dd">${es.slice(0, 3).map(e => `<i style="background:${colr(e)}"></i>`).join("")}</span>${pays.has(k) ? `<span class="pd" aria-hidden="true">💸</span>` : ""}</button>`); }
+    const day = (by[sel] || []).slice().sort((a, b) => String(a.n).localeCompare(String(b.n))), tot = ev.filter(e => String(e.d).startsWith(key) && !e.paid).reduce((a, e) => a + num(e.v), 0);
+    return `<div class="mnav"><button type="button" data-pop="pm" aria-label="Previous month"${key <= lo ? " disabled" : ""}>‹</button><b>${["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][m]} ${y}</b><button type="button" data-pop="nm" aria-label="Next month"${key >= hi ? " disabled" : ""}>›</button></div>`
+      + `<div class="cal">${["M", "T", "W", "T", "F", "S", "S"].map(x => `<span class="lab" style="text-align:center">${x}</span>`).join("")}${cells.join("")}</div>`
+      + `<div class="lg"><span><i style="background:var(--soon)"></i>to pay</span><span><i style="background:var(--ok)"></i>paid</span><span><i style="background:var(--grape)"></i>after payday</span><span><i style="background:var(--info)"></i>subscription</span></div><div class="lab">${$0(tot)} still to pay this month</div>`
+      + `<div class="lab">${esc(dLong(sel))}${pays.has(sel) ? " · 💸 payday" : ""}</div>` + (day.length ? v4rows(day.map(e => [billIc(e.n || "")[1], e.n, e.paid ? "✓ paid" : "to pay", `<span class="v">${$2(num(e.v))}</span>${v4dot(e.paid ? "ok" : "soon")}`, "", e.paid ? "ok" : "soon", "money"]), h) : v4calm("Nothing due this day"));
+  }
+  onSeg(k) { if (k === "cal") this._mode = "cal"; else { this._mode = "list"; this._open = k === "paid"; } this._more = false; this.touch(); }
+  onPop(k) { if (k === "more") this._more = true; else if (k === "subs") this._subs = true;
+    else if (k === "pm" && this._mo) { const [y, m] = this._mo; this._mo = m ? [y, m - 1] : [y - 1, 11]; this._day = null; } else if (k === "nm" && this._mo) { const [y, m] = this._mo; this._mo = m < 11 ? [y, m + 1] : [y + 1, 0]; this._day = null; }
+    else if (k.startsWith("d:")) this._day = k.slice(2);
+    this.touch(); }
+  watch() { return ["sensor.lifeos_money", "sensor.lifeos_billcal"]; }
+  config() { this._open = false; this._adding = false; this._f = null; this._mo = null; this._day = null; try { this._mode = new URLSearchParams(location.search).get("view") === "calendar" ? "cal" : "list"; } catch (e) { this._mode = "list"; } }
+  connectedCallback() { this._loc = () => this.syncAdd(); window.addEventListener("location-changed", this._loc); }
+  disconnectedCallback() { window.removeEventListener("location-changed", this._loc); }
+  isAdd() { try { return new URLSearchParams(location.search).get("add") === "1"; } catch (e) { return false; } }
+  syncAdd() { const on = this.isAdd(); if (on === this._adding) return; this._adding = on; if (on) this._f = { vendor: "", amt: "", due: ymd(new Date(), tzOf(this._hass)) }; this.drawForm(); }
+  drawForm() {
+    const host = this.shadowRoot.getElementById("form"); if (!host) return;
+    if (!this._adding || !isRaef(this._hass)) { host.innerHTML = ""; return; }   // 12/11 MON-37: the add form is Raef only
+    const f = this._f, today = ymd(new Date(), tzOf(this._hass));
+    host.innerHTML = `<div class="fm" role="form" aria-label="Add a bill" style="--cc:var(--money)"><div class="fh"><h3 class="o">Add a bill</h3><button type="button" class="x" id="x" aria-label="Close">✕</button></div>
+      <div><label class="lab" for="bv">Who to pay</label><input class="tx" id="bv" maxlength="60" autocomplete="off" placeholder="e.g. Netflix" value="${esc(f.vendor)}"></div>
+      <div><label class="lab" for="ba">Amount ($)</label><input class="tx" id="ba" type="number" inputmode="decimal" min="0.01" max="20000" step="0.01" placeholder="0.00" value="${esc(f.amt)}"></div>
+      <div><label class="lab" for="bd">Due</label><input class="tx" id="bd" type="date" value="${esc(f.due)}"><div class="cr" style="margin-top:8px">${[[0, "Today"], [1, "Tomorrow"], [7, "In a week"], [14, "In 2 weeks"]].map(([n, l]) => `<button type="button" class="cp" data-n="${n}">${l}</button>`).join("")}</div></div>
+      <div class="er" id="er" role="alert"></div><button type="button" class="sv" id="sv">Add bill</button><span class="s">You get 5 seconds to Undo before it's saved.</span></div>`;
+    const q = s => host.querySelector(s);
+    q("#bv").addEventListener("input", e => { f.vendor = e.target.value; }); q("#ba").addEventListener("input", e => { f.amt = e.target.value; }); q("#bd").addEventListener("input", e => { f.due = e.target.value; });
+    host.querySelectorAll("[data-n]").forEach(b => b.addEventListener("click", () => { f.due = addD(today, +b.dataset.n); q("#bd").value = f.due; }));
+    q("#x").addEventListener("click", () => HG.go(location.pathname, true));
+    q("#sv").addEventListener("click", () => { if (!isRaef(this._hass)) return;   // MON-37
+      const er = q("#er"), v = f.vendor.trim(), a = Math.round(parseFloat(f.amt) * 100) / 100;
+      if (!v) { er.textContent = "Who is the bill from?"; q("#bv").focus(); return; }
+      if (!(a > 0) || a > 20000) { er.textContent = "Type an amount between $0.01 and $20,000."; q("#ba").focus(); return; }
+      if (!/^\d{4}-\d\d-\d\d$/.test(f.due)) { er.textContent = "Pick a due date."; return; }
+      Appr.queue([[{ key: "bill:" + Date.now(), title: v + " $" + a.toFixed(2) + " due " + dmy(f.due).slice(0, 5), yesWord: "Bill added",
+        yes: { s: "script.lifeos_bill", d: { action: "add" }, pre: [{ s: "input_text.set_value", d: { entity_id: "input_text.new_bill_vendor", value: v } }, { s: "input_number.set_value", d: { entity_id: "input_number.new_bill_amount", value: a } }, { s: "input_datetime.set_datetime", d: { entity_id: "input_datetime.new_bill_due", date: f.due } }] }, no: null }, "yes"]]);
+      HG.go(location.pathname, true);
+    });
+    setTimeout(() => { try { q("#bv").focus(); } catch (e) { /* keyboard stays closed */ } }, 50);
+  }
+  render() {
+    return this.renderV4();
+  }
+}
+
+/* ------------------------------------------------------------------ Parity group 1 (18/10): Sort payments, Afford & goals, Last month, Bills calendar.
+   Same sensors and scripts as v1: sensor.lifeos_finance / lifeos_afford / lifeos_goals / lifeos_lastmonth / lifeos_spend / lifeos_billcal,
+   script.lifeos_tx_category, script.goal_save (+ input_number.goal_value). No new data paths. */
+const PAYP = "/hg-money/payments", AFFP = "/hg-money/afford";
+const SORTC = [["groceries", "🛒", "Groceries"], ["takeaway", "☕", "Takeaway"], ["restaurants-and-cafes", "🍽️", "Eating out"], ["shopping", "🛍️", "Shopping"], ["family", "💕", "Family & friends"],
+  ["health-and-medical", "💊", "Health"], ["home-maintenance-and-improvements", "🏡", "Home & garden"], ["fuel", "⛽", "Fuel"], ["public-transport", "🚌", "Transport"], ["taxis-and-share-cars", "🚕", "Taxis"],
+  ["utilities", "💡", "Bills & utilities"], ["debt-repayments", "💳", "Debt repaid"], ["childcare", "🧒", "Childcare"], ["life-admin", "📋", "Other"]];
+const PAYR = [[/centrelink/i, ["government", "🏛️", "Government"]], [/zip|afterpay/i, ["debt-repayments", "💳", "Debt repaid"]]];   // display rules: payments that land in "Other"
+const FINA = h => (h.states["sensor.lifeos_finance"] || {}).attributes || {};
+const unsortedOf = h => FINA(h).unsorted || [];
+const moneyTiles = (h, pp, only) => {
+  const u = unsortedOf(h).length, A = (h.states["sensor.lifeos_afford"] || {}).attributes || {}, nw = A.free_now == null, f = nw ? 0 : num(A.free_now);   // glassfix3 G4: null free_now = no word
+  const T = (p, e, t, s, hot, wide) => p ? `<a class="tl${wide ? " wide" : ""}" href="${esc(p)}" data-go="${esc(p)}"><span class="e" aria-hidden="true">${e}</span>${wide ? `<div style="display:flex;flex-direction:column"><b>${t}</b><span class="s${hot ? " hot" : ""}">${s}</span></div>` : `<b>${t}</b><span class="s${hot ? " hot" : ""}">${s}</span>`}</a>` : "";
+  const pay = T(pp.payments || PAYP, "💳", "Sort payments", u ? u + " to sort" : "all sorted ✅", u > 0, only);
+  if (only) return `<section class="tls">${pay}</section>`;
+  return `<section class="tls">${pay}${T(pp.afford || AFFP, "🧮", "Can I afford it?", nw ? "no word" : f < 0 ? "short by " + $0(-f) : $0(f) + " free", f < 0)}
+    ${T((pp.bills || "") && pp.bills + "?view=calendar", "📅", "Bills calendar", "month view")}${T(pp.spending, "📊", "Last month", "spent vs budget")}</section>`;
+};
+
+class HgPayments extends HgEl {
+  renderV4() {   // glass5 g3: sensor.lifeos_finance (unsorted, recent) + lifeos_spend (the ?cat= filter), as v3. Sorting = this.pick() = script.lifeos_tx_category (v3's method, with its saved / not saved toast), now behind the shared 5-s undo. Raef only (v3 had no check; the books are money).
+    const h = this._hass, F = FINA(h), un = unsortedOf(h), rec = (F.recent || []).slice(0, 40), ids = new Set(un.map(t => String(t.id))), raef = isRaef(h);
+    if (!h.states["sensor.lifeos_finance"]) return v4draw(this, v4rows([["💳", null, "", "", "", "", "money"]], h) + `<div class="note">Payments aren't loading yet.</div>`, "payments");
+    const row = t => { const slug = this._ov[t.id] || t.c; let ci = SORTC.find(x => x[0] === slug);
+      if ((!ci || slug === "life-admin") && !this._ov[t.id]) { const r = PAYR.find(x => x[0].test(t.n || "")); if (r) ci = r[1]; }
+      const bi = billIc(t.n || ""), ico = ci ? ci[1] : bi[0] ? bi[1] : slug ? catOf(slug)[0] : "❓", lab = ci ? ci[1] + " " + ci[2] : slug ? catOf(slug).join(" ") : "❓ Not sorted", open = String(this._open) === String(t.id);
+      const pick = open && raef ? `<div class="cg" role="group" aria-label="Pick a category for ${esc(t.n)}">${SORTC.map(c => `<button type="button" class="pill${c[0] === slug ? " on" : ""}" data-tk="cat:${esc(t.id)}:${esc(c[0])}" data-yes="1"><span aria-hidden="true">${c[1]}</span> ${esc(c[2])}</button>`).join("")}</div>` : "";
+      return `<div class="pxw">` + v4rows([[ico, t.n, (t.d || "") + " · " + lab, `<span class="v">${$2(Math.abs(num(t.v)))}</span><button type="button" class="tk" data-tk="open:${esc(t.id)}" data-yes="1" aria-label="Change the category of ${esc(t.n)}" aria-expanded="${open}">${G4.edit}</button>`, "", slug ? "money" : "soon", "money"]], h) + pick + `</div>`; };
+    const left = rec.filter(t => !ids.has(String(t.id))), cat = this.cat(), cr = this.catRows(h), cn = cat ? catOf(cat) : null, ctot = (AT(h, "sensor.lifeos_spend", "n") || {})[cat] || cr.length;
+    const catSec = cat ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font:600 20px var(--num)">${cn[0]} ${esc(cn[1])} · this month</b><button type="button" class="pill" data-hgo="/hg-money/payments">✕ Show all</button></div>`
+      + `<div class="lab">${cr.length ? (ctot > cr.length ? "Newest " + cr.length + " of " + ctot + " payments" : cr.length + (cr.length === 1 ? " payment" : " payments")) : "No payments in this category this month"}${cr.length ? " · " + $2(cr.reduce((a, t) => a + Math.abs(num(t.v)), 0)) + " shown" : ""}</div>`
+      + cr.map(t => t.id == null ? v4rows([[cn[0], t.n, t.d, `<span class="v">${$2(Math.abs(num(t.v)))}</span>`, "", "money", "money"]], h) : row(t)).join("") + `<div class="hr"></div>` : "";
+    const cutR = this._more ? left : left.slice(0, 7);
+    const body = `<style>${MONEY4CSS}</style>` + catSec
+      + `<div class="lab">${un.length ? "needs sorting · " + un.length : "needs sorting"}</div>` + (un.length ? un.map(row).join("") : v4calm("Everything is sorted"))
+      + `<div class="lab">recent payments${raef ? " · tap the pencil to change a category" : ""}</div>` + (left.length ? cutR.map(row).join("") + v4more(left.length - cutR.length, "more") : `<div class="note">No recent payments yet.</div>`);
+    v4draw(this, body, "payments");
+  }
+  onTap(k, yes, btn) { if (!isRaef(this._hass)) return;   // sorting changes the books: Raef only (the buttons are also stripped for Nusrat)
+    if (k.startsWith("open:")) { const id = k.slice(5); this._open = String(this._open) === id ? null : id; this.touch(); return; }
+    if (k.startsWith("cat:")) { const i = k.lastIndexOf(":"), id = k.slice(4, i), slug = k.slice(i + 1), c = SORTC.find(x => x[0] === slug); if (c) v4tap(btn, "Sorted: " + c[1] + " " + c[2], () => this.pick(id, slug)); } }
+  onPop(k) { if (k === "more") { this._more = true; this.touch(); } }
+  watch() { return ["sensor.lifeos_finance", "sensor.lifeos_spend"]; }
+  config() { this._open = null; this._ov = {}; }
+  connectedCallback() { this._loc = () => this.touch(); window.addEventListener("location-changed", this._loc); }
+  disconnectedCallback() { window.removeEventListener("location-changed", this._loc); }
+  cat() { try { return new URLSearchParams(location.search).get("cat") || ""; } catch (e) { return ""; } }
+  catRows(h) { const c = this.cat(); return c ? ((AT(h, "sensor.lifeos_spend", "tx") || {})[c] || []).map(r => ({ id: r[3], n: r[1], d: r[0], c, v: r[2] })) : []; }
+  async pick(id, slug) {
+    const h = this._hass, c = SORTC.find(x => x[0] === slug), tx = (FINA(h).recent || []).concat(unsortedOf(h), this.catRows(h)).find(t => String(t.id) === String(id));
+    if (!c || !tx) return;
+    this._ov[id] = slug; this._open = null; this.touch();
+    try { await h.callService("script", "lifeos_tx_category", { id: tx.id, category: slug }); HG.toast("Saved: " + c[1] + " " + c[2]); }
+    catch (e) { delete this._ov[id]; this.touch(); HG.toast("Not saved: " + (e.message || e)); }
+  }
+  render() {
+    return this.renderV4();
+  }
+}
+
+/* ---- Can I afford it? + savings goals (v1 logic: left = available − bills due − amount; yes when left ≥ buffer) */
+function affordAnswer(A, amt) {
+  const buf = num(A.buffer, 0), avail = num(A.avail_total), due = (A.due || []).slice().sort((a, b) => String(a.d).localeCompare(String(b.d))), left = avail - num(A.due_total) - amt;
+  if (A.free_now == null || A.avail_total == null) return { kind: "nw" };   // glassfix3 G4: no word from the bank balance is never "$0"
+  if (!(amt > 0)) return { kind: "idle" };
+  if (left >= buf) return { kind: "yes", left };
+  let run = avail - amt, sq = null; for (const d of due) { run -= num(d.v); if (run < buf) { sq = d; break; } }
+  return { kind: "wait", left, sq, day: A.payday_label };
+}
+/* money1 12/11 MON-10 / MON-11: the 'Not yet' words come from the numbers. "safe from <payday>" only when free_after_pay (the sensor's own check, minus the amount asked about)
+ * is still above the buffer; otherwise "still short after pay". With no buffer (0) nothing says "buffer". No free_after_pay on the sensor = no promise at all. */
+const afterPay_money51 = (A, amt, buf) => { if (A.free_after_pay == null || A.free_after_pay === "") return ""; const ok = num(A.free_after_pay) - amt >= buf;
+  return ok ? "safe from " + (A.payday_label || "payday") : "still short after pay"; };
+const squeeze_money51 = (R, buf, dm) => R.sq ? (R.sq.n + " (" + (/^\d{4}-/.test(R.sq.d) ? dm(R.sq.d).slice(0, 5) : R.sq.d) + ") would " + (buf > 0 ? "squeeze you under your " + $0(buf) + " buffer" : "leave you short")) : (buf > 0 ? "You'd dip under your " + $0(buf) + " buffer" : "You'd be short");
+class HgAfford extends HgEl {
+  renderV4() {   // glass5 g3: sensor.lifeos_afford (free_now, buffer, due) via v3's affordAnswer(); goals = sensor.lifeos_goals (none = the calm row). Amount = v3's _amt / press(); a goal tap opens the v3 save form (script.goal_save), Raef only.
+    const act = this.shadowRoot.activeElement; if (act && act.closest && act.closest("#gf")) return;
+    const h = this._hass, raef = isRaef(h), A = (h.states["sensor.lifeos_afford"] || {}).attributes || {}, G = (h.states["sensor.lifeos_goals"] || {}).attributes || {}, goals = G.goals || [];
+    if (!h.states["sensor.lifeos_afford"]) return v4draw(this, `<div class="bigq" style="color:var(--tx3)">–</div><div class="note">Afford isn't loading yet.</div>`, "afford");
+    const amt = +this._amt || 0, R = affordAnswer(A, amt), nw = A.free_now == null, free = nw ? 0 : num(A.free_now), buf = num(A.buffer, 0), PRE = [50, 200, 500, 1000];
+    const seg = v4seg("Amount", [...PRE.map(n => ["a:" + n, "$" + n.toLocaleString("en-AU")]), ["pad", "other"]], PRE.includes(amt) ? "a:" + amt : this._pad ? "pad" : "");
+    const ans = R.kind === "nw" ? `<div class="note">No word: the bank balance isn't reading, so I can't say.</div>`
+      : R.kind === "yes" ? `<div class="calm" style="justify-content:center;color:var(--ok)"><i aria-hidden="true">✓</i>Yes · you'd still have ${$0(R.left)}${buf > 0 ? " and your " + $0(buf) + " buffer" : ""}</div>`
+      : R.kind === "wait" ? `<div style="text-align:center;font-size:14px;font-weight:700;color:var(--bad)">! Not yet · short by ${$0(Math.max(0, buf - R.left))}${afterPay_money51(A, amt, buf) ? " · " + esc(afterPay_money51(A, amt, buf)) : ""}</div><div class="note">${esc(squeeze_money51(R, buf, dmy))}</div>`
+      : `<div class="note">Pick an amount to check it.</div>`;
+    const pad = this._pad ? `<div class="bigq" style="font-size:34px">${amt ? "$" + amt.toLocaleString("en-AU") : "$0"}</div><div class="pills" style="justify-content:center">${[20, 50, 100, 250, 500].map(n => `<button type="button" class="pill" data-pop="k:+${n}">+$${n}</button>`).join("")}</div>`
+      + `<div class="kpd">${["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "B"].map(k => `<button type="button" class="pill" data-pop="k:${k}" aria-label="${k === "B" ? "delete" : k === "C" ? "clear" : k}">${k === "B" ? "⌫" : k}</button>`).join("")}</div>` : "";
+    const gr = goals.map(g => { const p = Math.max(0, Math.min(100, num(g.pct, num(g.target) > 0 ? num(g.saved) / num(g.target) * 100 : 0))), done = num(g.target) > 0 && num(g.saved) >= num(g.target);
+      return [done ? "🎉" : "🎯", g.name, (num(g.target) > 0 ? $0(num(g.saved)) + " of " + $0(num(g.target)) : "set a target") + (g.saver ? " · " + g.saver : ""), `<span class="mini" style="--c:var(--${done ? "ok" : "money"})"><i style="width:${p}%"></i></span><span class="v">${Math.round(p)}%</span>`, raef ? "g:" + g.id : "", done ? "ok" : "money", "money"]; });
+    const gf = raef && this._g && goals.find(x => String(x.id) === String(this._g.id));
+    const gfH = gf ? `<div class="gf" id="gf"><b>${esc(gf.name)}</b>${v4seg("Goal field", [["f:saved", "Saved so far"], ["f:target", "Target"]], "f:" + this._g.field)}<input id="gv" type="number" inputmode="numeric" min="0" max="200000" step="10" aria-label="Amount in dollars" value="${esc(this._g.val)}"><button type="button" class="sv" id="gs">Save</button><div class="s">You get 5 seconds to Undo before it's saved.</div></div>` : "";
+    v4draw(this, `<style>${MONEY4CSS}</style><div class="bigq" style="color:var(--${nw ? "tx3" : free < 0 ? "bad" : "ok"})">${nw ? "no word" : (free < 0 ? "−" : "") + $0(free)}</div><div class="note">${nw ? "the bank balance isn't reading" : free < 0 ? "short right now" : "free before payday · bills already taken out"}${A.payday_label ? " · payday " + esc(A.payday_label) : ""}</div>`
+      + seg + pad + ans + `<div class="lab">goals${goals.length && raef ? " · tap one to change it" : ""}</div>` + (gr.length ? v4rows(gr, h) : v4calm("No goals set yet")) + gfH, "afford");
+    const sr = this.shadowRoot;
+    if (gf) {
+      sr.getElementById("gv").addEventListener("input", e => { this._g.val = e.target.value; });
+      sr.getElementById("gs").addEventListener("click", () => { if (!isRaef(this._hass)) return;   // MON-37: goal edits are Raef only   // the v3 save: 5-s undo, then input_number.goal_value + script.goal_save
+        const v = Math.round(parseFloat(this._g.val)); if (!(v >= 0 && v <= 200000)) { HG.toast("Type an amount from $0 to $200,000"); return; }
+        const f = this._g.field; this._g = null;
+        Appr.queue([[{ key: "goal:" + gf.id + ":" + Date.now(), title: gf.name + (f === "saved" ? " saved " : " target ") + "$" + v, yesWord: "Goal saved",
+          yes: { s: "script.goal_save", d: { id: gf.id, field: f }, pre: [{ s: "input_number.set_value", d: { entity_id: "input_number.goal_value", value: v } }] }, no: null }, "yes"]]);
+        this.touch();
+      });
+    }
+    this.celebrateDone(goals);
+  }
+  onSeg(k) { if (k.startsWith("a:")) { const n = k.slice(2); this._amt = this._amt === n ? "" : n; this._pad = false; }
+    else if (k === "pad") this._pad = !this._pad;
+    else if (k.startsWith("f:") && this._g) { const g = (((this._hass.states["sensor.lifeos_goals"] || {}).attributes || {}).goals || []).find(x => String(x.id) === String(this._g.id)); this._g.field = k.slice(2); this._g.val = String(g ? num(g[this._g.field]) : 0); }
+    this.touch(); }
+  onPop(k) { if (k.startsWith("k:")) { this.press(k.slice(2)); return; }   // the v3 keypad: digits, +20.., C, B
+    if (k.startsWith("g:") && isRaef(this._hass)) { const g = (((this._hass.states["sensor.lifeos_goals"] || {}).attributes || {}).goals || []).find(x => String(x.id) === k.slice(2)); if (g) { this._g = this._g && String(this._g.id) === String(g.id) ? null : { id: g.id, field: "saved", val: String(num(g.saved)) }; this.touch(); } } }
+  watch() { return ["sensor.lifeos_afford", "sensor.lifeos_goals"]; }
+  config() { this._amt = ""; this._g = null; }
+  press(k) {
+    let a = this._amt;
+    if (k === "C") a = ""; else if (k === "B") a = a.slice(0, -1); else if (k.startsWith("+")) a = String(Math.min(20000, (+a || 0) + +k.slice(1))); else a = (a + k).replace(/^0+(?=\d)/, "");
+    if (+a > 20000) a = "20000"; this._amt = a; this.touch();
+  }
+  celebrateDone(goals) {
+    for (const g of goals) { if (!(num(g.target) > 0 && num(g.saved) >= num(g.target))) continue;
+      try { const k = "hg_goal_done_" + g.id; if (localStorage.getItem(k)) continue; localStorage.setItem(k, "1"); } catch (e) { continue; }
+      HG.celebrate("#FCD34D"); HG.toast("🎉 Goal reached: " + g.name); break; }
+  }
+  render() {
+    return this.renderV4();
+  }
+}
+
+
+
+/* ------------------------------------------------------------------ Parity group 2 (18/10): Pantry stock, Week ahead, School week, ✏️ edit/hide, Alerts history.
+   Same sensors and scripts as v1: sensor.lifeos_pantry / lifeos_weekahead / lifeos_schoolweek / lifeos_meals / lifeos_kids.school_notes / lifeos_money.subscriptions / glass_alert_log,
+   script.lifeos_edit_open + input_text.edit_name/amount/date + script.lifeos_edit_save / lifeos_edit_hide, input_datetime.glass_alerts_seen_*. No new data paths. */
+const PANP = "/hg-plan/pantry", ALP = "/hg-me/alerts", ED_WHERE = ["Pantry", "Fridge", "Freezer"];
+
+/* ---- one shared edit sheet: v1's flow (open the line → fill the three boxes → Save or Hide), with the 5 s Undo before anything is sent */
+const ED = { open: false, s: null, v: {}, err: "" };
+function edEl() { let e = document.getElementById("hg-edit"); if (!e) { e = document.createElement("div"); e.id = "hg-edit"; document.body.appendChild(e); } return e; }
+function edClose() { ED.open = false; edDraw(); }
+function edDraw() {
+  const e = edEl(), s = ED.s;
+  const css = `<style>#hg-edit{position:fixed;inset:0;z-index:96;display:${ED.open ? "block" : "none"};font-family:Manrope,system-ui,sans-serif;color:var(--hg-g-text,#F2F5FA)}
+    #hg-edit .bd{position:absolute;inset:0;background:rgba(0,0,0,.55)}#hg-edit .sh{position:absolute;inset:0;max-width:none;margin:0;max-height:none;overflow:hidden;background:var(--hg-g-s2,#18223A);border-radius:0;padding:calc(14px + env(safe-area-inset-top)) 16px calc(8px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px;box-sizing:border-box}
+    #hg-edit h2{margin:0;font-size:24px;font-weight:700}#hg-edit .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}#hg-edit .x{width:48px;height:48px;border-radius:999px;background:var(--hg-g-s3,#1F2A45);font-size:20px;font-weight:800;color:var(--hg-g-text,#F2F5FA);border:0}
+    #hg-edit label{font-size:15px;font-weight:800;color:var(--hg-g-tx2,#C3CCDD);display:block;margin-bottom:6px}#hg-edit .tx{width:100%;box-sizing:border-box;min-height:52px;border-radius:14px;background:var(--hg-g-s3,#1F2A45);border:0;color:var(--hg-g-text,#F2F5FA);font:700 18px Manrope,system-ui,sans-serif;padding:0 14px}
+    #hg-edit .ro{min-height:48px;display:flex;align-items:center;font-size:18px;font-weight:700;padding:0 4px;color:var(--hg-g-tx2,#C3CCDD)}#hg-edit .cr{display:flex;flex-wrap:wrap;gap:8px}
+    #hg-edit .cp{min-height:48px;padding:0 16px;border-radius:999px;background:var(--hg-g-s3,#1F2A45);color:var(--hg-g-text,#F2F5FA);border:0;font:800 16px Manrope,system-ui,sans-serif}#hg-edit .cp.on{background:#7DD3FC;color:#0B1020}
+    #hg-edit .sv{min-height:56px;border-radius:999px;background:#4ADE80;color:#0B1020;border:0;font:800 18px Manrope,system-ui,sans-serif}#hg-edit .hi{min-height:52px;border-radius:999px;background:#F8717126;color:#FCA5A5;border:0;font:800 17px Manrope,system-ui,sans-serif}
+    #hg-edit .er{color:#FCA5A5;font-size:15px;font-weight:700;min-height:0}#hg-edit .nt{font-size:14px;font-weight:600;color:var(--hg-g-tx2,#C3CCDD)}</style>`;
+  if (!ED.open || !s) { e.innerHTML = css; return; }
+  const fld = f => {
+    if (f.ro) return `<div><label>${esc(f.label)}</label><div class="ro">${esc(ED.v[f.k])}</div></div>`;
+    if (f.type === "where") return `<div><label>${esc(f.label)}</label><div class="cr" role="group">${ED_WHERE.map(w => `<button type="button" class="cp ${ED.v[f.k] === w ? "on" : ""}" data-w="${w}">${w}</button>`).join("")}</div></div>`;
+    return `<div><label for="ef_${f.k}">${esc(f.label)}</label><input class="tx" id="ef_${f.k}" data-k="${f.k}" type="${f.type}" ${f.type === "number" ? 'inputmode="decimal" min="0" max="100000" step="any"' : 'maxlength="120"'} autocomplete="off" value="${esc(ED.v[f.k])}"></div>`;
+  };
+  e.innerHTML = css + `<div class="bd" id="bd"></div><div class="sh" role="dialog" aria-modal="true" aria-label="${esc(s.title)}"><div class="hd"><h2>✏️ ${esc(s.title)}</h2><button type="button" class="x" id="x" aria-label="Close">✕</button></div>
+    ${s.fields.map(fld).join("")}<div class="er" id="er" role="alert">${esc(ED.err)}</div>
+    ${s.fields.some(f => !f.ro) ? `<button type="button" class="sv" id="sv">Save</button>` : ""}${s.hide ? `<button type="button" class="hi" id="hi">${esc(s.hide.label)}</button>` : ""}
+    <span class="nt">You get 5 seconds to Undo before it is sent.</span></div>`;
+  const q = x => e.querySelector(x);
+  if (ED.open) HG.fp(e.querySelector(".sh"), "edit", { keep: ".hd" }); else HG.fpClose("edit");   // noscroll 17/11: full-screen, paged
+  q("#bd").addEventListener("click", edClose); q("#x").addEventListener("click", edClose);
+  e.querySelectorAll("input[data-k]").forEach(i => i.addEventListener("input", () => { ED.v[i.dataset.k] = i.value; }));
+  e.querySelectorAll("[data-w]").forEach(b => b.addEventListener("click", () => { ED.v.where = b.dataset.w; ED.err = ""; edDraw(); }));
+  const open = { s: "script.lifeos_edit_open", d: { kind: s.kind, slot: s.slot } };
+  const sv = q("#sv");
+  if (sv) sv.addEventListener("click", () => {
+    const sets = {};
+    for (const f of s.fields) {
+      if (f.ro) continue; const v = String(ED.v[f.k] == null ? "" : ED.v[f.k]).trim();
+      if (f.type === "number" && !(parseFloat(v) >= 0)) { ED.err = "Type a number, 0 or more."; edDraw(); return; }
+      if (f.type === "text" && !v && !f.blank) { ED.err = "Type a name first."; edDraw(); return; }
+      if (f.type === "date" && v && !/^\d{4}-\d\d-\d\d$/.test(v)) { ED.err = "Pick a date."; edDraw(); return; }
+      sets[f.set] = f.type === "date" ? dmy(v) : f.type === "number" ? String(parseFloat(v)) : v;
+    }
+    const pre = [open, ...Object.entries(sets).map(([k, v]) => ({ s: "input_text.set_value", d: { entity_id: "input_text.edit_" + k, value: v } }))];
+    ED.open = false; edDraw();
+    Appr.queue([[{ key: "edit:" + s.kind + ":" + s.slot + ":" + Date.now(), title: s.title, yesWord: "Saved", yes: { s: "script.lifeos_edit_save", d: {}, pre }, no: null }, "yes"]]);
+  });
+  const hi = q("#hi");
+  if (hi) hi.addEventListener("click", () => {
+    ED.open = false; edDraw();
+    Appr.queue([[{ key: "edithide:" + s.kind + ":" + s.slot + ":" + Date.now(), title: s.title, yesWord: s.hide.word, yes: { s: "script.lifeos_edit_hide", d: {}, pre: [open] }, no: null }, "yes"]]);
+  });
+}
+/* the sheet for each kind of line (v1 kinds: sub, budget, meal, pantry, school), built from the live sensors */
+HG.edit = {
+  spec(h, kind, key) {
+    const S = n => (h.states[n] || {}).attributes || {};
+    if (kind === "sub") { const L = S("sensor.lifeos_money").subscriptions || [], i = L.findIndex(x => String(x.id) === String(key)); if (i < 0) return null; const x = L[i];
+      return { kind, slot: i, title: x.name, v: { name: x.name, amount: String(x.amount), date: String(x.next || "").slice(0, 10) },
+        fields: [{ k: "name", set: "name", label: "Name", type: "text" }, { k: "amount", set: "amount", label: "Amount ($)", type: "number" }, { k: "date", set: "date", label: "Next payment", type: "date", blank: true }], hide: { label: "🚫 Cancelled it", word: "Cancelled" } }; }
+    if (kind === "budget") { const L = S("sensor.lifeos_money").budgets || [], i = L.findIndex(x => x.category === key); if (i < 0) return null; const x = L[i];
+      return { kind, slot: i, title: catOf(x.category).join(" ") + " budget", v: { name: catOf(x.category)[1], amount: String(Math.round(num(x.limit))) },
+        fields: [{ k: "name", label: "Category", ro: true }, { k: "amount", set: "amount", label: "Budget for the month ($)", type: "number" }], hide: null }; }
+    if (kind === "meal") { const L = S("sensor.lifeos_meals").week || [], i = L.findIndex(x => x.date === key); if (i < 0) return null; const x = L[i], none = ["-", "Nothing planned"].includes(x.meals);
+      return { kind, slot: i, title: x.day, v: { name: none ? "" : x.meals }, fields: [{ k: "name", set: "name", label: "What did we eat?", type: "text" }], hide: null }; }
+    if (kind === "pantry") { const L = S("sensor.lifeos_pantry").items || [], i = L.findIndex(x => (x.where || "") + ":" + x.item === key); if (i < 0) return null; const x = L[i];
+      return { kind, slot: i, title: x.item, v: { name: x.item, amount: String(x.qty), where: x.where || "Pantry" },
+        fields: [{ k: "name", label: "Item", ro: true }, { k: "amount", set: "amount", label: "How many" + (x.unit ? " (" + x.unit + ")" : ""), type: "number" }, { k: "where", set: "date", label: "Where", type: "where" }], hide: { label: "✅ Used up", word: "Used up" } }; }
+    if (kind === "school") { const L = S("sensor.lifeos_kids").school_notes || [], i = L.findIndex(x => String(x.id) === String(key)); if (i < 0) return null; const x = L[i];
+      return { kind, slot: i, title: x.title, v: { name: x.title }, fields: [{ k: "name", label: "From school", ro: true }], hide: { label: "✅ Done / hide it", word: "Done" } }; }
+    return null;
+  },
+  open(h, kind, key) { const sp = this.spec(h, kind, key); if (!sp) { HG.toast("That one isn't editable right now."); return; } ED.s = sp; ED.v = Object.assign({}, sp.v); ED.err = ""; ED.open = true; edDraw(); },
+  /* send a change straight away (the pantry − / + buttons): open → fill → save, one after the other so quick taps never mix */
+  q: Promise.resolve(),
+  now(h, kind, slot, sets) {
+    const run = async () => {
+      await h.callService("script", "lifeos_edit_open", { kind, slot });
+      for (const [k, v] of Object.entries(sets)) await h.callService("input_text", "set_value", { entity_id: "input_text.edit_" + k, value: String(v) });
+      await h.callService("script", "lifeos_edit_save", {});
+    };
+    const p = this.q.then(run); this.q = p.catch(() => {}); return p;
+  }
+};
+const edBtn = (kind, key, label) => `<button type="button" class="edb" data-ed="${esc(kind)}:${esc(key)}" aria-label="Edit ${esc(label)}" style="min-width:48px;min-height:48px;border-radius:14px;background:var(--s3);font-size:20px;flex:none">✏️</button>`;
+
+/* ---- Pantry stock list */
+const COUNTU = /^(can|box|jar|tub|bag|block|loaf|bottle|pack|packet|tin|carton)s?$/i;
+const pantryUncounted = list => !!list && list.length > 0 && list.every(i => num(i.qty) === 0);   // hgdecide 12/11 (Raef tap): every quantity zero = nobody has counted yet, so no 'ran out' lines and no '26 in pantry'; a zero beside a real count is still 'ran out'
+const pLowRaw = i => num(i.qty) <= 0 ? 2 : (num(i.qty) <= 1 && COUNTU.test(i.unit || "")) ? 1 : 0;
+class HgPantry extends HgEl {
+  renderV4() {   // glass5 g2b: sensor.lifeos_pantry / sensor.lifeos_photos as v3; − / + = this.bump (saves by itself after 0.9 s), 🛒 = script.meal_pantry_low, the title opens the shared edit sheet (data-ed)
+    const h = this._hass, A = (h.states["sensor.lifeos_pantry"] || {}).attributes;
+    if (!A) return v4draw(this, v4calm("Pantry isn't loading yet"), "pantry");
+    const items = (A.items || []).slice();
+    for (const k of Object.keys(this._ov)) { const it = items.find(x => (x.where || "") + ":" + x.item === k); if (!it || (!this._tm[k] && (num(it.qty) === this._ov[k] || Date.now() - (this._ovAt[k] || 0) > 90000))) delete this._ov[k]; }
+    const eff = i => (i.where || "") + ":" + i.item in this._ov ? Object.assign({}, i, { qty: this._ov[(i.where || "") + ":" + i.item] }) : i;
+    const all = items.map(eff), unc = pantryUncounted(all), pLow = i => unc ? 0 : pLowRaw(i), low = all.filter(i => pLow(i) > 0).length, G = ["Pantry", "Fridge", "Freezer"].concat([...new Set(items.map(i => i.where || "Other"))].filter(w => !ED_WHERE.includes(w)));
+    const IC = { Pantry: "🥫", Fridge: "🧊", Freezer: "❄️" }, meters = G.map(w => { const l = all.filter(i => (i.where || "Other") === w); return l.length ? [w, Math.round(l.filter(i => pLow(i) === 0).length / l.length * 100)] : null; }).filter(Boolean).slice(0, 4);
+    const ord = all.slice().sort((a, b) => pLow(b) - pLow(a) || G.indexOf(a.where || "Other") - G.indexOf(b.where || "Other")), cut = this._more4 ? ord : ord.slice(0, 7);
+    const row = i => { const key = (i.where || "") + ":" + i.item, lv = pLow(i), q = num(i.qty);
+      return `<div class="rl" style="--c:${lv ? "var(--soon)" : "var(--plan)"}"><span class="ic" aria-hidden="true">${IC[i.where || "Other"] || "📦"}</span><span><button type="button" class="rt" data-ed="pantry:${esc(key)}" aria-label="Edit ${esc(i.item)}"><div class="t">${esc(i.item)}</div><div class="m">${lv === 2 ? "🔴 ran out" : lv === 1 ? "🟡 running low" + (this._low.has(i.item) ? " · ✨ on the Coles list" : "") : esc(i.where || "Other")}${i.unit ? " · " + esc(i.unit) : ""}</div></button></span>
+        <span class="r">${lv ? `<button type="button" class="tk" data-tk="cl|${esc(i.item)}" data-yes="1" aria-label="Add ${esc(i.item)} to the Coles list">${this._low.has(i.item) ? G4.check : G4.cart}</button>` : ""}<button type="button" class="tk" data-tk="b|-1|${esc(key)}" data-yes="0" aria-label="One less ${esc(i.item)}" ${q <= 0 ? "disabled" : ""}>${G4.minus}</button><span class="v">${+q.toFixed(2)}</span><button type="button" class="tk" data-tk="b|1|${esc(key)}" data-yes="1" aria-label="One more ${esc(i.item)}">${G4.plus}</button></span></div>`; };
+    const PA = (h.states["sensor.lifeos_photos"] || {}).attributes || {}, rec = isParent(h) ? (PA.recent || []).filter(r => isRaef(h) || r.kind !== "receipt").slice(0, 3) : [];   // receipts are Raef-only
+    v4draw(this, `<style>${PLAN4CSS}${PAGES4CSS}</style><div class="ringrow">${v4ring(items.length && !unc ? (items.length - low) / items.length * 100 : null, low ? "soon" : "plan", 84, String(items.length), items.length === 1 ? "thing" : "things")}<div style="flex:1;min-width:0">${unc ? "" : meters.length ? v4meter(meters) : ""}<div class="lab">${unc ? "not counted yet · tap + to count" : (low ? low + " low or out" : "nothing low ✅") + " · stocked %"}</div></div></div>`
+      + (isParent(h) ? `<div class="pills"><button type="button" class="pill" data-ph="pantry">📸 Add a photo</button></div>` : "")
+      + (items.length ? `<div>${cut.map(row).join("")}</div>${v4more(ord.length - cut.length, "more")}` : v4calm("Nothing in the pantry list yet"))
+      + (rec.length ? `<span class="lab">📸 recent photos</span>` + v4rows(rec.map(r => [PH_ICON[r.kind] || "🖼️", r.result || "Sorting…", r.who || "", driveOk(r.drive_url) ? `<a class="pill" href="${esc(r.drive_url)}" target="_blank" rel="noopener">📄 Open</a>` : "", "", "plan", ""])) : "")
+      + `<div class="note">Tap − or + to change how many. It saves by itself. Tap a name to edit it.</div>`, "pantry");
+  }
+  onPop(k) { if (k === "more") { this._more4 = true; this.touch(); } }
+  onTap(k) {
+    const h = this._hass;
+    if (k.startsWith("b|")) { const r = k.slice(2), i = r.indexOf("|"); this.bump(r.slice(i + 1), +r.slice(0, i)); }
+    else if (k.startsWith("cl|")) { const n = k.slice(3); h.callService("script", "meal_pantry_low", { item: n }).then(() => { this._low.add(n); HG.toast("On the Coles list: " + n); this.touch(); }).catch(e => HG.toast("Not added: " + (e.message || e))); }
+  }
+  watch() { return ["sensor.lifeos_pantry", "sensor.lifeos_photos"]; }
+  config() { this._ov = {}; this._tm = {}; this._ovAt = {}; this._low = new Set(); }
+  step(it) { return /^(kg|l)$/i.test(it.unit || "") ? .5 : 1; }
+  bump(key, d) {
+    const h = this._hass, items = AT(h, "sensor.lifeos_pantry", "items") || [], it = items.find(x => (x.where || "") + ":" + x.item === key); if (!it) return;
+    const cur = key in this._ov ? this._ov[key] : num(it.qty), nq = Math.max(0, Math.round((cur + d * this.step(it)) * 100) / 100);
+    this._ov[key] = nq; this.touch(); clearTimeout(this._tm[key]);
+    this._tm[key] = setTimeout(async () => {
+      const L = AT(this._hass, "sensor.lifeos_pantry", "items") || [], i = L.findIndex(x => (x.where || "") + ":" + x.item === key); if (i < 0) return;
+      try { await HG.edit.now(this._hass, "pantry", i, { amount: String(this._ov[key]) }); delete this._tm[key]; this._ovAt[key] = Date.now(); HG.toast("Saved: " + it.item + " " + this._ov[key] + (it.unit ? " " + it.unit : "")); }
+      catch (e) { delete this._ov[key]; this.touch(); HG.toast("Not saved: " + (e.message || e)); }
+    }, 900);
+  }
+  render() {
+    const h = this._hass, A = (h.states["sensor.lifeos_pantry"] || {}).attributes;
+    if (!A) { this.shadowRoot.innerHTML = `<style>${TOK}</style><div style="padding:24px;font-weight:700">Pantry isn't loading yet.</div>`; return; }
+    return this.renderV4();
+  }
+}
+
+/* ---- Week ahead (Plan): the next 7 days in one card (sensor.lifeos_weekahead; the Sunday 6 pm push) */
+class HgWeekAhead extends HgEl {
+  renderV4() {   // glass5 g2b: sensor.lifeos_weekahead as v3 (events, bills, school, dinners, low batteries). Bill rows are kind money, battery rows kind house: no buttons for Nusrat (there are none anyway).
+    const h = this._hass, tz = tzOf(h), today = ymd(new Date(), tz), A = (h.states["sensor.lifeos_weekahead"] || {}).attributes || {};
+    if (!A.from) return v4draw(this, v4calm("Week ahead isn't ready yet"), "weekahead");
+    const days = Array.from({ length: 7 }, (_, i) => addD(String(A.from).slice(0, 10), i)), who = { raef: "Raef", nusrat: "Nusrat", both: "Family" };
+    const evs = A.events || [], bills = A.bills || [], sch = A.school || [], din = A.dinners || [], bt = A.batteries || [], nEv = evs.filter(e => days.includes(e.d)).length, list = [];
+    for (const d of days) {
+      for (const e of evs.filter(x => x.d === d)) list.push([d, ["🗓️", e.n, (e.t ? e.t + " · " : "") + (who[e.who] || ""), "", "", e.red || e.st === "bad" ? "bad" : "plan", ""]]);
+      for (const b of bills.filter(x => x.d === d)) list.push([d, ["💲", b.n, $2(num(b.v)) + (b.paid ? " · paid ✅" : ""), "", "", b.late || b.red ? "bad" : "money", "money"]]);
+      for (const x of sch.filter(z => z.d === d)) list.push([d, ["🏫", x.title, "school", "", "", x.red || x.st === "bad" ? "bad" : "family", "family"]]);
+      const dn = din.find(x => x.d === d); if (dn) list.push([d, ["🍽️", dn.dinner, "dinner", "", "", "plan", ""]]);
+    }
+    const cnt = d => list.filter(x => x[0] === d).length;
+    // fitmore3: fold week ahead into headline + count sections; any section holding a 🔴 row starts open
+    const fmtRow = ([d, r0]) => { const r = r0.slice(); r[2] = wd(d) + " " + +d.slice(8) + (r[2] ? " · " + r[2] : ""); return r; };
+    const tdItems = list.filter(([d]) => d === today), wkItems = list.filter(([d]) => d !== today), isBad = ([, r]) => r[5] === "bad";
+    const btRows = bt.map(b => ["🔋", b.n, b.v + "%", v4dot(num(b.v) <= 10 ? "bad" : "soon"), "", num(b.v) <= 10 ? "bad" : "soon", "house"]);
+    const secs = v4fsec(this, [
+      { id: "today", t: "Today", n: tdItems.length, b: v4rows(tdItems.map(fmtRow), h), red: tdItems.some(isBad) },
+      { id: "week", t: "Rest of the week", n: wkItems.length, b: v4rows(wkItems.map(fmtRow), h), red: wkItems.some(isBad) },
+      { id: "batt", t: "Low batteries", n: bt.length, b: v4rows(btRows, h), red: bt.some(b => num(b.v) <= 10) }
+    ]);
+    v4draw(this, `<style>${PLAN4CSS}</style><div class="lab">📆 Week ahead · bills ${$0(num(A.bills_total))} · ${nEv} event${nEv === 1 ? "" : "s"} · ${sch.length} school item${sch.length === 1 ? "" : "s"} · ${num(A.shopping_n)} to buy</div>`
+      + `<div class="cells" style="--c:var(--plan)">${days.map(d => `<button type="button" class="cell${d === today ? " today" : ""}" data-pop="${d === today ? "day:today" : "more"}" aria-label="${esc(wd(d) + " " + +d.slice(8) + ": " + cnt(d) + " things")}">${esc(wd(d))}<b style="font:700 15px var(--num);color:var(--tx)">${+d.slice(8)}</b><span class="dd">${"<i style=\"background:var(--plan)\"></i>".repeat(Math.min(3, cnt(d)))}</span></button>`).join("")}</div>`
+      + (list.length ? secs : v4calm("Nothing on this week") + secs)
+      + (!bt.length ? v4rows([["🔋", "Low batteries", "none under 20%", "", "", "ok", "house"]], h) : ""), "weekahead");
+  }
+  onPop(k) { if (k === "more" || k === "day:today") { const st = this._fsec || (this._fsec = {}); st[k === "day:today" ? "today" : "week"] = true; this._more4 = true; this.touch(); } }
+  watch() { return ["sensor.lifeos_weekahead"]; }
+  render() {
+    return this.renderV4();
+  }
+}
+
+/* ---- School week (Family): what school wants this week and next, by day; each girl in her own colour (sensor.lifeos_schoolweek) */
+const SWK = { payment: "💲", form: "📝", special: "🎉", "pupil-free": "🚫", notice: "⚠️", action: "❗", info: "ℹ️" };
+function schoolWeekCard(h, all) {
+  const A = (h.states["sensor.lifeos_schoolweek"] || {}).attributes || {}, I = (A.items || []).slice().sort((a, b) => String(a.d).localeCompare(String(b.d))), notes = AT(h, "sensor.lifeos_kids", "school_notes") || [];
+  if (!I.length) return `<section class="c"><h2 class="o">🏫 School week</h2><span class="s" style="font-size:16px">Nothing from school for this week or next ✅</span></section>`;
+  const shown = all ? I : I.slice(0, 6), g = new Map(); for (const x of shown) { const k = String(x.d).slice(0, 10); if (!g.has(k)) g.set(k, []); g.get(k).push(x); }
+  const row = x => { const kc = KC[String(x.kid || "").toLowerCase()], ed = notes.some(n => String(n.id) === String(x.id));
+    return `<div class="row"><span class="e" aria-hidden="true">${SWK[x.kind] || "•"}</span><div class="t"><span>${esc(x.title)}${x.amount ? ` <b>$${esc(x.amount)}</b>` : ""}</span><span class="s" style="${kc ? "color:" + kc.hex + ";font-weight:800" : ""}">${esc(x.kid || "School")}</span></div>${ed ? edBtn("school", x.id, x.title) : ""}</div>`; };
+  return `<section class="c" style="gap:8px"><div class="hd"><h2 class="o">🏫 School week</h2><span class="m">${I.length} item${I.length === 1 ? "" : "s"}</span></div>
+    ${[...g.entries()].map(([d, l]) => `<span class="s" style="font-weight:800;letter-spacing:.04em;margin-top:6px">${esc(wd(d).toUpperCase())} ${esc(d.slice(8, 10) + "/" + d.slice(5, 7))}</span>${l.map(row).join("")}`).join("")}
+    ${I.length > 6 ? `<button type="button" id="swall" class="mo" style="min-height:48px;border-radius:999px;background:var(--s3);font-size:16px;font-weight:800">${all ? "Show fewer" : "Show all " + I.length}</button>` : ""}</section>`;
+}
+
+
+/* ---- Bills: Subscriptions with ✏️ (v1 sensor.lifeos_money.subscriptions → edit / cancelled) */
+/* 12/11 MON-29 (review finding 10): the old subscriptions block repeated the Up regulars and wrote 'paid · next DD/MM' from a guessed cycle with no bank check
+   (never-again #17). It is hidden; Up's Regulars (pay.fixed / the Bills calendar) are the one list. Flip this to bring it back. */
+const SHOW_OLD_SUBS = false;
+const subWhen = x => { const n = x.next || ""; if (!/^\d{4}-\d\d-\d\d$/.test(n)) return x.renews || ""; const t = ymd(new Date(), "Australia/Sydney");
+  if (n >= t) return dLong(n);
+  return x.renews || "";   // a past date is never turned into a guessed 'paid · next' (no bank match here)
+};
+
+/* ---- Alerts history (Me): the phone alerts each person was sent, newest first by day (sensor.glass_alert_log).
+   Slice M: read state = seen stamp (floor) + per-person marks in input_text.glass_alerts_marks_<user> ("r:<id>,u:<id>"; id = alert time in base-36 seconds), mirrored in localStorage hg_alert_marks. */
+const ALSEEN = { raef: "input_datetime.glass_alerts_seen_raef", nusrat: "input_datetime.glass_alerts_seen_nusrat" };
+const ALMARK = { raef: "input_text.glass_alerts_marks_raef", nusrat: "input_text.glass_alerts_marks_nusrat" };
+const alWho = h => h && h.user && h.user.id === RAEF_UID ? "raef" : "nusrat";
+const alId = t => Math.floor(Date.parse(t) / 1000).toString(36);
+const alParse = s => { const m = {}; for (const p of String(s || "").split(",")) { const [k, v] = p.split(":"); if (v && (k === "r" || k === "u")) m[v] = k; } return m; };
+const alFmt = m => Object.entries(m).map(([id, k]) => k + ":" + id).join(",");
+const alLocal = me =>
