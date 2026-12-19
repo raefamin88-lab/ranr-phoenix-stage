@@ -1,0 +1,487 @@
+    try { const c = await h.callWS({ type: "camera/webrtc/get_client_config", entity_id: eid }); cfg = (c && c.configuration) || {}; } catch (e) { /* older HA: default ICE */ }
+      if (gone) return;
+      pc = new RTCPeerConnection(cfg); const p0 = pc; p0.createDataChannel("dataSendChannel");
+      p0.addTransceiver("audio", { direction: "recvonly" }); p0.addTransceiver("video", { direction: "recvonly" });
+      p0.ontrack = ev => { if (ev.track) ev.track.addEventListener("ended", () => { tell("fail"); drop(); }); if (ev.streams && ev.streams[0] && video.srcObject !== ev.streams[0]) { video.srcObject = ev.streams[0]; const pl = video.play(); if (pl && pl.catch) pl.catch(() => { /* autoplay blocked: muted, so rare */ }); } };
+      p0.onconnectionstatechange = () => { const c = p0.connectionState; clearTimeout(dis0); if (c === "failed") { camWhy[eid] = "link failed"; tell("fail"); drop(); } else if (c === "disconnected") dis0 = setTimeout(() => { if (p0.connectionState === "disconnected") { tell("fail"); drop(); } }, 5000); };   // a stream that dies after it played goes back to "tap to retry", never a frozen last frame
+      await p0.setLocalDescription(await p0.createOffer());
+      await new Promise(res => { if (p0.iceGatheringState === "complete") return res(); const t = setTimeout(res, 3000); p0.addEventListener("icegatheringstatechange", () => { if (p0.iceGatheringState === "complete") { clearTimeout(t); res(); } }); });   // offer carries its candidates (Nest needs them up front)
+      if (gone) return;
+      const un = await h.connection.subscribeMessage(ev => { if (gone || !pc) return;
+        if (ev.type === "answer") p0.setRemoteDescription({ type: "answer", sdp: ev.answer }).catch(() => tell("fail"));
+        else if (ev.type === "candidate" && ev.candidate) p0.addIceCandidate(typeof ev.candidate === "string" ? { candidate: ev.candidate, sdpMid: "0", sdpMLineIndex: 0 } : ev.candidate).catch(() => { /* a late candidate */ });
+        else if (ev.type === "error") { camWhy[eid] = "HA: " + String(ev.code || ev.message || "error").slice(0, 40); tell("fail"); } }, { type: "camera/webrtc/offer", entity_id: eid, offer: p0.localDescription.sdp });
+      if (gone) { try { un(); } catch (e) { /* closing */ } } else unsub = un;
+    } catch (e) { camWhy[eid] = "setup: " + String((e && (e.code || e.message)) || e).slice(0, 40); tell("fail"); }
+  })();
+  return stop;
+}
+/* iPhone / Safari fallback: native HLS (only cameras that offer it; Nest does not). cb as camLive. */
+function camHls(geth, eid, video, cb) {
+  let gone = false, told = false; const tell = s => { if (!gone && !told) { told = true; if (cb) cb(s); } };
+  video.muted = true; video.playsInline = true; video.autoplay = true; video.addEventListener("playing", () => tell("playing"), { once: true });
+  if (!video.canPlayType || !video.canPlayType("application/vnd.apple.mpegurl")) { setTimeout(() => tell("fail"), 0); return () => { gone = true; }; }
+  geth().callWS({ type: "camera/stream", entity_id: eid, format: "hls" }).then(r => { if (gone || !r || !r.url) return tell("fail"); video.src = r.url; const pl = video.play(); if (pl && pl.catch) pl.catch(() => { /* muted */ }); }, () => tell("fail"));
+  return () => { gone = true; try { video.pause(); video.removeAttribute("src"); video.load(); } catch (e) { /* closing */ } };
+}
+function camOpen(hh, eid, name) {
+  const geth = typeof hh === "function" ? hh : () => hh, h0 = geth(), s0 = h0 && h0.states[eid]; if (!s0 || s0.state === "unavailable") return;
+  let host = document.getElementById("hg-cam"); if (host) { if (host._stop) host._stop(); host.remove(); } host = document.createElement("div"); host.id = "hg-cam"; document.body.appendChild(host);
+  host.innerHTML = `<style>#hg-cam video::-webkit-media-controls,#hg-cam video::-webkit-media-controls-panel,#hg-cam video::-webkit-media-controls-start-playback-button,#hg-cam video::-webkit-media-controls-overlay-play-button{display:none!important;-webkit-appearance:none}</style><div id="cb" style="position:fixed;inset:0;z-index:40;background:#000;display:flex;flex-direction:column;font-family:Manrope,system-ui,sans-serif"><div role="dialog" aria-modal="true" aria-label="${esc(name)} live" style="flex:1;display:flex;flex-direction:column;min-height:0"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;color:#fff;padding:12px 12px 8px"><b style="font-size:18px">${esc(name)} <span style="color:#FCA5A5;font-size:13px">● LIVE</span></b><span style="display:flex;gap:8px"><button type="button" id="um" aria-label="Sound on" style="min-width:48px;min-height:48px;border-radius:999px;background:#33415F;color:#fff;font-size:15px;font-weight:800;padding:0 14px;display:none">🔇 Sound</button><button type="button" id="x" aria-label="Close" style="min-width:48px;min-height:48px;border-radius:999px;background:#33415F;color:#fff;font-size:20px;font-weight:800">✕</button></span></div><div id="vb" style="flex:1;min-height:0;position:relative;background:#000"><img id="sn" alt="${esc(name)} photo" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;visibility:hidden"><div id="lv" style="position:absolute;inset:0;visibility:hidden;display:flex;align-items:center;justify-content:center"><video id="vd" muted playsinline autoplay style="width:100%;height:100%;object-fit:contain;background:#000"></video></div><span id="cn" style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:#fff;font-weight:700;text-align:center;padding:16px;pointer-events:none">Connecting…</span></div></div></div>`;
+  const sn = host.querySelector("#sn"), lv = host.querySelector("#lv"), um = host.querySelector("#um"); let timers = [], cs = null, gone = false;
+  const pic = () => { const g = geth(), s = (g && g.states[eid]) || s0; return s.attributes.entity_picture || ""; };
+  let busy = 0; const snap = () => { const p = pic(); if (!p || gone) { if (!p && !sn.src && !host.querySelector("#np")) host.querySelector("#vb").insertAdjacentHTML("afterbegin", `<span id="np" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700">No picture from this camera</span>`); if (!p && !nest && lv.style.visibility !== "visible") { const c = host.querySelector("#cn"); if (c) c.style.display = "none"; } return; } if (busy && Date.now() - busy < 6000) return; busy = Date.now(); const im = new Image(); im.onload = () => { busy = 0; if (gone) return; sn.src = im.src; sn.style.visibility = "visible"; const c = host.querySelector("#cn"); if (c && !nest) c.style.display = "none"; /* no broken-image icon before the first photo lands */ }; im.onerror = () => { busy = 0; const c = host.querySelector("#cn"); if (!gone && !nest && !sn.src && c && lv.style.visibility !== "visible") c.textContent = "No picture yet · trying again…"; }; im.src = camBust(p, Date.now()); };   // one load at a time: an old photo never lands after a newer one
+  let stopLive = null, nest = false;
+  const stop = () => { if (gone) return; gone = true; if (stopLive) { stopLive(); stopLive = null; } window.dispatchEvent(new Event("hg-cam-end")); timers.forEach(clearInterval); timers = []; document.removeEventListener("keydown", key); if (cs) { try { const v = camVideoEl(cs); if (v) v.pause(); } catch (e) { /* closing */ } cs.remove(); cs = null; } };
+  const close = () => { stop(); host.remove(); }, key = e => { if (e.key === "Escape") close(); };
+  const opener = document.activeElement; host._stop = stop; host.querySelector("#x").onclick = () => { close(); try { if (opener && opener.focus) opener.focus(); } catch (e) { /* gone */ } }; document.addEventListener("keydown", key); host.querySelector("#x").focus();
+  const vd = host.querySelector("#vd"), cn = host.querySelector("#cn");
+  const showLive = () => { lv.style.visibility = "visible"; if (cn) cn.style.display = "none"; um.style.display = ""; um.textContent = vd.muted ? "🔇 Sound" : "🔊 Sound"; };
+  const startLive = () => { if (gone) return; let st = 0, hlsOn = false;   // WebRTC first; no picture within 12 s = native HLS (iPhone) when the camera has it; Nest has none, so "Tap to retry"
+    const fail = () => { if (gone) return; clearTimeout(st); if (stopLive) stopLive(); stopLive = null; if (cn && nest) { cn.textContent = "Couldn't connect · tap to retry" + (camWhy[eid] ? " · " + camWhy[eid] : ""); cn.style.display = "flex"; cn.style.pointerEvents = "auto"; cn.style.cursor = "pointer"; cn.onclick = () => { cn.onclick = null; cn.style.pointerEvents = "none"; cn.textContent = "Connecting…"; startLive(); }; } };
+    const hls = () => { if (gone || hlsOn) return; hlsOn = true; clearTimeout(st); if (stopLive) stopLive(); stopLive = camHls(geth, eid, vd, s => { if (s === "playing") { clearTimeout(st); showLive(); } else fail(); }); st = setTimeout(fail, 12000); };
+    stopLive = camLive(geth, eid, vd, s => { if (s === "playing") { clearTimeout(st); showLive(); } else if (nest) fail(); else hls(); }, () => { lv.style.visibility = "hidden"; um.style.display = "none"; if (nest) fail(); });
+    st = setTimeout(() => { if (gone || lv.style.visibility === "visible") return; if (nest) fail(); else hls(); }, nest ? 20000 : 12000); timers.push(st); };
+  vd.addEventListener("pause", () => { /* never stay frozen on a stream the phone paused */ if (!gone && lv.style.visibility === "visible") { const pl = vd.play(); if (pl && pl.catch) pl.catch(() => { /* needs a tap */ }); } });
+  um.onclick = () => { vd.muted = !vd.muted; um.textContent = vd.muted ? "🔇 Sound" : "🔊 Sound"; };
+  window.dispatchEvent(new Event("hg-cam-start"));   // the grid tile for this camera lets go of its own stream (Nest allows only a few at once)
+  Promise.race([camTypes(h0, eid), new Promise(r => setTimeout(() => r(null), 1500))]).then(t => { if (gone) return;
+    nest = !!t && camNestOnly(t);
+    if (nest) { if (cn) { cn.style.display = "flex"; } } else { if (cn && !sn.src) cn.style.display = "flex"; snap(); timers.push(setInterval(snap, 2000)); }   // Nest: HA's grey placeholder is never shown as a "photo"
+    startLive(); });
+}
+async function clipPlay(h, it) {
+  let host = document.getElementById("hg-clip"); if (host) host.remove(); host = document.createElement("div"); host.id = "hg-clip"; document.body.appendChild(host);
+  host.innerHTML = `<div id="cb" style="position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.8);display:flex;align-items:center;justify-content:center;padding:12px;font-family:Manrope,system-ui,sans-serif"><div role="dialog" aria-modal="true" aria-label="Garage clip" style="width:100%;max-width:560px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;justify-content:space-between;align-items:center;color:#fff"><b style="font-size:18px">🎞️ ${esc(it.kind === "open" ? "Garage door opened" : "Garage door closed")} · ${esc(wd(it.t.slice(0, 10)))} ${+it.t.slice(8, 10)}/${it.t.slice(5, 7)} ${esc(t12(+it.t.slice(11, 13) * 60 + +it.t.slice(14, 16)))}</b><button type="button" id="x" aria-label="Close" style="min-width:48px;min-height:48px;border-radius:999px;background:#33415F;color:#fff;font-size:20px;font-weight:800">✕</button></div><div id="vb" style="color:#fff;font-weight:700">Loading the clip…</div></div></div>`;
+  const close = () => host.remove(); host.querySelector("#x").onclick = close; host.querySelector("#cb").onclick = e => { if (e.target.id === "cb") close(); };
+  try { const r = await h.callWS({ type: "media_source/resolve_media", media_content_id: it.id, expires: 3600 }); host.querySelector("#vb").outerHTML = `<video controls autoplay playsinline src="${esc(r.url)}" style="width:100%;border-radius:18px;background:#000;max-height:70vh"></video>`; }
+  catch (e) { const v = host.querySelector("#vb"); if (v) v.textContent = "Could not load the clip: " + (e.message || e); }
+}
+const HOUSE4CSS2 = `.h4 .cam{position:relative;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#05070D;display:flex;align-items:center;justify-content:center}
+.h4 .cam.nodata{background:none;border:1px dashed var(--off)}
+.h4 .cam img{width:100%;height:100%;object-fit:cover}
+.h4 .cam .live,.h4 .cam .cap{position:absolute;font-size:12.5px;font-weight:800;padding:4px 10px;border-radius:999px;background:rgba(0,0,0,.6)}
+.h4 .cam .live{top:10px;left:10px;color:var(--bad)}.h4 .cam .cap{left:10px;bottom:10px;color:var(--tx)}
+.h4 .pill[aria-pressed=true]{background:var(--s4);color:var(--tx);border-color:var(--house)}
+.h4 .meter .v{white-space:nowrap}`;
+const CAMCSS = `.h4 .cams{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.h4 .cams .tile:last-child:nth-child(odd){grid-column:1/-1}
+.h4 .tile{position:relative;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#000;cursor:pointer;min-width:0}
+.h4 .tile:focus-visible{outline:2px solid var(--house);outline-offset:2px}
+.h4 .tile img.snap{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+.h4 .tile .nm,.h4 .tile .lv{position:absolute;font-size:12.5px;font-weight:800;line-height:1.2;padding:3px 8px;border-radius:999px;background:rgba(0,0,0,.65);color:#fff;max-width:calc(100% - 16px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.h4 .tile .nm{left:6px;bottom:6px}.h4 .tile .lv{top:6px;left:6px;color:#FCA5A5}.h4 .tile .lv.off{color:#CBD5E1}
+.h4 .tile.offl{cursor:default;background:#1b1f27}
+.h4 .tile video.lvv{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;display:block;opacity:0}
+.h4 .tile video::-webkit-media-controls,.h4 .tile video::-webkit-media-controls-panel,.h4 .tile video::-webkit-media-controls-start-playback-button,.h4 .tile video::-webkit-media-controls-overlay-play-button{display:none!important;-webkit-appearance:none}
+.h4 .tile .cn{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:14px;text-align:center;padding:8px;pointer-events:none}`;   // camgrid: the Security tiles only (own const so Energy / Controls / Devices keep their exact style)
+class HgSecurity extends HgEl {
+  renderV4() {   // glass5 g5b. Same as render(): cameras + 10 s refresh, GARAGE contact, script.garage_check (askDo, Appr 5-s undo), sensor.lifeos_clips (clipPlay), secExtra / secWire (motion alarm switch, vibration).
+    const h = this._hass, c = this._c, back = c.backPath || "", CAMS = [["camera.garage_garage_camera", "Garage camera"], ["camera.living_area_living_room", "Living room"], ["camera.raniyah_s_room_kids_room_camera", "Kids' room"]].filter(x => h.states[x[0]]);
+    const gs = ST(h, GARAGE), open = gs === "on", lt = AT(h, "script.garage_check", "last_triggered");
+    const nb = h.states["sensor.hg_badge_house"] ? devProblems(h).length + redHouseRows(h, redOf("house", h)).length : null, bk = this._bust && Date.now() - this._bust < 10000 ? this._bust : Math.floor(Date.now() / 10000);
+    const mo = h.states["switch.garage_garage_camera_motion_alarm"], vb = h.states["binary_sensor.vibration_sensor_vibration"], CL = h.states["sensor.lifeos_clips"], items = CL && Array.isArray(CL.attributes.items) ? CL.attributes.items : null;
+    /* camgrid (Raef 07/11): all cameras as tiles, photo whole (contain), name + LIVE dot only; tap = full screen (camOpen) */
+    this._nest = this._nest || {}; CAMS.forEach(x => { const id = x[0]; if (!(id in this._nest) && h.states[id].state !== "unavailable") { this._nest[id] = false; camTypes(h, id).then(t => { if (!t.length) { delete this._nest[id]; return; } this._nest[id] = camNestOnly(t); if (this._nest[id]) this.touch(); }); } });
+    const tile = x => { const cs = h.states[x[0]], on = cs.state !== "unavailable", pic = on ? cs.attributes.entity_picture || "" : "", live = on && /streaming|recording|idle/.test(cs.state);
+      const nl = on && this._nest && this._nest[x[0]];   // nestlive: stream-only (Nest) camera = live video tile, no photo
+      return `<div class="tile${on ? "" : " offl"}" role="button" tabindex="${on ? 0 : -1}" data-e="${x[0]}" data-n="${esc(x[1])}"${nl ? ' data-live="1"' : ""} aria-label="${on ? "Open " + esc(x[1]) + " live, full screen" : esc(x[1]) + " is offline"}"${on ? "" : ' aria-disabled="true"'}>${pic && !nl ? `<img class="snap" alt="" data-n="${esc(camBust(pic, bk))}" src="${esc((this._snapOk && this._snapOk[x[0]]) || camBust(pic, bk))}">` : ""}${nl ? `<span class="cn">Connecting…</span>` : ""}${on ? (live ? `<span class="lv">● LIVE</span>` : "") : `<span class="lv off">offline</span>`}<span class="nm">${esc(x[1])}</span></div>`; };
+    const cam = CAMS.length ? `<div class="cams">${CAMS.map(tile).join("")}</div><div class="pills"><button type="button" class="pill" id="snap">📸 Refresh</button></div>` : `<div class="cam nodata"><span class="lab">no camera found</span></div>`;
+    const tr = [["Garage", gs === "on" ? "bad" : gs === "off" ? "ok" : "off", "", open], ["Motion alarm", !mo || mo.state === "unavailable" ? "off" : mo.state === "on" ? "ok" : "soon", "/hg-house/controls"], ["Vibration", !vb || vb.state === "unavailable" ? "off" : vb.state === "on" ? "bad" : "ok", ""], ["Alerts", nb == null ? "off" : nb ? "soon" : "ok", "/hg-house/controls"]];
+    const clipT = x => (x.kind === "open" ? "Garage door opened" : "Garage door closed"), clipM = x => wd(x.t.slice(0, 10)) + " " + +x.t.slice(8, 10) + "/" + x.t.slice(5, 7) + " · " + t12(+x.t.slice(11, 13) * 60 + +x.t.slice(14, 16)) + " · 20 s";
+    const cl = items === null ? [["🎞️", null, "", "", "", "", ""]] : !items.length ? [["🎞️", "No clips yet", "the camera saves 20 seconds each time the garage door moves", "", "", "off", ""]]
+      : items.slice(0, this._cl ? 8 : 1).map((x, i) => [x.kind === "open" ? "🚪" : "🔒", clipT(x), clipM(x), `<span aria-hidden="true">▶︎</span>`, "clip:" + i, "", ""]);
+    const rows = v4rows([["🚗", gs === "on" ? "Garage open" : gs === "off" ? "Garage shut" : null, "last check " + (lt ? new Date(lt).toLocaleString("en-AU", { timeZone: tzOf(h), weekday: "short", hour: "numeric", minute: "2-digit", hour12: true }) : "not run yet"),
+        `<button type="button" class="tk" id="gc" data-kind="house" aria-label="Check the garage now">${G4.play}</button>`, "", open ? "bad" : "ok", ""]].concat(cl,
+      [["🚗", "Garage left open alert", "phones after 10 min", v4dot(ST(h, "automation.garage_door_left_open_alert") === "on" ? "ok" : "off"), "", "", ""], ["🔔", "House problems", nb ? nb + " to check" : "none", v4dot(nb ? "soon" : "ok"), "", "", ""]]));
+    const ex = secExtra(this, h).replace(/<button type="button" class="tw"/g, '<button type="button" class="tw" data-kind="house"');
+    v4draw(this, `<style>${HOUSE4CSS}${HOUSE4CSS2}${CAMCSS}</style><div class="h4">${v4hd("🚗 Security", "house", "", back)}${cam}${v4traffic(tr)}${rows}${items && items.length > 1 && !this._cl ? v4more(items.length - 1, "clips") : ""}
+      ${ex ? `<div class="c">${ex}</div>` : ""}<div class="lab">Switch any alert off from Controls</div></div>`, "security", back);
+    const r = this.shadowRoot;
+    const sn = r.querySelector("#snap"); if (sn) sn.addEventListener("click", () => { this._bust = Date.now(); this.touch(); });   // Refresh: new pictures for all the tiles
+    this.snapSwap(); this.liveSync();
+    r.querySelectorAll(".tile:not(.offl)").forEach(t => { const op = () => { const le = this._lv && this._lv[t.dataset.e]; if (le && le.state === "fail") { le.state = "idle"; this.liveGo(t.dataset.e); this.liveLabel(le); return; } camOpen(() => this._hass, t.dataset.e, t.dataset.n); }; t.addEventListener("click", op); t.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); op(); } }); });
+    const gc = r.querySelector("#gc"); if (gc) gc.addEventListener("click", () => askDo("Garage check", "Started", "script.garage_check"));   // the House "Garage" scene script, 5-s undo
+    secWire(this, h);
+  }
+  onPop(k) { if (k === "clips") { this._cl = true; this.touch(); } else if (k.startsWith("clip:")) { const CL = this._hass.states["sensor.lifeos_clips"], it = CL && (CL.attributes.items || [])[+k.slice(5)]; if (it) clipPlay(this._hass, it); } }
+  watch() { return [GARAGE, "automation.garage_door_left_open_alert", "script.garage_check", "sensor.lifeos_alerts", "sensor.hg_badge_house", "sensor.lifeos_clips", ...SECW]; }
+  connectedCallback() { this._iv = setInterval(() => { if (!document.hidden) this.touch(); }, 10000);   /* camera picture: one refresh per 10 s */
+    this._lg = () => setTimeout(() => Object.keys(this._lv || {}).forEach(id => this.liveGo(id)), 60); /* after the full screen has really left the page */ document.addEventListener("visibilitychange", this._lg); window.addEventListener("hg-cam-start", this._lg); window.addEventListener("hg-cam-end", this._lg); }
+  disconnectedCallback() { clearInterval(this._iv); document.removeEventListener("visibilitychange", this._lg); window.removeEventListener("hg-cam-start", this._lg); window.removeEventListener("hg-cam-end", this._lg);
+    if (this._io) { this._io.disconnect(); this._io = null; } Object.keys(this._lv || {}).forEach(id => this.liveStop(id)); this._lv = {}; }   // leave the page = every live stream stops (battery)
+  /* nestlive: the live video of each stream-only tile survives the 10 s redraw (the <video> is moved into the new tile); a stream runs only while its tile is on screen, the app is showing and no full screen is open */
+  /* the old picture stays on screen until the new one has loaded (a redraw never flashes black) */
+  snapSwap() { this._snapOk = this._snapOk || {}; this.shadowRoot.querySelectorAll(".tile img.snap[data-n]").forEach(im => { const id = im.closest(".tile").dataset.e, u = im.dataset.n; if (im.getAttribute("src") === u) { this._snapOk[id] = u; return; } const pre = new Image(); pre.onload = () => { this._snapOk[id] = u; if (im.isConnected) im.src = u; }; pre.src = u; }); }
+  liveLabel(e) { const c = e.tile && e.tile.querySelector(".cn"); if (!c) return; c.style.display = e.state === "playing" ? "none" : "flex"; c.textContent = e.state === "fail" ? "Tap to retry" + (camWhy[e.id] ? " · " + camWhy[e.id] : "") : "Connecting…"; e.v.style.opacity = e.state === "playing" ? "1" : "0"; }
+  liveStop(id) { const e = this._lv && this._lv[id]; if (!e) return; clearTimeout(e.to); if (e.stop) { e.stop(); e.stop = null; } if (e.state === "playing" || e.state === "connecting") e.state = "idle"; }
+  liveGo(id) { const e = this._lv && this._lv[id]; if (!e) return; const full = !!document.getElementById("hg-cam"), want = e.vis && !document.hidden && !full && this.isConnected;
+    if (want && !e.stop && e.state !== "fail") { e.state = "connecting"; delete camWhy[id]; this.liveLabel(e); const fail = () => { if (this._lv && this._lv[id] === e) { this.liveStop(id); e.state = "fail"; this.liveLabel(e); } };
+      e.stop = camLive(() => this._hass, id, e.v, s => { if (s === "playing") { clearTimeout(e.to); e.state = "playing"; this.liveLabel(e); } else fail(); }, fail); e.to = setTimeout(() => { if (e.state === "connecting") { camWhy[id] = camWhy[id] || "no video in 20 s"; fail(); } }, 20000); }
+    else if (!want && e.stop) { this.liveStop(id); this.liveLabel(e); } }
+  liveSync() { const r = this.shadowRoot, L = this._lv = this._lv || {}, seen = new Set();
+    if (!this._io && window.IntersectionObserver) this._io = new IntersectionObserver(es => es.forEach(en => { const e = this._lv && this._lv[en.target.dataset.e]; if (e && e.tile === en.target) { e.vis = en.isIntersecting; this.liveGo(en.target.dataset.e); } }), { threshold: 0.1 });
+    r.querySelectorAll(".tile[data-live]").forEach(t => { const id = t.dataset.e; seen.add(id); let e = L[id]; if (!e) { const v = document.createElement("video"); v.className = "lvv"; v.muted = true; v.playsInline = true; e = L[id] = { id, v, stop: null, vis: true, state: "idle", to: 0, tile: null }; }
+      if (e.tile && e.tile !== t && this._io) this._io.unobserve(e.tile); e.tile = t; t.insertBefore(e.v, t.firstChild); if (e.state === "playing" && e.v.srcObject) { const pl = e.v.play(); if (pl && pl.catch) pl.catch(() => { /* muted */ }); } this.liveLabel(e); if (this._io) this._io.observe(t); });
+    Object.keys(L).forEach(id => { if (!seen.has(id)) { if (L[id].tile && this._io) this._io.unobserve(L[id].tile); this.liveStop(id); delete L[id]; } });
+    Object.keys(L).forEach(id => this.liveGo(id)); }
+  render() {
+    return this.renderV4();
+  }
+}
+
+/* 19/10: live watts per plug + the few switches Raef allowed. Wi-Fi and the PC/server plug have NO switch. */
+const PLUGS = [["🖥️", "PC monitor", "switch.pc_monitor_plug", "sensor.pc_monitor_plug_power", ""], ["🧺", "Washing machine", "switch.washing_machine_plug", "sensor.washing_machine_plug_power", ""],
+  ...[1, 2, 3, 4, 5].map(n => ["🔌", "Laundry power strip · socket " + n, "switch.bedroom_power_strip_l" + n, "", ""]),
+  ["🛁", "Bathroom heater", "", "sensor.bathroom_heater_plug_power", "the heater timer looks after it"], ["🍿", "Microwave", "", "sensor.microwave_plug_power", ""], ["📺", "TV", "", "sensor.tv_plug_power", ""], ["💡", "Driveway light", "", "sensor.driveway_light_plug_power", ""], ["✨", "Fairy lights", "", "sensor.fairy_lights_plug_power", ""],
+  ["📶", "Google Wi-Fi", "", "sensor.google_wifi_plug_power", "no off switch, on purpose"], ["🖲️", "PC / Home Assistant / Zigbee", "", "sensor.pc_haos_zigbee_os_never_turn_off_plug_power", "never turn off – no switch"]];
+const RATES = [["💲", "Power price", "input_number.power_rate_c_per_kwh_incl_gst", " c/kWh", 0.1, 2], ["📅", "Daily supply charge", "input_number.power_supply_charge_c_per_day_incl_gst", " c/day", 0.1, 2]];
+function plugsHtml(el, h) {
+  const ov = el._ov = el._ov || {}; let tot = 0;
+  const rows = PLUGS.map(([ic, t, sw, pw, note]) => { const ss = sw && h.states[sw], ps = pw && h.states[pw]; if (GONE_NAME[pw] && !ps && !ss) return { w: -1, nr: false, html: goneChip(ic, GONE_NAME[pw]) }; if (!(ss && ss.state !== "unavailable") && !(ps && ps.state !== "unavailable")) return null;
+    const w = ps && !isNaN(parseFloat(ps.state)) ? Math.round(parseFloat(ps.state)) : null; if (w) tot += w;
+    const real = ss && ss.state === "on", o = ov[sw], on = o && Date.now() - o.t < 9000 ? o.v : real;
+    const btn = ss && ss.state !== "unavailable" ? `<button type="button" class="tw" data-e="${sw}" data-t="${esc(t)}" role="switch" aria-checked="${!!on}" aria-label="${esc(t)}"><span class="tg ${on ? "on" : ""}"><i></i></span></button>` : "";
+    return { w: w || 0, nr: w == null && /socket|strip/i.test(t), html: `<div class="row"><span aria-hidden="true">${ic}</span><div class="t">${esc(t)}<span class="s">${w != null ? w + " W" : "no power reading"}${note ? " · " + esc(note) : ""}</span></div>${btn}</div>` }; }).filter(Boolean);
+  rows.sort((a, b) => b.w - a.w);
+  const nr = rows.filter(r => r.nr), keep = nr.length >= 2 ? rows.filter(r => !r.nr) : rows;
+  const fold = nr.length >= 2 ? `<details style="border-top:1px solid var(--s3)"><summary style="min-height:52px;display:flex;align-items:center;gap:10px;font-weight:700;cursor:pointer"><span aria-hidden="true">🔌</span><span>${nr.length} plugs · no reading</span><span class="s" style="margin-left:auto">tap to see ›</span></summary>${nr.map(r => r.html).join("")}</details>` : "";
+  return rows.length ? `<section class="c" style="padding:14px 18px;gap:0"><h2 class="o" style="font-size:20px;color:var(--house);padding:4px 0 6px">🔌 PLUGS RIGHT NOW · ${tot} W</h2>${keep.map(r => r.html).join("")}${fold}<span class="s" style="padding-top:6px">Live from the smart plugs · switch changes have a 5 s Undo</span></section>` : "";
+}
+/* scout3 q2 (31/10): our own 24-hour power line. There is no whole-house power sensor, so this adds up the hourly means of the plug power sensors in PLUGS
+   (recorder/statistics_during_period). One fetch per 10 minutes, kept here. Fewer than 12 real hours, or no callWS = no points, never made-up ones. */
+const PWR51 = { pts: null, t: 0, busy: false }; HG.pwr51 = PWR51;   // HG.pwr51: so a test can age the 10-minute keep
+function loadPwr51(h, el) {
+  const now = Date.now(); if (!h || typeof h.callWS !== "function" || PWR51.busy || (PWR51.t && now - PWR51.t < 600000)) return;
+  const ids = PLUGS.map(p => p[3]).filter(Boolean); PWR51.busy = true; PWR51.t = now;
+  let p; try { p = h.callWS({ type: "recorder/statistics_during_period", start_time: new Date(now - 864e5).toISOString(), end_time: new Date(now).toISOString(), statistic_ids: ids, period: "hour", types: ["mean"] }); } catch (e) { p = Promise.reject(e); }
+  Promise.resolve(p).then(res => { const by = new Map();
+    for (const id of Object.keys(res || {})) for (const r of (res[id] || [])) { const ts = typeof r.start === "number" ? r.start : Date.parse(r.start), m = Number(r.mean); if (r && r.mean != null && !isNaN(ts) && !isNaN(m)) by.set(ts, (by.get(ts) || 0) + Math.max(0, m)); }
+    PWR51.pts = [...by.keys()].sort((a, b) => a - b).map(k => by.get(k)); })
+    .catch(() => { /* the line stays as it was (or "no history yet") */ }).finally(() => { PWR51.busy = false; if (el && el.touch) el.touch(); });
+}
+class HgEnergy extends HgEl {
+  renderV4() {   // glass5 g5b. Same data as render(): sensor.lifeos_power / _powerbill / _energybill, PLUGS (live watts + the plug switches via plugsHtml / secWire), RATES (timersHtml / timersWire).
+    const h = this._hass, c = this._c, back = c.backPath || "", P = (h.states["sensor.lifeos_power"] || {}).attributes || {}, B = (h.states["sensor.lifeos_powerbill"] || {}).attributes || {}, EB = (h.states["sensor.lifeos_energybill"] || {}).attributes;
+    loadPwr51(h, this); const pw = PWR51.pts || [];   // scout3 q2: 24-hour plug watts, fetched at most every 10 minutes
+    const wk = (P.week_kwh || []).map(Number), days = P.days || [], mx = Math.max(0, ...wk), W = plugW4(h), totW = W.reduce((a, x) => a + x.w, 0), top = W.slice(0, 5), wm = Math.max(1, ...top.map(x => x.w));
+    const priceC = B.rate_c != null ? num(B.rate_c) : h.states[RATES[0][2]] ? num(ST(h, RATES[0][2])) : null, rate = priceC == null ? 0 : priceC / 100, today = P.today_kwh != null ? num(P.today_kwh) : null;
+    const sec = this._sec || "", mark = s => s.replace(/<button type="button" class="tw"/g, '<button type="button" class="tw" data-kind="house"');
+    const heat = (P.plugs || []).find(p => /heater/i.test(p.n)), hwk = heat ? (heat.week || []).reduce((a, v) => a + v, 0) : 0, dm = iso => iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) : "";
+    const bill = [];
+    if (EB && EB.supplier) bill.push(["⚡", EB.bill_known ? "$" + num(EB.bill_amount).toFixed(0) + " this " + EB.supplier + " bill" : "$" + num(EB.paid_this_period).toFixed(0) + " paid this bill period", EB.bill_known ? (EB.bill_days ? EB.bill_days + " days" : "") + (EB.bill_per_day ? " · $" + num(EB.bill_per_day).toFixed(2) + " a day" : "") + " · paid so far $" + num(EB.paid_this_period).toFixed(0) : num(EB.payments_this_period) + " payment" + (num(EB.payments_this_period) === 1 ? "" : "s") + " since " + dm(EB.bill_from), "", "", "money", ""]);
+    if (EB && EB.heater_cost != null) bill.push(["🔥", (EB.heater_name || "Heater") + " cost this bill", num(EB.heater_kwh).toFixed(0) + " kWh ≈ $" + num(EB.heater_cost).toFixed(2) + (EB.heater_share_pct != null ? " · about " + EB.heater_share_pct + "% of the bill" : ""), "", "", "", ""]);
+    if (h.states["sensor.lifeos_powerbill"]) bill.push(["🔌", "Smart plugs this bill $" + num(B.cost_so_far).toFixed(0), num(B.kwh_so_far).toFixed(0) + " kWh · day " + num(B.days_in) + " of " + num(B.days_total) + " · plugs only, not the whole house", "", "", "", ""]);
+    const goes = (B.top5 || []).map(t => ["🔌", t.n, num(t.kwh).toFixed(0) + " kWh", `<span class="v">$${num(t.cost).toFixed(2)}</span>`, "", "", ""]);
+    if (heat) goes.push(["🔥", "Bathroom heater", hwk.toFixed(1) + " kWh this week" + (rate ? " ≈ $" + (hwk * rate).toFixed(2) : ""), "", "", "", ""]);
+    const seg = v4seg("Energy detail", [["plugs", "🔌 Plugs"], ["goes", "📊 Where it goes"], ["prices", "💲 Prices"]], sec);
+    const detail = sec === "plugs" ? mark(plugsHtml(this, h)).replace(/\s*\/\s*Zigbee/g, isRaef(h) ? "$&" : "") || v4calm("No plug readings")
+      : sec === "goes" ? (goes.length ? v4rows(goes) : v4calm("No plug costs yet")) : sec === "prices" ? mark(timersHtml(this, h, { title: "💲 POWER PRICES", tim: RATES, timd: [], note: "Tap − or + · it saves by itself · the bill estimate uses these" })) : "";
+    const body = `<style>${HOUSE4CSS}${HOUSE4CSS2}</style><div class="h4">${v4hd("⚡ Energy", "house", today == null ? "" : `<span>today ${today.toFixed(1)} kWh</span>`, back)}
+      <div class="ringrow">${v4ring(W.length ? (today != null && mx > 0 ? Math.min(100, today / mx * 100) : 0) : null, "house", 92, (totW / 1000).toFixed(1), "kW now")}<div style="flex:1"><span class="lab">price now</span><div class="bigq" style="font-size:30px;text-align:left">${priceC == null ? "–" : Math.round(priceC) + "¢"} <small style="font-size:12.5px;color:var(--tx3)">/kWh</small></div><span class="lab">ring = today vs the busiest day this week</span></div></div>
+      <span class="lab">by plug · live</span>${top.length ? `<div class="meter">${top.map(x => `<span class="k">${esc(x.n)}</span><span class="bar"><i style="width:${Math.max(3, Math.round(x.w / wm * 100))}%;--c:var(--house)"></i></span><span class="v">${x.w} W</span>`).join("")}</div>` : `<div class="meter nodata"><span class="k">Plugs</span><span class="bar"></span><span class="v">–</span></div>`}
+      <span class="lab">7 days · ${rate ? "$ (plugs only)" : "kWh (plugs only)"}</span>${v4spark(wk.map(v => rate ? v * rate : v), "house", 40)}${days.length ? `<div class="ticks">${days.map(d => `<span>${esc(String(d).slice(0, 1))}</span>`).join("")}</div>` : ""}
+      <span class="lab">${pw.length >= 12 ? "24 h · plugs only, not the whole house" : "24 h · plugs only · no history yet"}</span>${v4spark(pw.length >= 12 ? pw : [], "house", 40)}
+      ${v4rows(bill)}${seg}${detail}</div>`;
+    v4draw(this, body, "energy", back);
+    secWire(this, h); timersWire(this, h);   // plug switches (5-s undo) and the price steppers
+  }
+  onSeg(k) { this._sec = this._sec === k ? "" : k; this.touch(); }
+  watch() { return ["sensor.lifeos_power", "sensor.lifeos_powerbill", "sensor.lifeos_energybill", ...PLUGS.flatMap(p => [p[2], p[3]]).filter(Boolean), ...RATES.map(r => r[2])]; }
+  render() {
+    return this.renderV4();
+  }
+}
+
+const CTL = [["🏠 HOUSE", [["🚗", "Garage left open alert", "phones after 10 min", "automation.garage_door_left_open_alert"], ["🔥", "Heaters off when everyone leaves", "", "@leave"], ["🤖", "House bot", "answers questions on your phone", "input_boolean.house_bot_enabled"], ["⏲️", "Heater safety timer", "switches heaters off by itself", "input_boolean.heater_safety_timer"], ["🌙", "Quiet hours", "no phone pushes at night", "input_boolean.quiet_hours"]]],
+  ["🎙️ FIELDY", [["👂", "Live listening", "", "input_boolean.fieldy_live_enabled"]]],
+  ["🔔 PHONE PUSHES", [["☀️", "Morning push", "", "automation.life_os_morning_push"], ["🌆", "Evening push", "", "automation.life_os_evening_push"], ["💡", "Fieldy ideas (Raef)", "", "automation.life_os_fieldy_plans_push_raef"]]]];
+class HgControls extends HgEl {
+  renderV4() {   // glass5 g5b. Same switches as render(): CTL rows, the AUTOG automation groups (pause chips), timers; a tap = Appr.queue turn_on / turn_off (5-s undo). Zigbee watchers: Raef only.
+    const h = this._hass, c = this._c, back = c.backPath || "", ov = this._ov = this._ov || {}, raef = isRaef(h), mark = s => s.replace(/<button type="button" class="tw"/g, '<button type="button" class="tw" data-kind="house"');
+    const row = ([ic, t, s, e0]) => { const e = this.entOf(h, e0); if (!e || !h.states[e]) return ""; const real = h.states[e].state === "on", o = ov[e], on = o && Date.now() - o.t < 9000 ? o.v : real;
+      return `<div class="row"><span aria-hidden="true">${ic}</span><div class="t">${esc(t)}${s ? `<span class="s">${esc(s)}</span>` : ""}${pauseChips(h, e)}</div><button type="button" class="tw" data-e="${e}" data-t="${esc(t)}" role="switch" aria-checked="${on}" aria-label="${esc(t)}"><span class="tg ${on ? "on" : ""}"><i></i></span></button></div>`; };
+    const ids = Object.keys(h.states).filter(e => e.startsWith("automation.")).sort(), nm = e => String((h.states[e].attributes || {}).friendly_name || e).replace(/\s+/g, " ");
+    const arow = (e, ro) => { const s = h.states[e]; if (ro) return `<div class="row"><span aria-hidden="true">🔒</span><div class="t">${esc(nm(e))}<span class="s">always on – safety</span></div><span class="ok ${s.state === "on" ? "" : "bad"}">${s.state === "on" ? "✅ on" : "⚠️ " + esc(s.state)}</span></div>`;
+      const real = s.state === "on", o = ov[e], on = o && Date.now() - o.t < 9000 ? o.v : real;
+      return `<div class="row"><span aria-hidden="true">🤖</span><div class="t">${esc(nm(e))}${pauseChips(h, e)}</div><button type="button" class="tw" data-e="${e}" data-t="${esc(nm(e))}" role="switch" aria-checked="${on}" aria-label="${esc(nm(e))}"><span class="tg ${on ? "on" : ""}"><i></i></span></button></div>`; };
+    const sec = (t, rowsH) => rowsH ? `<h2>${t}</h2>${rowsH}` : "";
+    const ctl = i => ({ ents: CTL[i][1].map(r => this.entOf(h, r[3])).filter(e => e && h.states[e]), html: sec(CTL[i][0], CTL[i][1].map(row).join("")) });
+    const aut = i => { const [t, re, ro] = AUTOG[i], es = ids.filter(e => re.test(e)); return { ents: es, html: sec(t, es.map(e => arow(e, ro)).join("")) }; };
+    const timN = TIM.concat(TIMD).filter(x => h.states[x[2]] && h.states[x[2]].state !== "unavailable").length;
+    const G = [["house", "🏠", "House", [ctl(0)]], ["push", "🔔", "Pushes and Fieldy", [ctl(1), ctl(2)]], ["kids", "🛏️", "Kids and reminders", [aut(0), aut(1)]], ["safe", "🛡️", "Safety", raef ? [aut(2), aut(3)] : [aut(2)]]];
+    const out = G.map(([id, ic, t, parts]) => { const ents = parts.flatMap(p => p.ents), n = ents.length, onN = ents.filter(e => h.states[e].state === "on").length; if (!n) return "";
+      return v4rows([[ic, t, onN + " of " + n + " on", v4ring(onN / n * 100, "house", 44, String(onN), ""), "grp:" + id, "", ""]]) + (this._g === id ? `<div class="c">${mark(parts.map(p => p.html).join(""))}</div>` : ""); }).join("")
+      + (timN ? v4rows([["⏱️", "Timers and push times", timN + " set", `<span class="lab">${this._g === "time" ? "▴" : "▾"}</span>`, "grp:time", "", ""]]) + (this._g === "time" ? mark(timersHtml(this, h)) : "") : "");
+    v4draw(this, `<style>${HOUSE4CSS}${HOUSE4CSS2}</style><div class="h4">${v4hd("⚙️ Controls", "house", "<span>Undo for 5 s</span>", back)}${out || v4calm("No controls found")}</div>`, "controls", back);
+    this.shadowRoot.querySelectorAll(".tw").forEach(b => b.addEventListener("click", () => {   // the v3 switch tap
+      const e = b.dataset.e, now = b.getAttribute("aria-checked") === "true", want = !now, dom = e.split(".")[0];
+      ov[e] = { v: want, t: Date.now() }; this.touch(); setTimeout(() => this.touch(), 9200);
+      Appr.queue([[{ key: "ctl:" + e + ":" + Date.now(), title: b.dataset.t + (want ? " on" : " off"), yesWord: want ? "Turned on" : "Turned off", yes: { s: dom + (want ? ".turn_on" : ".turn_off"), d: { entity_id: e } }, no: null }, "yes"]]);
+    }));
+    timersWire(this, h); pauseWire(this.shadowRoot, h);
+  }
+  onPop(k) { if (k.startsWith("grp:")) { const v = k.slice(4); this._g = this._g === v ? "" : v; this.touch(); } }
+  watch() { return CTL.flatMap(g => g[1].map(r => r[3]).filter(e => e[0] !== "@")).concat(Object.keys(this._hass ? this._hass.states : {}).filter(e => /^automation\.plan_everyone_left_heaters_off/.test(e))).concat(TIM.map(x => x[2]), TIMD.map(x => x[2]), ["automation.*"], PAUSE_WATCH); }
+  entOf(h, e) { return e === "@leave" ? Object.keys(h.states).find(k => /^automation\.plan_everyone_left_heaters_off/.test(k)) : e; }
+  render() {
+    return this.renderV4();
+  }
+}
+
+function devProblems(h) {
+  const out = [], S = h.states;
+  for (const e in S) {
+    const s = S[e], a = s.attributes || {}, d = e.split(".")[0], n = a.friendly_name || e;
+    if (d === "sensor" && a.device_class === "battery" && s.state !== "unavailable" && s.state !== "unknown" && num(s.state, 100) < 20) out.push({ k: "bat", e, n: n.replace(/\s*battery$/i, ""), t: "battery " + Math.round(num(s.state)) + "%" });
+    else if (d === "sensor" && /_linkquality$/.test(e) && s.state !== "unavailable" && s.state !== "unknown" && num(s.state, 255) < 40) out.push({ k: "lqi", e, n: n.replace(/\s*link ?quality$/i, ""), t: "weak signal (" + Math.round(num(s.state)) + ")" });
+    else if (s.state === "unavailable" && ["light", "switch", "climate", "camera", "binary_sensor", "lock", "cover", "fan"].includes(d) && !DEV_SKIP.test(e) && silentLong(s, h)) out.push({ k: "off", e, n, t: "offline" });
+  }
+  return out;
+}
+function speedHtml(h) {
+  const d = h.states["sensor.speedtest_download"], u = h.states["sensor.speedtest_upload"], p = h.states["sensor.speedtest_ping"]; if (!d || /^(unknown|unavailable)$/.test(d.state)) return "";
+  const f = (s, ok) => { const v = s ? parseFloat(s.state) : NaN; return !isNaN(v) && (!ok || ok(v)) ? v : null; }, dv = f(d), uv = f(u), pv = f(p, v => v > 0 && v < 1000);
+  const last = new Date(d.last_updated), when = isNaN(last) ? "" : last.toLocaleString("en-AU", { timeZone: tzOf(h), day: "2-digit", month: "2-digit", hour: "numeric", minute: "2-digit", hour12: true }).replace(",", "");
+  const kp = (ic, v, t) => `<div style="border-radius:20px;padding:14px 6px;background:var(--s2);display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center"><span aria-hidden="true">${ic}</span><b class="o" style="font-size:26px;font-weight:700">${v}</b><span class="s">${t}</span></div>`;
+  return `<section class="c"><h2 class="o" style="font-size:22px">🌐 Internet speed</h2><div style="display:grid;grid-template-columns:repeat(${pv != null ? 3 : 2},minmax(0,1fr));gap:10px">${kp("⬇️", dv != null ? Math.round(dv) : "–", "Mbit/s down")}${kp("⬆️", uv != null ? Math.round(uv) : "–", "Mbit/s up")}${pv != null ? kp("⏱️", Math.round(pv), "ms ping") : ""}</div><span class="s">Last test ${esc(when)} · it tests by itself every night at 3:35 am</span></section>`;
+}
+class HgDevices extends HgEl {
+  renderV4() {   // glass5 g5b. Same health data as render(): devProblems(), speedHtml(), the SLZB chip temperature. The Zigbee2MQTT bridge row is Raef only (binary_sensor.zigbee2mqtt_bridge_connection_state, read only).
+    const h = this._hass, c = this._c, back = c.backPath || "", R = redOf("house", h), RS = new Set(R.ids), P = devProblems(h).sort((a, b) => RS.has("house:" + b.e) - RS.has("house:" + a.e)), n = k => P.filter(x => x.k === k).length, raef = isRaef(h), tot = devTotal4(h), fine = Math.max(0, tot - P.length);   // redmarks 30/10: the counted ones first, each with a dot
+    const chip = Object.keys(h.states).find(e => /slzb.*(chip|core|temp)/i.test(e) && e.startsWith("sensor.") && h.states[e].state !== "unavailable" && !isNaN(parseFloat(h.states[e].state)));
+    const dl = h.states["sensor.speedtest_download"], sp = !!dl && !/^(unknown|unavailable)$/.test(dl.state), zb = h.states["binary_sensor.zigbee2mqtt_bridge_connection_state"];
+    const st = (k, bad) => !tot ? "off" : n(k) ? bad : "ok";
+    const tr = [["Batteries", st("bat", "soon"), ""], ["Offline", st("off", "bad"), ""], ["Weak signal", st("lqi", "soon"), ""], ["Internet", sp ? "ok" : "off", ""]];
+    const list = [...redHouseRows(h, R).map(x => [x.e, x.n, x.t, v4dot("bad"), x.go, "bad", "", true]), ...P.slice(0, this._more ? 40 : 7).map(x => [x.k === "bat" ? "🔋" : x.k === "lqi" ? "📶" : "📴", x.n, x.t, v4dot(x.k === "off" ? "bad" : "soon"), "", x.k === "off" ? "bad" : "soon", "", redHas(R, "house:" + x.e)])];
+    const hub = [["📡", raef ? "SLZB-Ultima3 Zigbee" : "Radio stick", chip ? Math.round(num(h.states[chip].state)) + "° chip" : "no chip reading", v4dot(chip ? "ok" : "off"), "", "", ""], ["🧠", "Home Assistant", "running", v4dot("ok"), "", "", ""]];
+    if (raef) hub.push(["🔄", zb ? "Zigbee2MQTT bridge" : null, zb ? (zb.state === "on" ? "connected" : "down") : "", zb ? v4dot(zb.state === "on" ? "ok" : "bad") : "", "", zb && zb.state !== "on" ? "bad" : "", ""]);
+    v4draw(this, `<style>${HOUSE4CSS}${HOUSE4CSS2}</style><div class="h4">${v4hd("🔋 Devices", "house", "", back)}
+      <div class="ringrow">${v4ring(tot ? fine / tot * 100 : null, P.length ? "soon" : "house", 92, String(fine), "of " + tot + " fine")}<div style="flex:1;min-width:0">${v4traffic(tr)}</div></div>
+      ${list.length ? v4rows(list) + v4more(Math.max(0, P.length - (this._more ? 40 : 7)), "more") : v4calm("Every battery, signal and device looks fine")}
+      ${speedHtml(h)}${v4rows(hub)}<div class="lab">Updates and restarts only 2–4 am · numbers come live from Home Assistant</div></div>`, "devices", back);
+  }
+  onPop(k) { if (k === "more") { this._more = true; this._dirty = true; this._maybe(true); } }
+  watch() { return []; }
+  config() { this._iv = this._iv || setInterval(() => this.touch(), 30000); }
+  disconnectedCallback() { clearInterval(this._iv); this._iv = null; }
+  _maybe(force) { const h = this._hass; if (!h || !this._c) return; const sig = Object.keys(h.states).length + ":" + ST(h, "sensor.speedtest_download") + ":" + devProblems(h).map(x => x.e + x.t).join("|"); if (!(force || this._dirty || sig !== this._sig)) return; this._sig = sig; this._dirty = false; this.render(); }
+  render() {
+    return this.renderV4();
+  }
+}
+
+/* text size (A / A+ / A++): CSS zoom on the page host, so every px in every component scales together. Saved per person on their phone. */
+const TXS = { a: 1, b: 1.15, c: 1.3 };
+const txKey = h => "hg_text_" + ((h && h.user && h.user.id) || "me");
+function applyTextSize(el, h) { try { const m = el.shadowRoot && el.shadowRoot.getElementById("m"); if (m) m.style.zoom = 1; } catch (e) { /* storage blocked: normal size */ } }
+/* ------------------------------------------------------------------ Me: hg-me (search + my stuff), hg-settings, hg-help, hg-admin */
+const HUB_URL = "https://claude.ai/artifact/WT2gubhTF2S2tMsysfU1su";   // RANR Hub (plans, to-dos, health); opens outside the app
+const ME_PATH = "/hg-me/me", RAEF_UID = "3642eca4d4f144359f15fb7c81930491";
+/* ONE list of Raef-only pages (vapp7fix4): both Me search filters hide these from everyone but Raef. hg_v2_build.py RAEF_ONLY_PATHS is the same list and gives each view visible=[Raef]; hg_nusrat_search_test.mjs checks they match. */
+const RAEF_ONLY_PATHS = ["/hg-me/admin", "/hg-me/hub", "/hg-me/room", "/hg-me/crew", "/hg-me/office", "/hg-me/line", "/hg-me/ollie", "/hg-now/ask"];
+const PAGES = [["AI Office", "🏢", "/hg-me/office", "ai office rooms characters claude gemini bots who is working waiting usage"], ["The Crew", "🤖", "/hg-me/crew", "crew bots helpers team shadow pause house bot planner bot votes report question answer"], ["The Hub", "📘", "/hg-me/hub", "hub plans projects decisions health todo"], ["Life Tree", "🌳", "/hg-me/tree", "life tree oak plans goals branches seeds roots lifeline year ahead"], ["The Kitchen Table", "🍽️", "/hg-me/room", "room chat bots talk kitchen table"], ["Pantry stock", "\ud83e\udd6b", "/hg-plan/pantry", "pantry fridge freezer stock food low ran out cupboard how many"], ["Alerts", "\ud83d\udd14", "/hg-me/alerts", "alerts notifications past phone messages history new"], ["My alerts", "\ud83d\udd14", "/hg-me/myalerts", "my alerts switches on off pause phone pushes notifications"], ["Week ahead", "\ud83d\udcc6", "/hg-plan/plan", "week ahead next 7 days events bills school dinners"], ["School week", "\ud83c\udfeb", "/hg-family/family", "school week forms payments excursions notices what the girls need"], ["Sort payments", "\ud83d\udcb3", "/hg-money/payments", "sort payments category categorise transactions unsorted needs sorting"], ["Afford & goals", "\ud83e\uddee", "/hg-money/afford", "afford can i afford buy purchase savings goals goal holiday emergency fund"], ["Bills calendar", "\ud83d\udcc5", "/hg-money/bills?view=calendar", "bills calendar month due dates"], ["Now", "⚡", "/hg-now/now", "home today timeline weather"], ["Weather & wear", "🌤️", "/hg-now/weather", "forecast rain temperature wear clothes uniform jumper"], ["Needs you", "👍", "/hg-now/needs", "approve yes no ideas dinner reward waiting"],
+  ["Plan", "📅", "/hg-plan/plan", "week dinners food"], ["Calendar", "📅", "/hg-plan/calendar", "events add appointment birthday bins"], ["Meals", "🍽️", "/hg-plan/meals", "dinner lunch lunchbox breakfast snacks coles everyday"],
+  ["Recipe", "🍳", "/hg-plan/recipe", "recipes cook ingredients"], ["Shopping & to-dos", "🛒", "/hg-plan/lists", "lists coles buy shopping todo tasks"], ["Ideas", "💡", "/hg-plan/ideas", "fieldy talks suggestions"],
+  ["Money", "💰", "/hg-money/money", "bank balance budget pay payday"], ["Bills", "🧾", "/hg-money/bills", "due late rent power internet subscriptions"], ["Spending", "📊", "/hg-money/spending", "categories month budget groceries"], ["Debts", "💳", "/hg-money/debts", "debts debt owe owing card bnpl loan loans instalments repayment overdue"],   // debts: search fallback entry
+  ["Family", "👨‍👩‍👧", "/hg-family/family", "girls kids routine school"], ["Aleenah", "🦄", "/hg-family/aleenah", "tokens routine daughter"], ["Raniyah", "🐱", "/hg-family/raniyah", "tokens routine daughter"],
+  ["Rewards & chores", "🎁", "/hg-family/rewards", "tokens stars shop chores treat"], ["People & places", "📍", "/hg-family/people", "who where shifts work nusrat"], ["Aleenah's profile", "📋", "/hg-family/aleenah-profile", "profile milestones school medical needs growth"], ["Raniyah's profile", "📋", "/hg-family/raniyah-profile", "profile milestones school medical needs growth"],
+  ["House", "🛋️", "/hg-house/house", "rooms scenes"], ["Lights", "💡", "/hg-house/lights", "lamp kitchen living bathroom hallway"], ["Climate", "🌡️", "/hg-house/climate", "heater temperature cold hot oil"],
+  ["Security & cameras", "📷", "/hg-house/security", "garage camera door alert"], ["Energy", "⚡", "/hg-house/energy", "power electricity kwh plugs"], ["Controls", "⚙️", "/hg-house/controls", "automations switches bots pushes"],
+  ["Devices", "🔋", "/hg-house/devices", "batteries zigbee offline sensors"], ["Vault", "🔐", "/hg-me/vault", "vault life passport licence license id ids documents renew renewal expiry insurance accounts bank goals emergency will papers secrets scan work registration cpd"], ["Settings", "⚙️", "/hg-me/settings", "motion confetti quiet hours"], ["What things mean", "❓", "/hg-me/help", "colours help gestures"], ["Admin", "🛠️", "/hg-me/admin", "size deploy"]];
+const PT = Object.fromEntries(PAGES.map(p => [p[2], p]));
+const recNow = () => { try {
+  const p = location.pathname; if (!PT[p] || p === ME_PATH) return; let a = JSON.parse(localStorage.getItem("hg_recent") || "[]");
+  a = a.filter(x => x.p !== p); a.unshift({ p, t: Date.now() }); localStorage.setItem("hg_recent", JSON.stringify(a.slice(0, 8))); } catch (e) { /* private mode: no Recent list */ } };
+window.addEventListener("location-changed", () => setTimeout(recNow, 0)); recNow();
+const ago = ms => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " d ago"; };
+const MECSS = `.wrap{display:flex;flex-direction:column;gap:12px}.c{border-radius:24px;padding:18px;background:var(--s1);display:flex;flex-direction:column;gap:10px}h2{font-size:22px;font-weight:600}.s{font-size:14px;font-weight:600;color:var(--tx2)}
+  .bk{align-self:flex-start;min-height:48px;display:flex;align-items:center;font-size:17px;font-weight:800;color:var(--me);margin-left:-4px;padding-right:12px}
+  .row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--s3);min-height:56px;font-size:16px;font-weight:700}.row:last-child{border-bottom:0}.row .t{flex:1;display:flex;flex-direction:column}
+  .tg{width:56px;height:32px;border-radius:999px;position:relative;flex:none;background:var(--s3);transition:background .2s}.tg i{position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:999px;background:#0B1020;transition:left .15s var(--spring-fast)}
+  .tg.on{background:var(--me)}.tg.on i{left:28px}.tw{min-height:56px;min-width:64px;display:flex;align-items:center;justify-content:flex-end}`;
+const mHead = (t, sub) => `<a class="bk" href="${ME_PATH}" data-go="${ME_PATH}">‹ Me</a><header style="padding:0 4px 4px;display:flex;flex-direction:column;gap:2px"><h1 class="o" style="font-size:34px;font-weight:700;line-height:1.1">${t}</h1>${sub ? `<span class="s" style="font-weight:700">${sub}</span>` : ""}</header>`;
+
+/* ------------------------------------------------------------------ glass5 g6: the Me tab in the v4 look. Shared pieces: CSS, the pop-up sheet, the Hub readers, the six lights, the Hub sheets. */
+const ME4CSS_BODY = `
+.sheet{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;font-size:15px}
+.sheet .bd{position:absolute;inset:0;background:rgba(0,0,0,.6)}
+.sheet .sh{position:relative;width:100%;max-width:none;margin:0;height:100%;max-height:none;overflow:hidden;background:var(--s2);border-radius:0;padding:calc(10px + env(safe-area-inset-top)) 16px calc(6px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;box-sizing:border-box}   /* noscroll 17/11: full screen, never scrolls; HG.pg pages the body */
+.sheet .top .tk{width:52px;height:52px}
+.sheet .top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sheet h2{margin:0;font:600 20px var(--num)}
+.sheet p{margin:0;color:var(--tx2);font-size:14px;line-height:1.4}
+.gh{font-size:12.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--tx3);margin-top:6px}
+.qi{width:100%;min-height:48px;border-radius:14px;border:1px solid var(--line2);background:var(--ink);color:var(--tx);font:600 16px Manrope,system-ui,sans-serif;padding:0 14px;outline:none}
+.qi:focus{border-color:var(--c,var(--me))}
+a.rl{color:inherit;text-decoration:none}
+.rl .am4{grid-column:1/-1;padding:4px 0 10px;font-size:14px;line-height:1.4;color:var(--tx2);white-space:pre-wrap;display:flex;flex-direction:column;gap:8px;cursor:default}
+.rl.nw .t{font-weight:800}
+.rl.op{background:color-mix(in srgb,var(--info) 8%,transparent);border-radius:12px}
+.v4 .c{background:var(--ink);border:1px solid var(--line);border-radius:16px;padding:12px;gap:8px}
+.v4 .c h2{font:600 18px var(--num)}
+.v4 .row{min-height:48px;font-size:15px}
+.v4 .hero{background:var(--ink);border:1px solid var(--line);border-radius:16px;padding:14px}
+.v4 .wrap{gap:10px}
+.msgs{display:flex;flex-direction:column;gap:8px}
+.cmp{display:flex;gap:8px;align-items:flex-end}
+.cmp textarea{flex:1;min-height:48px;max-height:120px;border-radius:14px;border:1px solid var(--line2);background:var(--ink);color:var(--tx);padding:12px 14px;font:600 16px Manrope,system-ui,sans-serif;resize:none;outline:none}
+.sl .seg{width:168px;flex:none}
+.sl .sw{border:0}
+.dash{border:1px dashed var(--off);border-radius:12px;min-height:44px;display:flex;align-items:center;justify-content:center;color:var(--tx3);font-size:13px}
+`;
+const ME4CSS = { toString: () => ME4CSS_BODY };   // '' on v3, like V4CSS
+const v4me = (card, body, key) => v4draw(card, `<style>${ME4CSS}</style>` + body, key);   // v4draw + the Me extras
+const ME4W = ["sensor.ranr_hub", "sensor.claude_credits", "sensor.crew_status", "sensor.anki_today", "sensor.ranr_todo"];
+const SH4 = { card: null, cmds: null, onBack: () => v4sheetClose() }, SHEETS4 = {};
+const sheetRoot4 = () => { let e = document.getElementById("hg-sheet4"); if (!e) { e = document.createElement("div"); e.id = "hg-sheet4"; e.style.cssText = "position:fixed;inset:0;z-index:90;display:none"; e.attachShadow({ mode: "open" }); document.body.appendChild(e); } return e; };
+function v4sheetClose() { SH4.hist = false; const e = document.getElementById("hg-sheet4"); if (e) { e.style.display = "none"; e.shadowRoot.innerHTML = ""; } }
+function v4sheetDismiss() { const h = SH4.hist; v4sheetClose(); if (h) HG.backDone(SH4); }
+function v4wireGo(r) {
+  r.querySelectorAll("[data-hgo]").forEach(b => b.addEventListener("click", () => { v4sheetClose(); HG.go(b.dataset.hgo); }));
+  r.querySelectorAll("[data-pop]").forEach(b => b.addEventListener("click", () => openSheet4(b.dataset.pop)));
+}
+function v4sheet(title, body, col, wire) {   // a pop-up sheet over the page. body = HTML (escape HA values first); wire(root) adds the sheet's own listeners
+  const e = sheetRoot4(), r = e.shadowRoot, old = r.querySelector(".sh"), keepPg = old && old._pg && SH4.pgT === title ? old._pg.idx : 0; if (e.style.display === "none" && !SH4.hist) HG.backOpen(SH4); e.style.display = "block";
+  r.innerHTML = `<style>${TOK}${V4CSS}${MECSS}${ME4CSS}</style><div class="v4 sheet" style="--c:${v4col(col || "me")}"><div class="bd" data-x></div><div class="sh" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="top"><h2>${esc(title)}</h2><button type="button" class="tk" data-x aria-label="Close">${G4.cross}</button></div>${body}</div></div>`;
+  r.querySelectorAll("[data-x]").forEach(b => b.addEventListener("click", v4sheetDismiss)); v4wireGo(r); if (wire) wire(r);
+  { const g = HG.pg(r.querySelector(".sh"), { keep: ".top" }); if (keepPg) { g.layout(); g.go(keepPg); } SH4.pgT = title; }   // noscroll 17/11: full-screen pop-up, long content split into pages
+}
+function openSheet4(key) {
+  const h = SH4.card && SH4.card._hass; if (!h) return false; const i = key.indexOf(":"), f = SHEETS4[key] || SHEETS4[i < 0 ? key : key.slice(0, i)];
+  if (!f) return false; const s = f(h, i < 0 ? "" : key.slice(i + 1), SH4.card); if (!s) return false; v4sheet(s.t, s.b, s.c, s.w); return true;
+}
+const pop4 = (card, key) => { SH4.card = card; return openSheet4(key); };
+/* mealmine 28/11/2026 (Raef 28/11: "Also our own custom recipe or item"): Plan > Meals "Add your own meal" sheet. Raef and Nusrat only: the family tablet login gets an empty hass (tabletLocked) and never reaches it,
+ * and the PC planner (mp_custom) refuses any login that is not theirs. A night, a short name, an optional emoji and up to 8 things to buy -> script.meal_custom_op. Test: fleet/tools/hg_mealown_test.mjs. */
+const OWN_EMO = ["🍕", "🥡", "🍳", "🥪", "🍝", "🍽️"], MEALIE_PANEL = "/db21ed7f_mealie";
+const ownOk4 = h => { const u = h && h.user; return !!u && !h.tabletLocked && (u.id === RAEF_UID || u.id === NUSRAT_UID); };
+const ownCss4 = `<style>.mo{display:flex;flex-direction:column;gap:10px}.mo .rw{display:flex;flex-wrap:wrap;gap:8px}.mo .pill{min-height:44px}.mo .pill.on{background:var(--c);color:#16121B}.mo .pill[disabled]{opacity:.35}
+.mo input,.mo textarea{width:100%;box-sizing:border-box;min-height:48px;border-radius:14px;border:1px solid var(--line2);background:var(--ink);color:var(--tx);padding:10px 14px;font:600 16px Manrope,system-ui,sans-serif}.mo textarea{min-height:84px;resize:none}
+.mo .er{color:var(--bad);font-size:14px;font-weight:700;min-height:18px}.mo .go{min-height:52px;border-radius:999px;background:var(--c);color:#16121B;font-size:17px;font-weight:800;width:100%}.mo .go[disabled]{opacity:.5}.mo .lab{font-size:14px;font-weight:800;color:var(--tx2)}</style>`;
+SHEETS4.mealown = (h, k) => {
+  if (!ownOk4(h)) return { t: "Own meals", c: "plan", b: `<div class="lab">Only Raef and Nusrat can add their own meals.</div>` };
+  const mp = MPA(h), today = ymd(new Date(), tzOf(h)), mon = mp.week_of || today, ds = mp.dinners || [];
+  const nights = [...Array(7)].map((_, i) => addD(mon, i)).filter(d => d >= today), mine = k ? ds.find(z => z.custom && z.cook === k) : null;
+  const okd = d => { const x = ds.find(z => z.cook === d || z.left === d); return !!x && x.status === "approved" && !x.custom; };   // an OK'd dinner keeps its night (Undo it first)
+  const f = { date: k && nights.includes(k) ? k : (nights.find(d => !okd(d)) || ""), emoji: mine ? mine.emoji || OWN_EMO[5] : OWN_EMO[5] };
+  const body = `${ownCss4}<div class="mo"><div class="lab">Which night?</div><div class="rw">${nights.map(d => `<button type="button" class="pill mo-d" data-d="${esc(d)}" ${okd(d) ? "disabled" : ""} aria-label="${esc(wdLong(d) + " " + +d.slice(8))}">${esc(wd(d))} ${+d.slice(8)}</button>`).join("")}</div>
+    <label class="lab" for="mo-n">Name</label><input id="mo-n" maxlength="40" autocomplete="off" placeholder="Takeaway Friday" value="${esc(mine ? mine.name : "")}">
+    <div class="rw">${OWN_EMO.map(e => `<button type="button" class="pill mo-e" data-e="${esc(e)}" aria-label="Picture ${esc(e)}">${esc(e)}</button>`).join("")}</div>
+    <label class="lab" for="mo-i">Things to buy (optional, one per line)</label><textarea id="mo-i" maxlength="320" placeholder="Eggs&#10;Bread">${esc(mine ? (mine.items || []).join("\n") : "")}</textarea>
+    <div class="er" id="mo-er" role="alert"></div><button type="button" class="go" id="mo-sv">${mine ? "Save changes" : "Add to the plan"}</button>${mine ? `<button type="button" class="pill" id="mo-rm" style="width:100%;justify-content:center">Take it off</button>` : ""}</div>`;
+  const wire = r => {
+    const q = s => r.querySelector(s), svc = (d, ok) => { const c = (SH4.card && SH4.card._hass) || h, er = q("#mo-er"), b = q("#mo-sv");
+      b.disabled = true; return c.callService("script", "meal_custom_op", d).then(() => { HG.toast(ok); v4sheetDismiss(); }, e => { er.textContent = "Not saved: " + (e.message || e); b.disabled = false; }); };
+    const paint = () => { r.querySelectorAll(".mo-d").forEach(b => b.classList.toggle("on", b.dataset.d === f.date)); r.querySelectorAll(".mo-e").forEach(b => b.classList.toggle("on", b.dataset.e === f.emoji)); };
+    r.querySelectorAll(".mo-d").forEach(b => b.addEventListener("click", () => { f.date = b.dataset.d; paint(); }));
+    r.querySelectorAll(".mo-e").forEach(b => b.addEventListener("click", () => { f.emoji = b.dataset.e; paint(); }));
+    q("#mo-sv").addEventListener("click", () => { const n = q("#mo-n").value.trim(); if (!f.date) { q("#mo-er").textContent = "Pick a night first."; return; } if (n.length < 2) { q("#mo-er").textContent = "Give it a short name."; q("#mo-n").focus(); return; }
+      svc({ op: "mp_custom", date: f.date, name: n, emoji: f.emoji, items: q("#mo-i").value.split("\n").map(x => x.trim()).filter(Boolean).slice(0, 8).join("\n") }, "Added: " + n + ". Tap OK on it to put it in the calendar."); });
+    const rm = q("#mo-rm"); if (rm) rm.addEventListener("click", () => svc({ op: "mp_custom_remove", date: mine.cook }, "Taken off: " + mine.name));
+    paint();
+  };
+  return { t: mine ? "Your own meal" : "Add your own meal", c: "plan", b: body, w: wire };
+};
+const ownMealie4 = h => { if (h && h.user && h.user.is_admin) HG.go(MEALIE_PANEL); else window.open(MEALIE_BASE, "_blank", "noopener"); };   // Mealie in the HA app (its panel); a non-admin login gets it in the browser
+/* rows for sheets and pages: [icon html, title, meta, href ("/page" = page, "http..." = new tab, other = sheet key), colour, right html] */
+const row4 = (ic, t, m, href, c, right) => { const ext = href && /^https?:/.test(href), tag = ext ? "a" : "div";
+  return `<${tag} class="rl"${ext ? ` href="${esc(href)}" target="_blank" rel="noopener noreferrer"` : v4link(href)}${href ? ' tabindex="0" role="button"' : ""} style="--c:${v4col(c)}"><span class="ic" aria-hidden="true">${ic}</span><span><div class="t">${esc(t)}</div>${m ? `<div class="m">${esc(m)}</div>` : ""}</span><span class="r">${right || ""}</span></${tag}>`; };
+const stDot4 = c => ({ r: "bad", y: "soon", b: "info", g: "ok", w: "off" }[c] || "off");
+const hubA = h => (h.states["sensor.ranr_hub"] || {}).attributes || null;
+/* 08/11 geminicrew: the "♊ Gemini crew" block on Me › Crew (Raef only). Rows come from sensor.crew_status attribute `gemini` (gemini_crew.py rows): real runs only, never a made-up number. */
+const GEMDOT = { green: ["🟢", "ok"], yellow: ["🟡", "warn"], red: ["🔴", "bad"] };
+const gemRow = (g, raef) => { const d = GEMDOT[g.dot] || GEMDOT.yellow, nm = String(g.label || g.bot || ""), em = (/^\p{Extended_Pictographic}/u.exec(nm) || ["♊"])[0], rest = nm.replace(/^\p{Extended_Pictographic}[️‍\p{Extended_Pictographic}]*\s*/u, ""), pass = g.rate == null ? "no checks yet" : Math.round(g.rate * 100) + "% pass (" + g.n + " checked" + (g.src ? " · " + g.src : "") + ")";
+  return `<div class="rl" style="--c:var(--${d[1]})"><span class="ic" aria-hidden="true">${em}</span><span><div class="t">${d[0]} ${esc(rest)}</div><div class="m">${g.paused ? "⏸ paused · " : ""}${esc(g.last ? "last run " + g.last : "never run")} · ${esc(pass)}${g.note ? " · " + esc(String(g.note).slice(0, 60)) : ""}</div></span><span class="r">${raef && g.member ? `<button type="button" class="tk" data-run="${esc(g.member)}" aria-label="Run ${esc(rest)} now">${G4.play}</button>` : ""}</span></div>`; };
+const gemBlock = (A, raef) => { const gem = (A && A.gemini) || []; return gem.length && raef ? `<div class="gh">♊ Gemini crew · ${gem.length}</div><div>${gem.map(g => gemRow(g, raef)).join("")}</div>` : ""; };
+/* 13/11 botmemory m5-glass: the "🧠 Memory" card on Me › Crew, RAEF ONLY (Nusrat's Crew page stops at "private to Raef", so nothing of this is drawn, read or fetched for her).
+   A Home Assistant state is readable by every login, so sensor.ranr_agent_memory carries COUNTS only (name, lines, last change). The lines load when a row is opened, through script.ranr_memory_read:
+   it runs only for Raef's login and the PC answers with the guard-checked lines as the script's response. Real data only: no sensor = one calm line, never a made-up row.
+   "Forget this" = two taps (tap, then "Forget? tap again" for 4 s) -> script.ranr_forget {agent, id}: the PC re-proves Raef's login, moves the line to ## Retired and commits "memory(<key>): forgot <id> (Raef tap)". */
+const MEMSEC = { i: ["🔴", "Open issue"], r: ["🗣️", "Raef said"], l: ["💡", "Learned"] };
+const memName = n => { const s0 = String(n || ""), em = (/^\p{Extended_Pictographic}/u.exec(s0) || ["🧠"])[0]; return [em, s0.replace(/^\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}]*\s*/u, "")]; };
+const memSig = a => (+a.c || 0) + "|" + (a.l || "");
+const memA = h => { const S = h.states["sensor.ranr_agent_memory"]; return S && !/^(unknown|unavailable)$/.test(S.state) && Array.isArray((S.attributes || {}).agents) ? S.attributes.agents.filter(x => x && x.k) : null; };
+const memLoad = (el, h, a) => {   // one read of one agent's lines (Raef's login only); a changed count or date reloads, a failure is shown and retried on the next open
+  const L = el._mlines || (el._mlines = {}), cur = L[a.k], sig = memSig(a);
+  if (cur && cur.sig === sig) return;
+  const mine = L[a.k] = { sig, state: "loading" };
+  Promise.resolve().then(() => h.callWS({ type: "call_service", domain: "script", service: "ranr_memory_read", service_data: { agent: a.k }, return_response: true })).then(r => {
+    const res = r && r.response, c = res && (typeof res.content === "string" ? JSON.parse(res.content) : res.content), d = c && c.ok ? (typeof c.message === "string" ? JSON.parse(c.message) : c.message) : null;
+    if (!d || !Array.isArray(d.ln)) throw new Error(c && (c.message || c.error) ? String(c.message || c.error).slice(0, 80) : "no answer");   // the bridge says why under "message" (ok) or "error" (refused, HTTP 400)
+    if (L[a.k] === mine) Object.assign(mine, { state: "ok", ln: d.ln, n: +d.n || d.ln.length });
+  }).catch(e => { if (L[a.k] === mine) Object.assign(mine, { state: "err", err: String((e && e.message) || e).slice(0, 80) }); }).then(() => el.touch());
+};
+const memBlock = (el, h) => {
+  if (!isRaef(h)) return "";
+  const ags = memA(h);
+  if (!ags) return `<div class="gh">🧠 Memory</div>` + v4calm("Bot memory has not been published yet");
+  const gone = el._mgone || (el._mgone = new Map()), nowMs = Date.now(), hidden = k => gone.has(k) && nowMs - gone.get(k) < 90000, L = el._mlines || {};
+  const total = ags.reduce((n, a) => n + (+a.c || 0), 0);
+  const lineRow = (a, x) => { const k = a.k + "|" + x[0]; if (hidden(k)) return ""; const sc = MEMSEC[x[1]] || MEMSEC.l, ask = el._fg === k;
+    return `<div class="rl" style="--c:var(--off)"><span class="ic" aria-hidden="true">${sc[0]}</span><span style="min-width:0"><div class="t" style="font-weight:500;font-size:14px;overflow-wrap:anywhere">${esc(x[3])}</div><div class="m">${esc(sc[1])} · ${esc(x[2])} · ${esc(x[0])}</div></span><span class="r"><button type="button" class="pill" data-fg="${esc(k)}" aria-label="Forget this line of ${esc(memName(a.n)[1])}" style="min-height:44px${ask ? ";color:var(--bad)" : ""}">${ask ? "Forget? tap again" : "Forget this"}</button></span></div>`; };
+  const body = a => { const c = L[a.k]; if (!c || c.sig !== memSig(a) || c.state === "loading") return `<div class="note">Loading the lines…</div>`; if (c.state === "err") return `<div class="note">Could not load the lines (${esc(c.err)}). Close the row and open it again.</div>`;
+    const ln = c.ln.map(x => lineRow(a, x)).join(""); return ln ? `<div>${ln}</div>` + (c.n > c.ln.length ? `<div class="note">newest ${c.ln.length} of ${c.n} lines</div>` : "") : `<div class="note">No lines to show</div>`; };
+  const row = a => { const nm = memName(a.n), open = el._mm === a.k;
+    return `<div class="rl" style="--c:var(--${a.on ? "ok" : "off"})"><span class="ic" aria-hidden="true">${nm[0]}</span><span><button type="button" class="rt" data-mm="${esc(a.k)}" aria-expanded="${open}" style="display:block;width:100%;text-align:left;min-height:44px;color:inherit;background:none;border:0;padding:0;font:inherit"><div class="t">${esc(nm[1])}</div><div class="m">${a.on ? "" : "off · "}${+a.c || 0} line${+a.c === 1 ? "" : "s"}${a.l ? " · last change " + esc(a.l) : " · nothing yet"}</div></button></span><span class="r"><span class="v">${+a.c || 0}</span></span></div>` + (open ? body(a) : ""); };
+  return `<div class="gh">🧠 Memory · ${total} line${total === 1 ? "" : "s"}</div><div>${ags.map(row).join("")}</div><div class="note">Only you see this. Forget this moves a line to Retired (it stays in Git, so it can be undone).</div>`;
+};
+const memWire = (el, r, h) => {
+  if (!isRaef(h)) return;
+  const ags = memA(h) || [], open = ags.find(a => a.k === el._mm);
+  if (open && (open.c || 0) > 0) memLoad(el, h, open);   // only a row Raef opened is ever read
+  r.querySelectorAll("[data-mm]").forEach(b => b.addEventListener("click", () => { const k = b.dataset.mm; el._mm = el._mm === k ? null : k; el._fg = null; if (el._mlines && el._mlines[k] && el._mlines[k].state === "err") delete el._mlines[k]; el.touch(); }));
+  r.querySelectorAll("[data-fg]").forEach(b => b.addEventListener("click", () => {
+    const k = b.dataset.fg;
+    if (el._fg !== k) { el._fg = k; el.touch(); clearTimeout(el._fgt); el._fgt = setTimeout(() => { if (el._fg === k) { el._fg = null; el.touch(); } }, 4000); return; }
+    el._fg = null; clearTimeout(el._fgt);
+    const i = k.indexOf("|"), agent = k.slice(0, i), id = k.slice(i + 1);
+    h.callService("script", "ranr_forget", { agent, id }).then(() => { (el._mgone || (el._mgone = new Map())).set(k, Date.now()); HG.toast("Forgetting it: moved to Retired"); el.touch(); }).catch(e => { HG.toast("Not saved: " + (e.message || e)); el.touch(); });
+  }));
+};
+const crewNice = (h, m) => { if (m.label) return m.label; const RM2 = ((h.states["sensor.ranr_room"] || {}).attributes || {}).members || [], r = RM2.find(x => x.id === m.member || x.id === "crew-" + m.member); return r && r.label ? r.label : (m.title || m.member || m.job || "bot"); };
+function hubCredits(h) {   // {pct, line, st} from the Hub feed, else from the Tally sensor; pct NaN = no data
+  const C = (hubA(h) || {}).credits, cr = h.states["sensor.claude_credits"], a = (cr && cr.attributes) || {};
+  const pct = C && C.pct != null ? num(C.pct, NaN) : cr && !/^(unknown|unavailable)$/.test(cr.state) ? num(cr.state, NaN) : NaN, line = C && C.line != null ? num(C.line, 40) : a.bot_limit_pct != null ? num(a.bot_limit_pct, 40) : 40;
+  return { pct, line, st: isNaN(pct) ? "off" : pct >= 90 || a.limited ? "bad" : pct >= line ? "soon" : "ok", C };
+}
+function hubLights(h) {   // the six lights: [label, n, status, sheet key]; a missing source = a dash on grey
+  const A = hubA(h), cd = hubCredits(h), crew = (h.states["sensor.crew_status"] || {}).attributes, mem = crew && crew.members;
+  const L = (lab, n, st, pop) => n == null || (typeof n === "number" && isNaN(n)) ? [lab, "–", "off", pop] : [lab, String(n), st, pop];
+  const P = A && A.plans, T = A && A.todo, H = A && A.health, W = A && A.waiting;
+  const hp = H ? Math.max(num(H.problems_n, 0), (H.problems || []).length) : null;   // fixc: prefer hub_feed problems_n over capped 6-item problems list
+  const need = W ? W.length + (P || []).filter(p => p.s === "you" || p.s === "tap" || !p.go).length : null;
+  return [L("Needs you", need, need ? "soon" : "ok", "hub:needs"), L("Plans", P ? P.length : null, P && P.some(p => p.s === "blocked") ? "soon" : "ok", "hub:plans"),
+    L("To-do", T ? num(T.open) : null, T && T.r > 0 ? "bad" : T && T.open ? "soon" : "ok", "hub:todo"), L("Bots", mem ? mem.length : null, mem && mem.some(m => m.ok === false) ? "soon" : "ok", "hub:bots"),
+    L("House", hp, hp ? "bad" : "ok", "hub:house"), L("Credits", isNaN(cd.pct) ? null : Math.round(cd.pct) + "%", cd.st, "hub:credits")];   // fixc: use problems_n count and bad status for House light
+}
+const planBars4 = (P, n) => `<div class="meter" style="grid-template-columns:auto 1fr auto">${P.slice(0, n).map(p => { const pc = p.n ? p.d / p.n * 100 : 0, k = "plan:" + esc(p.id);
+  return `<span class="k" data-pop="${k}" tabindex="0" role="button" style="min-height:44px;display:flex;align-items:center;cursor:pointer">${esc(String(p.t).split(" ").slice(0, 4).join(" "))}</span><span class="bar" data-pop="${k}"><i style="width:${pc}%;--c:var(--ok)"></i></span><span class="v">${p.d}/${p.n}</span>`; }).join("")}</div>`;
+function creditsBar4(h) {
+  const cd = hubCredits(h), C = cd.C;
+  if (isNaN(cd.pct)) return `<div class="lab">💳 credits · no data</div><div class="dash">credits not reporting</div>`;
+  const sp = C && C.split;
+  return `<div data-pop="hub:credits" tabindex="0" role="button" aria-label="Credits ${Math.round(cd.pct)} percent of the week" style="--c:var(--${cd.st});min-height:44px;display:flex;flex-direction:column;justify-content:center;gap:6px;cursor:pointer"><div class="bar2"><i style="width:${Math.max(0, Math.min(100, cd.pct))}%"></i><span class="line" style="left:${Math.max(0, Math.min(100, cd.line))}%"></span></div><div class="ticks"><span>${sp ? "bots " + Math.round(sp.bots) + "% · builders " + Math.round(sp.builders) + "% · Ollie " + Math.round(sp.foreman) + "%" : "of the week"}</span><span>line ${Math.round(cd.line)}%</span></div></div>`;
+}
+const lifeEnt4 = (h, who, k) => { const s = h.states["sensor.life_" + who + "_" + k]; return s && !/^(unknown|unavailable)$/.test(s.state) ? s : null; };   // glass5 g6c
+const meLife4 = (h, who) => { const w = lifeEnt4(h, who, "work"), g = lifeEnt4(h, who, "health"), wa = (w && w.attributes) || {}, sl = g ? num(g.state, NaN) : NaN, cd = w ? num(w.state, NaN) : NaN, due = num(wa.cpd_due, NaN);
+  return { shift: w && wa.next_shift ? String(wa.next_shift) : null, cpd: !isNaN(cd) && !isNaN(due) ? Math.round(cd) + "/" + Math.round(due) : null, sleep: isNaN(sl) ? null : sl.toFixed(1) + "h",
+    sleepSt: isNaN(sl) ? "off" : sl >= 7 ? "ok" : sl >= 6 ? "soon" : "bad", cpdSt: isNaN(cd) || isNaN(due) ? "off" : cd >= due ? "ok" : "plan", w, g }; };
+const docReady4 = h => isRaef(h) && !!h.states["script.life_ask_doc"] && !!h.states["binary_sensor.pc_chrome_open"];   // glass5 g6c: the Ask Doc tile exists only when both are there
+const docGate4 = h => { const c = h.states["binary_sensor.pc_chrome_open"], ca = (c && c.attributes) || {}, an = h.states["sensor.life_doc_answer"], aa = (an && an.attributes) || {};   // 31/10 Ask Doc go-live: when can Doc answer? (the PC job ask_doc_apply.py reports Chrome + checked_at every 2 min)
+  const age = ca.checked_at ? (Date.now() - Date.parse(ca.checked_at)) / 6e4 : NaN, running = aa.status === "running" && !(Date.now() - Date.parse(aa.asked_at) > 12 * 6e4);
+  const why = !c || c.state !== "on" ? "Doc needs Chrome open on the PC" : !(age < 10) ? "The PC has not checked in for a while, so Doc cannot answer right now" : running ? "Doc is looking it up, this takes a minute or two" : "";
+  return { why, running, failed: aa.status === "failed", aa }; };
+const lifeTiles4 = (card, h) => { const raef = isRaef(h), L = meLife4(h, alWho(h)), doc = docReady4(h);   // glass5 g6c: health + CPD tiles for both parents, Ask Doc (or the next shift) as the third
+  const third = doc ? v4inst("🚑", "Ask Doc", "dose · skill · CPG", "info", "askdoc") : v4inst(raef ? "🚑" : "🏥", L.shift, "next shift", "me", "work");
+  return `<div class="grid3">${raef ? v4inst("😴", L.sleep, "sleep", L.sleep ? L.sleepSt : "off", "health") + v4inst("📚", L.cpd, "CPD hrs", L.cpdSt, "work") + third : third + v4inst("📚", L.cpd, "CPD hrs", L.cpdSt, "work") + v4inst("😴", L.sleep, "sleep", L.sleep ? L.sleepSt : "off", "health")}</div>${L.sleep || L.cpd || L.shift ? "" : `<div class="note">dash = not linked yet</div>`}${otherTiles4(h)}`; };
+/* 31/10 ~20:55 (Raef: work + health shared both ways): the other parent's shift, CPD and sleep as a second strip. A dash = that sensor is not linked yet. */
+const otherTiles4 = h => { if (!isParent(h)) return ""; const oth = alWho(h) === "raef" ? "nusrat" : "raef", nm = oth === "raef" ? "Raef" : "Nusrat", O = meLife4(h, oth);
+  return `<span class="lab">${nm}</span><div class="grid3">${v4inst(oth === "raef" ? "🚑" : "🏥", O.shift, "next shift", "me", "work:" + oth)}${v4inst("📚", O.cpd, "CPD hrs", O.cpdSt, "work:" + oth)}${v4inst("😴", O.sleep, "sleep", O.sleep ? O.sleepSt : "off", "health:" + oth)}</div>`; };
+const sources4 = h => { if (!isRaef(h)) return "";   // glass5 g6c: one dot per source with the last-read time, from sensor.life_sources; dashed until it exists (Admin, Raef only)
+  const s = h.states["sensor.life_sources"], a = (s && s.attributes) || {}, src = Array.isArray(a.sources) ? a.sources : null;
+  if (!s || !src || !src.length) return `<span class="lab">🌱 life sources · last read</span><div class="dash">life sources not reporting yet</div>`;
+  return `<span class="lab">🌱 life sources · last read</span>${v4traffic(src.slice(0, 6).map(x => [String(x.n).split(" ")[0], ["ok", "soon", "bad"].includes(x.st) ? x.st : "off", "sources"]))}<div class="note">${num(a.facts) ? num(a.facts).toLocaleString("en-AU") + " facts in the life repo" : "hourly reads"}${a.today ? " · today " + esc(a.today) : ""}</div>`; };
+const lifeWho4 = (h, arg) => isParent(h) && (arg === "raef" || arg === "nusrat") ? arg : alWho(h);   // 31/10: either parent can open the other's health / work sheet (key "health:nusrat")
+SHEETS4.health = (h, arg) => { const who = lifeWho4(h, arg), L = meLife4(h, who), g = L.g, a = (g && g.attributes) || {};
+  if (!g) return { t: "😴 Health", 
