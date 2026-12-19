@@ -1,0 +1,505 @@
+items_raniyah_bedtime", "input_datetime.routine_switch_time", "person.raef_amin", "person.nusrat_alam"];
+const tickRoutine = async (h, kid, R, item) => { try { await h.callService("script", "routine_tick", { kid, routine: R, item }); } catch (e) { HG.toast("Not saved: " + (e.message || e)); } };
+const tokenAsk = (kid, n) => Appr.queue([[{ key: "tok:" + kid + ":" + Date.now(), title: KC[kid].name + " " + (n > 0 ? "+" : "−") + Math.abs(n) + " ⭐", yesWord: n > 0 ? "Given" : "Taken",
+  yes: { s: "script.lifeos_token", d: { action: n > 0 ? "give" : "take", kid: KC[kid].name, n: Math.abs(n), reason: n > 0 ? "well done" : "taken" } }, no: null }, "yes"]]);
+const rewardAsk = (kid, r) => Appr.queue([[{ key: "ask:" + kid + ":" + r.id + ":" + Date.now(), title: KC[kid].name + " asks: " + rw(r.title)[2], yesWord: "Asked",
+  yes: { s: "script.reward_request", d: { kid, reward_id: r.id, title: r.title, cost: r.cost } }, no: null }, "yes"]]);
+const FCSS = `.wrap{display:flex;flex-direction:column;gap:12px}.c{border-radius:24px;padding:20px;background:var(--s1);display:flex;flex-direction:column;gap:12px}h2{font-size:24px;font-weight:600}
+  .hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.hd a,.hd .m{font-size:15px;font-weight:800;color:var(--family)}.s{font-size:14px;font-weight:600;color:var(--tx2)}
+  .bk{align-self:flex-start;min-height:48px;display:flex;align-items:center;font-size:17px;font-weight:800;color:var(--family);margin-left:-4px;padding-right:12px}
+  .tg{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:10px}.tk{min-height:76px;border-radius:22px;background:var(--s3);border:2px dashed var(--kc);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:14px;font-weight:800;padding:6px 2px}
+  .tk .e{font-size:28px}.tk.on{background:var(--kc);border-color:var(--kc);color:#0B1020}.kn{font-size:16px;font-weight:800}
+  .rtab{display:grid;gap:8px;align-items:center}.rtab .rh{font-size:26px;text-align:center}.rtab .rn{font-size:17px;font-weight:800;display:flex;flex-direction:column;min-width:0}.rtab .rn .s{font-size:13px}
+  .rtab .tk{min-height:56px;border-radius:16px;padding:4px}.rtab .tk .e{font-size:24px}
+  .row{display:flex;align-items:center;gap:12px;padding:12px;border-radius:18px;background:var(--s2);min-height:56px}.row .e{font-size:30px}.row .t{display:flex;flex-direction:column;font-size:16px;font-weight:800}`;
+
+const FAM4CSS = `.s{font-size:12.5px;font-weight:600;color:var(--tx3)}
+.mini{display:inline-block;width:56px;height:8px;border-radius:999px;background:var(--s4);overflow:hidden;vertical-align:middle}.mini i{display:block;height:100%;border-radius:999px;background:var(--c,var(--family))}
+.tkrow{display:flex;gap:6px;flex-wrap:wrap}.tk.kt{font-size:20px}.tk.kt.on{background:var(--c);border-color:var(--c);color:#16121B}
+.tile{font-family:inherit}.tile.done{background:var(--c);border-color:var(--c);color:#16121B}.tile .e svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.tiles.shop .tile{aspect-ratio:auto;min-height:92px;padding:6px 2px}
+.who{display:flex;gap:3px;justify-content:center}.who b{width:18px;height:18px;border-radius:6px;font-size:12px;font-weight:800;color:#16121B;display:flex;align-items:center;justify-content:center}
+.kn{font:700 18px/1.1 var(--num)}
+.cells button.cell{font-family:inherit}.inst .v{font-size:17px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`;   // glass5 g4
+const kidTok4 = (h, k) => { const rws = rewardsOf(h), t = tokOf(h, k), aff = rws.filter(r => r.cost <= t).pop(), nxt = rws.find(r => r.cost > t);   // the same maths as the v3 girl cards
+  return { rws, t, aff, nxt, frac: nxt ? Math.min(1, t / nxt.cost) : 1, sub: aff ? rw(aff.title)[1] + " can get " + rw(aff.title)[2].toLowerCase() + " now" : nxt ? (nxt.cost - t) + " more for " + rw(nxt.title)[2].toLowerCase() : "all rewards unlocked" }; };
+function routineAt(h, kid, R) {   // the maths of routineOf() for a named routine (the other one of the day is shown read-only). routineOf itself is unchanged.
+  const tz = tzOf(h), now = new Date(), p = String(ST(h, "input_text.routine_" + kid + "_" + R) || "").split("|"), same = p[0] === ymd(now, tz), school = ST(h, "input_boolean.school_day") === "on", cfg = rCfg(h, kid, R);
+  const items = []; for (const k of cfg.i) { if (k.startsWith("s:")) { if (school) items.push(k.slice(2)); } else items.push(k); }
+  for (const k of Object.keys(cfg.x)) if (!RITEM[k] || cfg.x[k]) { const v = cfg.x[k]; if (Array.isArray(v) && v[1]) RITEM[k] = [v[0] || "⭐", String(v[1])]; }
+  for (const k of items) if (!RITEM[k]) RITEM[k] = ["⭐", k];
+  const ticks = same ? (p[1] || "").split(",").filter(Boolean) : [];
+  return { R, items, ticks, st: same ? (p[2] || "") : "", n: items.filter(i => ticks.includes(i)).length };
+}
+const tick4 = (k, R, i, on) => `<button type="button" class="tk kt${on ? " on" : ""}" data-tk="tick:${k}:${R}:${esc(i)}" data-yes="1" role="checkbox" aria-checked="${on}" aria-label="${esc(KC[k].name + ": " + RITEM[i][1])}">${on ? G4.check : esc(RITEM[i][0])}</button>`;
+const tile4 = (k, R, i, on) => `<button type="button" class="tile${on ? " on done" : ""}" data-tk="tick:${k}:${R}:${esc(i)}" data-yes="1" role="checkbox" aria-checked="${on}" aria-label="${esc(KC[k].name + ": " + RITEM[i][1] + (RDESC[i] ? ", " + RDESC[i] : ""))}"><span class="e">${on ? G4.check : esc(RITEM[i][0])}</span>${esc(RITEM[i][1])}</button>`;
+const tickDo = (h, key) => { const p = key.split(":"); tickRoutine(h, p[1], p[2], p.slice(3).join(":")); };   // v3: a tick toggles at once, tap again = undo, so no extra 5-s wait
+const bedMin = h => { const s = ST(h, "binary_sensor.school_night"); return s === "on" ? 19 * 60 : s === "off" ? 19 * 60 + 45 : null; };   // lights out (kids_bedtime package); null = no sensor = dashed ring
+const nowMin = h => { const d = new Date(); return hourOf(h, d) * 60 + (+d.toLocaleTimeString("en-GB", { minute: "2-digit", timeZone: tzOf(h) }) || 0); };
+const trunc4 = (s, n) => { s = String(s || ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
+const food4 = n => { const parts = String(n || "").replace(/\s*\([^)]*\)/g, "").split(/\s*\+\s*/); let s = parts[0]; for (let i = 1; i < parts.length && (s + " + " + parts[i]).length <= 34; i++) s += " + " + parts[i]; return s; };
+class HgFamily extends HgEl {
+  onTap(k) { if (k.startsWith("tick:")) tickDo(this._hass, k); }
+  onPop(k) { if (k === "school") this._sw = !this._sw; else if (k === "swall") this._swAll = !this._swAll; else if (k === "rce") { if (isParent(this._hass)) routineEdit(this._hass, "aleenah"); return; } this.touch(); }
+  watch() { return FWATCH; }
+  connectedCallback() { this._iv = setInterval(() => this.touch(), 60000); }
+  disconnectedCallback() { clearInterval(this._iv); }
+  render() {
+    const h = this._hass, c = this._c, pp = c.paths || {}, tz = tzOf(h), now = new Date(), hr = hourOf(h), rws = rewardsOf(h);
+    const part = hr < 12 ? "morning" : hr < 17 ? "afternoon" : "evening", W = h.states["sensor.lifeos_weather"] ? h.states["sensor.lifeos_weather"].attributes : {};
+    const girl = k => { const K = KC[k], t = tokOf(h, k), aff = rws.filter(r => r.cost <= t).pop(), nxt = rws.find(r => r.cost > t), frac = nxt ? Math.min(1, t / nxt.cost) : 1;
+      const sub = aff ? `${rw(aff.title)[1]} can get ${rw(aff.title)[2].toLowerCase()} now` : nxt ? `${nxt.cost - t} more for ${rw(nxt.title)[2].toLowerCase()}` : "all rewards unlocked";
+      return `<a href="${esc(pp[k] || "")}" data-go="${esc(pp[k] || "")}" style="border-radius:32px;padding:18px;background:${K.card};border:1px solid ${K.bd};display:flex;flex-direction:column;align-items:center;gap:10px;min-height:48px">
+        <svg width="120" height="120" viewBox="0 0 120 120" role="img" aria-label="${K.name} has ${t} tokens. ${esc(sub)}"><circle cx="60" cy="60" r="50" fill="none" stroke="#1F2A45" stroke-width="12"/><circle cx="60" cy="60" r="50" fill="none" stroke="${K.hex}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(314 * frac).toFixed(0)} 314" transform="rotate(-90 60 60)"/><text x="60" y="58" text-anchor="middle" fill="#F2F5FA" font-family="Outfit,sans-serif" font-size="36" font-weight="700">⭐${t}</text><text x="60" y="82" text-anchor="middle" fill="#C3CCDD" font-family="Manrope,sans-serif" font-size="14" font-weight="700">tokens</text></svg>
+        <span class="o" style="font-size:24px;font-weight:700;color:${K.hex}">${K.name}</span><span class="s" style="font-weight:700;text-align:center">${esc(sub)}</span></a>`; };
+    const RR = { aleenah: routineOf(h, "aleenah"), raniyah: routineOf(h, "raniyah") }, cols = [...new Set([...RR.aleenah.items, ...RR.raniyah.items])];   // 19/10 mock-up: one compact table
+    const rtab = `<div class="rtab" style="grid-template-columns:minmax(72px,1.2fr) repeat(${cols.length},minmax(0,1fr))" role="group" aria-label="Routine ticks"><span></span>${cols.map(i => `<span class="rh" aria-hidden="true" title="${RITEM[i][1]}">${RITEM[i][0]}</span>`).join("")}
+      ${Object.keys(RR).map(k => { const r = RR[k], K = KC[k]; return `<div class="rn" style="color:${K.hex}">${K.name}<span class="s">${r.st === "done" ? "all done ⭐ +1" : r.st === "taken" ? "token taken" : r.n + " of " + r.items.length}</span></div>` +
+        cols.map(i => r.items.includes(i) ? `<button type="button" class="tk ${r.ticks.includes(i) ? "on" : ""}" style="--kc:${K.hex}" data-k="${k}" data-r="${r.R}" data-i="${i}" role="checkbox" aria-checked="${r.ticks.includes(i)}" aria-label="${K.name}: ${RITEM[i][1]}"><span class="e" aria-hidden="true">${r.ticks.includes(i) ? "✅" : RITEM[i][0]}</span></button>` : `<span></span>`).join(""); }).join("")}</div>
+      <div class="s" style="display:flex;gap:10px;flex-wrap:wrap">${cols.map(i => `<span>${RITEM[i][0]} ${esc(RITEM[i][1])}${RDESC[i] ? " · " + esc(RDESC[i]) : ""}</span>`).join("")}</div>`;
+    const sch = (AT(h, "sensor.lifeos_kids", "school") || {}).upcoming || [], schIc = t => /pay|fee/i.test(t) ? "💳" : /children|event|day|week|excursion/i.test(t) ? "🎈" : "📣";
+    const pend = (AT(h, "sensor.lifeos_chores", "pending") || []).length, R0 = routineOf(h, "aleenah");
+    this.shadowRoot.innerHTML = `<style>${TOK}${FCSS}</style><div class="wrap">
+      <header style="padding:4px 4px 8px;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:700;color:var(--family)">${esc(dow(now, tz))} ${part}</span><h1 class="o" style="font-size:40px;font-weight:700;line-height:1.05">Family</h1></header>
+      <section style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">${girl("aleenah")}${girl("raniyah")}</section>
+      <section class="c"><div class="hd"><h2 class="o">${R0.R === "morning" ? "☀️ Morning routine" : "🌙 Bedtime routine"}</h2><span class="m" style="color:var(--tx2)">${R0.R === "morning" ? "before" : "from"} ${esc(t12(routineSwitch(h)))}</span></div>${rtab}<span class="s">✨ All ${cols.length} done = ⭐ +1 token and 🎉 confetti · tap again to undo${isParent(h) ? ` · <button type="button" id="rce" style="color:var(--family);font-weight:800;min-height:44px">customise steps ›</button>` : ""}</span></section>
+      <section class="c"><div class="hd"><h2 class="o">🎁 Rewards shop</h2><a href="${esc(pp.rewards || "")}" data-go="${esc(pp.rewards || "")}" style="min-height:48px;display:flex;align-items:center">All ›</a></div>
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">${rws.slice(0, 3).map(r => `<div style="border-radius:20px;background:var(--s2);padding:14px 8px;display:flex;flex-direction:column;align-items:center;gap:6px"><span style="font-size:36px" aria-hidden="true">${rw(r.title)[1]}</span><span style="font-size:14px;font-weight:800;text-align:center">${esc(rw(r.title)[2])}</span><span style="font-size:14px;font-weight:800;color:var(--money)">⭐ ${r.cost}</span></div>`).join("")}</div></section>
+      <section class="c"><h2 class="o">🎒 School this week</h2>
+        ${W.kids_tomorrow ? `<div class="row"><span class="e" aria-hidden="true">👕</span><div class="t"><span>Tomorrow: ${esc(String(W.kids_tomorrow).split(" · ")[0])}</span><span class="s">${esc(String(W.kids_tomorrow).split(" · ").slice(1).join(" · ") || String(W.kids_today || ""))}</span></div></div>` : ""}
+        ${sch.slice(0, 3).map(x => `<div class="row"><span class="e" aria-hidden="true">${schIc(x.title)}</span><div class="t"><span>${esc(String(x.title).replace(/\s*-\s*\d+\s+\w+$/, ""))}</span><span class="s">${esc(dLong(x.date))}</span></div></div>`).join("")}</section>
+      ${schoolWeekCard(h, this._swAll)}
+      <section style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+        <a href="${esc(pp.rewards || "")}" data-go="${esc(pp.rewards || "")}" style="border-radius:22px;padding:16px;background:var(--s1);display:flex;align-items:center;gap:10px;min-height:64px"><span style="font-size:28px" aria-hidden="true">🧹</span><div style="display:flex;flex-direction:column"><span style="font-size:16px;font-weight:800">Chores</span><span class="s">${pend ? pend + " waiting" : "none waiting"}</span></div></a>
+        <a href="${esc(isParent(h) ? "/hg-family/aleenah-profile" : pp.people || "")}" data-go="${esc(isParent(h) ? "/hg-family/aleenah-profile" : pp.people || "")}" style="border-radius:22px;padding:16px;background:var(--s1);display:flex;align-items:center;gap:10px;min-height:64px"><span style="font-size:28px" aria-hidden="true">🩺</span><div style="display:flex;flex-direction:column"><span style="font-size:16px;font-weight:800">Profiles</span><span class="s">health · school · people</span></div></a></section></div>`;
+    this.shadowRoot.querySelectorAll(".tk").forEach(b => b.addEventListener("click", () => tickRoutine(h, b.dataset.k, b.dataset.r, b.dataset.i)));
+    const rce = this.shadowRoot.getElementById("rce"); if (rce) rce.addEventListener("click", () => routineEdit(h, "aleenah"));
+    const swa = this.shadowRoot.getElementById("swall"); if (swa) swa.addEventListener("click", () => { this._swAll = !this._swAll; this.touch(); });
+    this.wireLinks();
+  }
+}
+
+class HgGirl extends HgEl {
+  renderV4() {   // glass5 g4: same data as v3 (tokens, routineOf, tomorrow_menu, kids_tomorrow, rewards). Ticks = tickRoutine, Ask = rewardAsk (script.reward_request, 5-s undo), steps = routineEdit (parents), profile link parents only.
+    const h = this._hass, c = this._c, k = c.kid && KC[c.kid] ? c.kid : "aleenah", K = KC[k], col = KID_COL[k], T = kidTok4(h, k), r = routineOf(h, k), parent = isParent(h);
+    const TM = (MPA(h).tomorrow_menu) || {}, EM = TM.emoji || {}, wear = AT(h, "sensor.lifeos_weather", "kids_tomorrow"), nxt = T.nxt || T.rws[T.rws.length - 1];
+    const food = [["🥣", TM.kids_breakfast], [EM.lunchbox || "🎒", TM.lunchbox], [EM.kids_snack || "🍎", TM.kids_snack && TM.kids_snack + " (after school)"]].filter(x => x[1]);
+    const st = r.st === "done" ? "all done ⭐ +1" : r.st === "taken" ? "token taken" : r.n + " of " + r.items.length;
+    const rwRow = T.aff ? [rw(T.aff.title)[1], rw(T.aff.title)[2] + " · ⭐" + T.aff.cost, "ask Mum or Dad", `<button type="button" class="tk y" data-tk="ask" data-yes="1" aria-label="Ask for ${esc(rw(T.aff.title)[2])}">${G4.ask}</button>`, "", col, "family"]
+      : nxt ? [rw(nxt.title)[1], rw(nxt.title)[2] + " · " + Math.max(0, nxt.cost - T.t) + " more ⭐", "next reward", `<span class="mini" style="--c:${col}"><i style="width:${Math.min(100, Math.round(100 * T.t / Math.max(1, nxt.cost)))}%"></i></span>`, "", col, "family"] : ["🎁", "No rewards set up yet", "", "", "", col, "family"];
+    const body = `<style>${FAM4CSS}</style>` + v4hd("⭐ " + K.name, col, "", c.backPath || "/hg-family/family")
+      + `<div class="ringrow">${v4ring(T.frac * 100, col, 96, "⭐" + T.t, T.aff ? "can ask 🎁" : nxt ? Math.max(0, nxt.cost - T.t) + " to 🎁" : "all unlocked")}<div style="min-width:0;display:flex;flex-direction:column;gap:6px">${v4avatar(k, 48)}<span class="lab">${esc(T.sub)}</span></div></div>`
+      + `<div style="display:flex;justify-content:space-between;align-items:center"><span class="lab">${r.R === "morning" ? "☀️ morning" : "🌙 bedtime tonight"}</span><span class="lab" style="color:${col}">${st}</span></div>`
+      + `<div class="tiles" style="--c:${col}">${r.items.map(i => tile4(k, r.R, i, r.ticks.includes(i))).join("")}</div><div class="note">Tap when done · all ticked = ⭐ +1 and 🎉${parent ? ` · <button type="button" class="pill" data-pop="rce" style="min-height:44px">✏️ customise steps</button>` : ""}</div>`
+      + `<div class="grid3">${v4inst(EM.lunchbox || "🎒", TM.lunchbox || food[0] ? trunc4(food4(TM.lunchbox || food[0][1]), 9) : null, "food tomorrow", "family", "info")}${v4inst("🧥", wear ? trunc4(String(wear).split(" · ")[0], 9) : null, "wear tomorrow", "info", "info")}${v4inst("🎁", T.aff ? rw(T.aff.title)[1] : null, T.aff ? "can ask" : "nothing yet", "ok", "")}</div>`
+      + (this._info ? v4rows([...food.map(f => [f[0], food4(f[1]), "", "", "", "family", "family"]), ...(wear ? [["👕", "Wear: " + wear, "", "", "", "info", "family"]] : [])], h) : "")
+      + v4rows([rwRow, ...(parent ? [["📋", K.name + "'s profile", "milestones, school, needs, medical", "›", "/hg-family/" + k + "-profile", col, "family"]] : [])], h);
+    v4draw(this, body, "girl:" + k, c.backPath || "/hg-family/family");
+  }
+  onTap(key) { const k = this._c.kid && KC[this._c.kid] ? this._c.kid : "aleenah"; if (key.startsWith("tick:")) tickDo(this._hass, key); else if (key === "ask") { const T = kidTok4(this._hass, k); if (T.aff) rewardAsk(k, T.aff); } }
+  onPop(key) { const k = this._c.kid && KC[this._c.kid] ? this._c.kid : "aleenah"; if (key === "info") { this._info = !this._info; this.touch(); } else if (key === "rce" && isParent(this._hass)) routineEdit(this._hass, k); }
+  watch() { return FWATCH; }
+  render() {
+    return this.renderV4();
+  }
+}
+
+class HgRewards extends HgEl {
+  onPop(k) { if (k === "ask") pop4(this, "ask"); }   // hgdecide 12/11 (Raef tap: "Row opens the Ask sheet"): the Edit chores row opens the Ask Claude sheet, not Needs you
+  renderV4() {   // glass5 g4: tokens − / + = v3's tokenAsk (script.lifeos_token, shared 5-s undo); shop = sensor.lifeos_girls rewards; chores = sensor.lifeos_chores (ticks wait on the Needs list, as v3).
+    const h = this._hass, rws = rewardsOf(h), CH = (h.states["sensor.lifeos_chores"] || {}).attributes || {}, pend = CH.pending || [], nCh = (CH.chores || []).length, doneCh = num(CH.done_today);
+    const who = r => Object.keys(KC).filter(k => tokOf(h, k) >= r.cost), cut = this._shop ? rws : rws.slice(0, 8);
+    const kid = k => { const T = kidTok4(h, k), col = KID_COL[k]; return `<div style="--c:${col}"><div class="lab" style="color:${col};font-weight:800">${esc(KC[k].name)}</div><div class="ringrow">${v4ring(T.frac * 100, col, 64, "⭐" + T.t, "tokens")}<div style="display:flex;gap:4px"><button type="button" class="tk" data-tk="tok:${k}:-1" data-yes="1" aria-label="Take a token from ${esc(KC[k].name)}">${G4.minus}</button><button type="button" class="tk y" data-tk="tok:${k}:1" data-yes="1" aria-label="Give ${esc(KC[k].name)} a token">${G4.plus}</button></div></div></div>`; };
+    const body = `<style>${FAM4CSS}</style>` + v4hd("🎁 Rewards & tokens", "family", "", "/hg-family/family")
+      + `<div class="grid2">${Object.keys(KC).map(kid).join("")}</div><div class="note">1 token = a real 5c coin · 5 s to undo · − takes one back</div>`
+      + `<div class="lab">shop · who can afford it</div>` + (cut.length ? `<div class="tiles shop">${cut.map(r => { const w = who(r); return `<div class="tile${w.length ? " on" : ""}" style="--c:var(--family)" role="img" aria-label="${esc(rw(r.title)[2])}, ${r.cost} tokens, ${w.map(k => KC[k].name).join(" and ") || "nobody yet"} can afford it"><span class="e" aria-hidden="true">${rw(r.title)[1]}</span><span>${esc(rw(r.title)[2])}</span><span>${r.cost} ⭐</span><span class="who">${w.map(k => `<b style="background:${KID_COL[k]}">${KC[k].ini}</b>`).join("")}</span></div>`; }).join("")}</div>` + v4more(rws.length - cut.length, "shop") : v4calm("No rewards set up yet"))
+      + `<div class="lab">chores</div><div class="ringrow">${nCh ? v4ring(Math.min(100, doneCh / nCh * 100), "family", 60, doneCh + "/" + nCh, "chores") : v4ring(null, "family", 60, "", "chores")}<div style="flex:1;min-width:0">${pend.length ? v4rows(pend.slice(0, 3).map((x, i) => ["🧹", x.text, "waiting for a yes", "", "/hg-now/needs", "family", "family", redHas(redOf("family", h), "chore:" + ((x && x.ref) || i))]), h) : v4calm("No ticks waiting for a yes")}</div></div>`
+      + v4rows([[pend.length ? "✅" : "✏️", pend.length ? "Say yes on Needs you" : "Edit chores & rewards", pend.length ? "" : "ask Claude on the Board", "›", pend.length || !isParent(h) ? "/hg-now/needs" : "ask", "family", "family"]], h);
+    v4draw(this, body, "rewards", "/hg-family/family");
+  }
+  onTap(k) { if (k.startsWith("tok:")) { const p = k.split(":"); tokenAsk(p[1], +p[2]); } }
+  onPop(k) { if (k === "shop") { this._shop = true; this.touch(); } }
+  watch() { return FWATCH; }
+  render() {
+    return this.renderV4();
+  }
+}
+
+class HgPeople extends HgEl {
+  renderV4() {   // glass5 g4: person.* + the calendars through v3's _load() (dots only: never roster text, never work details) + the profile links with v3's parent check.
+    const h = this._hass, tz = tzOf(h), t = ymd(new Date(), tz);
+    if (!this._ev) this._load();
+    const ev = this._ev || [], mon = this._mon || t, days = Array.from({ length: 7 }, (_, i) => addD(mon, i));
+    const isN = n => /nusrat at work|^n work/i.test(n.text), isR = n => n.cal && n.cal.name === "Raef" && /shift/i.test(n.text);
+    const nextOf = f => { const e = ev.filter(f).filter(n => n.allDay ? n.d1 > t : +n.s > Date.now()).sort((a, b) => (a.allDay ? a.d0 : ymd(a.s, tz)).localeCompare(b.allDay ? b.d0 : ymd(b.s, tz)) || (a.allDay ? 0 : +a.s) - (b.allDay ? 0 : +b.s))[0];
+      return e ? (e.allDay ? wd(e.d0) : wd(ymd(e.s, tz)) + " " + hm(e.s, tz)) : ""; };
+    const where = e => { const s = ST(h, e); return s === "home" ? ["🏠", "Home"] : s === "not_home" || s == null ? ["🚶", "Away"] : ["📍", cap(String(s).replace(/_/g, " "))]; };
+    const hol = ST(h, "input_boolean.school_holidays") === "on", dn = (new Date(t + "T12:00:00Z").getUTCDay() + 6) % 7, nd = dn < 5 ? 0 : 7 - dn, school = hol ? "school holidays" : "school " + (nd ? "Mon" : ST(h, "input_boolean.school_day") === "on" ? (hourOf(h) >= 16 ? "home from school" : "today") : "Mon–Fri");
+    const P = [["Raef", "person.raef_amin", "var(--now)", nextOf(isR) ? "shift " + nextOf(isR) : "no shift coming up"], ["Nusrat", "person.nusrat_alam", "var(--me)", nextOf(isN) ? "work " + nextOf(isN) : "no work coming up"], ["Aleenah", "", KID_COL.aleenah, school], ["Raniyah", "", KID_COL.raniyah, school]];
+    const people = v4rows(P.map(([n, e, col, sub]) => { const w = e ? where(e) : null; return [v4avatar(n, 28), n + (w ? " · " + w[1] : ""), sub, w ? v4dot(w[1] === "Home" ? "ok" : "info") : "", "", col, "family"]; }), h);
+    const dots = d => `<span class="dd"><i style="background:${ev.some(n => onDay(n, d) && isR(n)) ? "var(--now)" : "var(--off)"}"></i><i style="background:${ev.some(n => onDay(n, d) && isN(n)) ? "var(--me)" : "var(--off)"}"></i></span>`;
+    const cells = days.map((d, i) => `<div class="cell${d === t ? " today" : ""}" style="--c:var(--family)" aria-label="${esc(wdLong(d))}: ${[ev.some(n => onDay(n, d) && isN(n)) ? "Nusrat works" : "", ev.some(n => onDay(n, d) && isR(n)) ? "Raef has a shift" : ""].filter(Boolean).join(", ") || "no shifts"}">${"MTWTFSS"[i]}${dots(d)}</div>`).join("");
+    const prof = isParent(h) ? v4rows(Object.keys(KC).map(k => [v4avatar(k, 28), KC[k].name + "'s profile", "milestones, school, needs, medical", "›", "/hg-family/" + k + "-profile", KID_COL[k], "family"]), h) : `<div class="note">Profiles are for Mum and Dad.</div>`;
+    v4draw(this, `<style>${FAM4CSS}</style>` + v4hd("📍 People & places", "family", "", "/hg-family/family") + people + `<div class="note">Home or away comes from the phones' location.</div>`
+      + `<div class="lab">shifts this week · times only</div><div class="cells">${cells}</div><div class="lab" style="display:flex;gap:12px"><span style="color:var(--now)">● Raef</span><span style="color:var(--me)">● Nusrat</span></div>` + `<div class="lab">🩺 profiles</div>` + prof, "people", "/hg-family/family");
+  }
+  watch() { return FWATCH; }
+  config() { this._ev = null; this._ld = false; }
+  async _load() {
+    if (this._ld || !this._hass) return; this._ld = true; const h = this._hass, tz = tzOf(h), t = ymd(new Date(), tz), dowN = (new Date(t + "T12:00:00Z").getUTCDay() + 6) % 7, mon = addD(t, -dowN);
+    try { this._ev = await loadEvents(h, this._c.calendars || [], this._c.aliases || {}, mon, addD(mon, 6)); this._mon = mon; } catch (e) { this._ev = []; this._mon = mon; }
+    this._ld = false; this.touch();
+  }
+  render() {
+    return this.renderV4();
+  }
+}
+
+/* ------------------------------------------------------------------ House: hg-house (home + room sheet), hg-lights, hg-climate, hg-security, hg-energy, hg-controls, hg-devices */
+const PLANTS = [   // plant-card plan 11/11: only a plant on input_text.plants_with_word ("has a voice") may show a number or a word; Kalanchoe has the new needs-water flag
+  { n: "Kalanchoe", k: "kalanchoe", need: "binary_sensor.kalanchoe_needs_water", days: "sensor.kalanchoe_days_since_watered", soil: "sensor.kalanchoe_soil_moisture", t: "sensor.kalanchoe_temperature" },
+  { n: "Garvenia", k: "garvenia", dry: "binary_sensor.garvenia_dry", soil: "sensor.garvenia_soil_moisture", t: "sensor.garvenia_temperature", lim: { dryEnt: "number.garvenia_soil_warning", dry: 20, soon: 5, wet: 90 } },
+  { n: "Cineraria", k: "cineraria", soil: "sensor.cineraria_soil_moisture", t: "sensor.cineraria_temperature" },
+  { n: "Nemesia", k: "nemesia", soil: "sensor.nemesia_soil_moisture", lim: { dry: 30, soon: 5, wet: 92 } }];   // hgdecide 12/11 (Raef tap: "Show both with real numbers and their own limits"): lim = the plant's own lines. dry: too dry at or below (Garvenia reads the device floor number.garvenia_soil_warning, 20); soon: 'getting dry' within this many points above; wet: too wet at or above. Nemesia's 30 / 92 are a first guess like Kalanchoe's 25 / 35: only real data so far is 79-86 (fine), tune at the first dry-down
+const PLANT_VOICE = "input_text.plants_with_word";
+const PLANT_W = [PLANT_VOICE, ...PLANTS.flatMap(p => [p.need, p.days, p.dry, p.soil, p.t, p.lim && p.lim.dryEnt]).filter(Boolean)];
+const WASH_W = ["input_text.washing_hung_stamp", "input_boolean.washing_running", "input_number.washing_cycle_minutes", "automation.washing_done_alert"];
+const HUM = { Living: "sensor.living_area_temperature_humidity", "Our room": "sensor.bedroom_temperature_humidity", Aleenah: "sensor.aleenah_temperature_humidity", Raniyah: "sensor.raniyah_temperature_humidity" };
+const HOUSE_W = ["sensor.zigbee_keeper_status", "input_boolean.zigbee_keeper_enabled", "input_text.zigbee_keeper_last_action", "sensor.claude_credits", "light.*", "sensor.lifeos_weather", "sensor.lifeos_alerts", "sensor.hg_badge_house", "climate.bedroom_kogan_smarthometm_premium_oil_heater", "binary_sensor.garage_roller_door_contact", "input_boolean.house_bot_enabled", "camera.garage_garage_camera", "media_player.living_area_tv", "switch.tv_plug", ...Object.values(HUM), ...PLANT_W, ...WASH_W];
+const lightNm = f => String(f || "").replace(/\s+indicator.*$/i, "").replace(/\blights?\b/ig, "").replace(/\s+/g, " ").trim();
+function lightsOf(h) {   // individual lights only: groups carry entity_id, skip indicators / quick_ / the Zigbee stick's ambilight
+  return Object.keys(h.states).filter(e => e.startsWith("light.") && !/indicator|quick_|slzb/i.test(e) && !(h.states[e].attributes || {}).entity_id)
+    .map(e => { const s = h.states[e], a = s.attributes || {}; return { e, name: lightNm(a.friendly_name) || e, on: s.state === "on", off: s.state === "unavailable", br: a.brightness == null ? null : Math.round(a.brightness / 2.55) }; });
+}
+const HR = [{ k: "Living", ic: "🛋️", L: ["light.living_area_light_1", "light.living_area_light_2", "light.dining_light", "light.kitchen_light_1", "light.kitchen_light_2"], bg: "var(--s2)" },
+  { k: "Our room", ic: "🛏️", L: [], bg: "var(--s2)", heater: true },
+  { k: "Aleenah", ic: "🦄", L: ["light.aleenah_light"], bg: "#33244D", col: "var(--grape)" },
+  { k: "Raniyah", ic: "🐱", L: ["light.raniyah_light"], bg: "#3D2E22", col: "var(--mango)" }];
+const ROOMKEY = { Living: "living_area_temperature_temperature", "Our room": "bedroom_temperature_temperature", Aleenah: "aleenah_temperature_temperature", Raniyah: "raniyah_temperature_temperature" };   // sensor.lifeos_history series (Slice E4)
+const tempOf = (h, k) => { const r = AT(h, "sensor.lifeos_weather", "rooms") || {}; return r[k] == null ? null : +r[k]; };
+/* hgdecide 12/11 (Raef tap: "Living-room sensor, labelled Living room"): ONE source for 'Inside' on every page: sensor.living_area_temperature_temperature (the same room as lifeos_weather rooms.Living if the sensor is down), always labelled Living room, never the house average (it read 20, 17 and 18 on 08/11). */
+const INSIDE_LBL = "Living room";
+const insideOf = h => { const t = num(ST(h, INSIDE), NaN); if (!isNaN(t)) return t; const r = tempOf(h, "Living"); return r == null || isNaN(r) ? null : r; };
+const tClr = t => t == null ? "var(--tx3)" : t < 18 ? "var(--info)" : t <= 24.5 ? "var(--ok)" : t <= 27 ? "var(--warn)" : "var(--bad)";
+const askDo = (title, word, s, d) => Appr.queue([[{ key: "hs:" + s + ":" + Date.now(), title, yesWord: word, yes: { s, d: d || {} }, no: null }, "yes"]]);
+const svc = async (h, dom, name, d) => { try { await h.callService(dom, name, d); } catch (e) { HG.toast("Not saved: " + (e.message || e)); } };
+const HCSS = `.wrap{display:flex;flex-direction:column;gap:12px}.c{border-radius:24px;padding:20px;background:var(--s1);display:flex;flex-direction:column;gap:12px}h2{font-size:24px;font-weight:600}
+  .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}.s{font-size:14px;font-weight:600;color:var(--tx2)}
+  .bk{align-self:flex-start;min-height:48px;display:flex;align-items:center;font-size:17px;font-weight:800;color:var(--house);margin-left:-4px;padding-right:12px}
+  .pill{min-height:48px;display:inline-flex;align-items:center;font-size:15px;font-weight:800;color:#0B1020;background:var(--house);padding:0 16px;border-radius:999px}
+  .gr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .lt{border-radius:18px;padding:12px 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:14px;font-weight:800;text-align:center;min-height:84px;width:100%}
+  .lt.on{background:rgba(252,211,77,.2);color:#FEF3C7}.lt.off{background:var(--s2);color:var(--tx3)}.lt .e{font-size:26px}
+  .row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--s3);min-height:56px;font-size:17px;font-weight:700}.row:last-child{border-bottom:0}.row .t{flex:1;display:flex;flex-direction:column;font-size:16px;font-weight:700}
+  .ok{margin-left:auto;font-size:14px;font-weight:800;padding:6px 12px;border-radius:999px;background:rgba(74,222,128,.16);color:#86EFAC}.ok.bad{background:rgba(248,113,113,.18);color:#FCA5A5}.ok.w{background:rgba(251,191,36,.16);color:#FCD34D}.ok.nw{background:transparent;border:2px dashed var(--tx3,#8A93A6);color:var(--tx3,#A5AEC2);white-space:normal;text-align:center}
+  .tg{width:56px;height:32px;border-radius:999px;position:relative;flex:none;background:var(--s3);transition:background .2s}.tg i{position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:999px;background:#0B1020;transition:left .15s var(--spring-fast)}
+  .tg.on{background:var(--house)}.tg.on i{left:28px}.tw{min-height:56px;min-width:64px;display:flex;align-items:center;justify-content:flex-end}`;
+
+/* ---- glass5 g5a: shared by the v4 House pages (g5a House, Lights, Climate; g5b Security, Energy, Controls, Devices). */
+const HOUSE4CSS = `.h4{display:flex;flex-direction:column;gap:12px}
+.h4 .c{border-radius:16px;padding:6px 12px 10px;background:var(--ink);border:1px solid var(--line);display:flex;flex-direction:column;gap:4px}
+.h4 h2{font:600 15px/1.2 var(--num);color:var(--tx2);padding:6px 0 2px;margin:0}
+.h4 .row{display:flex;align-items:center;gap:10px;min-height:50px;border-top:1px solid var(--line);font-size:15px;font-weight:600}
+.h4 h2+.row,.h4 .hd+.row{border-top:0}
+.h4 .row .t{flex:1;min-width:0;display:flex;flex-direction:column;font-size:15px;font-weight:600;line-height:1.25}
+.h4 .s{font-size:12.5px;font-weight:600;color:var(--tx3)}
+.h4 .tw{min-height:48px;min-width:56px;display:flex;align-items:center;justify-content:flex-end;flex:none}
+.h4 .tg{width:52px;height:30px;border-radius:999px;position:relative;flex:none;background:var(--s3);border:1px solid var(--line2);transition:background .2s}
+.h4 .tg i{position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--tx3);transition:left .2s}
+.h4 .tg.on{background:color-mix(in srgb,var(--ok) 35%,transparent);border-color:var(--ok)}.h4 .tg.on i{left:25px;background:var(--ok)}
+.h4 .ok{margin-left:auto;font-size:12.5px;font-weight:800;padding:6px 10px;border-radius:999px;background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok);white-space:nowrap}
+.h4 .ok.bad{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}.h4 .ok.nw{background:transparent;border:2px dashed var(--tx3);color:var(--tx3);white-space:normal;text-align:center}.h4 .ok.w{background:color-mix(in srgb,var(--soon) 16%,transparent);color:var(--soon)}
+.h4 .sp{min-width:44px;min-height:44px;border-radius:50%;border:1px solid var(--line2);background:var(--ink);font-size:22px;font-weight:800;color:var(--tx)}
+.h4 details summary{cursor:pointer;color:var(--tx)}
+.h4 button[disabled]{opacity:.5;pointer-events:none}
+.h4 .prob{font-size:13px;font-weight:700;color:var(--tx2);line-height:1.4;margin-top:6px;text-align:center}
+.h4 .row .ok:not(.nw){min-width:0;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}   /* glassfix3 G1: the Plants status pill (.row .ok inside plantsCard) stays inside its row; the old .h4 .plants button rule matched nothing */
+.h4 .light .ic{font-size:22px;line-height:1}
+.h4 .meter.nodata .bar{background:repeating-linear-gradient(90deg,var(--off) 0 4px,transparent 4px 8px)}
+.h4 .stp{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.h4 .stp>div{text-align:center}
+.h4 .band{display:grid;grid-template-columns:96px 1fr auto;gap:10px;align-items:center;min-height:44px;font-size:14px;font-weight:600}
+.h4 .band .bar{height:12px;border-radius:999px;background:linear-gradient(90deg,#3B82F6,#7DD3FC 35%,#4ADE80 50%,#FDE047 65%,#FB923C 80%,#F87171);position:relative;opacity:.85}
+.h4 .band .bar i{position:absolute;top:-5px;width:6px;height:22px;border-radius:4px;background:var(--tx);box-shadow:0 0 0 2px var(--bg)}
+.h4 .band.nodata .bar{background:none;border:1px dashed var(--off);opacity:1}
+.h4 .band .tv{text-align:right;white-space:nowrap}
+.h4 .bd4{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:50}
+.h4 .sh4{position:fixed;inset:0;max-height:none;overflow:hidden;z-index:51;border-radius:0;background:var(--s2);padding:calc(12px + env(safe-area-inset-top)) 16px calc(8px + env(safe-area-inset-bottom));max-width:none;margin:0;display:flex;flex-direction:column;gap:12px;box-sizing:border-box}
+.h4 .grab{display:none}`;
+const HCSS3S = HCSS.replace(/(^|\})\s*([^{}]+)\{/g, (m, a, s) => a + s.split(",").map(x => ".v3s " + x.trim()).join(",") + "{");   // the v3 CSS fenced into <div class="v3s">: the v3 room sheet and TV block look the same inside a v4 card
+/* sketch room [V4ROOMS name, v3 room sheet (HR key) or "", temperature key in sensor.lifeos_weather.rooms or "", lights]. Kitchen and Dining have lights but no sensor (dashed); Bath, Hall and Back deck have lights only. */
+const HOUSE_MAP4 = [["Back deck", "", "", ["light.back_door_light"]], ["Raniyah", "Raniyah", "Raniyah", ["light.raniyah_light"]], ["Bath", "", "", ["light.bathroom_light_1", "light.bathroom_light_2"]],
+  ["Kitchen", "Living", "", ["light.kitchen_light_1", "light.kitchen_light_2"]], ["Dining", "Living", "", ["light.dining_light"]], ["Hall", "", "", ["light.hallway_light", "light.front_door_light"]],
+  ["Living", "Living", "Living", ["light.living_area_light_1", "light.living_area_light_2", "switch.fairy_lights_plug"]], ["Bedroom", "Our room", "Our room", []], ["Aleenah", "Aleenah", "Aleenah", ["light.aleenah_light"]]];
+const housePlan4 = (h, hrefOf) => HOUSE_MAP4.map(([n, sk, tk, ls]) => { const t = tk ? tempOf(h, tk) : null, ok = t != null && isFinite(t);
+  return [n, ok ? t : null, !ok ? "" : t < 18 ? "cool" : t <= 24.5 ? "ok" : "hot", ls.some(e => (h.states[e] || {}).state === "on"), hrefOf(n, sk)]; });
+function devTotal4(h) {   // how many things devProblems() looks at (same three kinds), so fine = total - problems
+  let n = 0; for (const e in h.states) { const s = h.states[e], a = s.attributes || {}, d = e.split(".")[0], live = s.state !== "unavailable" && s.state !== "unknown";
+    if (d === "sensor" && a.device_class === "battery" && live) n++; else if (d === "sensor" && /_linkquality$/.test(e) && live) n++;
+    else if (["light", "switch", "climate", "camera", "binary_sensor", "lock", "cover", "fan"].includes(d) && !DEV_SKIP.test(e)) n++; }
+  return n;
+}
+function plugW4(h) {   // live watts per plug from PLUGS (the v3 Energy list), biggest first; the never-off PC plug is named without the Zigbee word
+  return PLUGS.map(p => { const ps = p[3] && h.states[p[3]], w = ps && !isNaN(parseFloat(ps.state)) ? Math.round(parseFloat(ps.state)) : null; return w == null ? null : { n: String(p[1]).replace(/\s*\/\s*Zigbee$/, ""), w }; }).filter(Boolean).sort((a, b) => b.w - a.w);
+}
+const SC4 = [["🌙", "bedtime", "Bedtime scene", "script.bedtime"], ["🍿", "movie", "Movie scene", "script.movie_time"], ["🔌", "all off", "Everything off", "script.everything_off"],
+  ["🧸", "kids bed", "Kids' bedtime", "script.kids_bedtime"], ["🔥", "heat off", "Heaters off", "script.heaters_off"], ["🚗", "garage", "Garage check", "script.garage_check"]];   // same six scripts as the v3 Scenes card
+class HgHouse extends HgEl {
+  sheet4(h) {   // the v3 room sheet inside .v3s, or the v4 plants / Zigbee pop-up (Zigbee: Raef only)
+    if (this._room != null) return `<div class="v3s">${this.sheet(h)}</div>`;
+    const k = this._v4s; if (k !== "plants" && !(k === "zigbee" && isRaef(h))) return "";
+    const inner = k === "plants" ? plantsCard(h).replace(/<h2[^>]*>[\s\S]*?<\/h2>/, "") : keeperCard(h).replace(/<h2[^>]*>[\s\S]*?<\/h2>/, "<span></span>");
+    return `<div class="bd4" id="bd"></div><section class="sh4" role="dialog" aria-modal="true" aria-label="${k === "plants" ? "Plants" : "Zigbee keeper"}"><span class="grab"></span><div class="hd"><span class="t">${k === "plants" ? "🪴 Plants" : "🛡️ Zigbee keeper"}</span><button type="button" class="x" aria-label="Close">${G4.cross}</button></div>${inner}</section>`;
+  }
+  onPop(k) {   // room:<v3 room> opens the v3 sheet; plants / zigbee open the v4 pop-ups
+    if (k.startsWith("room:")) { this._room = k.slice(5); this._v4s = null; } else if (k === "plants" || k === "zigbee") { this._v4s = k; this._room = null; } else return;
+    this.touch(); const x = this.shadowRoot.querySelector(".x"); if (x) x.focus();
+  }
+  watch() { return HOUSE_W; }
+  connectedCallback() { this._iv = setInterval(() => this.touch(), 60000); this._esc = e => { if (e.key === "Escape") this.close(); }; document.addEventListener("keydown", this._esc); }
+  disconnectedCallback() { clearInterval(this._iv); document.removeEventListener("keydown", this._esc); }
+  close() { if (this._room != null || this._v4s) { this._room = null; this._v4s = null; this.touch(); } }   // glass5 g5a: _v4s = the v4 plants / zigbee pop-up
+  render() {
+    const h = this._hass, c = this._c, pp = c.paths || {}, tz = tzOf(h), now = new Date(), hr = hourOf(h), L = lightsOf(h), on = L.filter(x => x.on);
+    const W = h.states["sensor.lifeos_weather"] ? h.states["sensor.lifeos_weather"].attributes : {}, out = W.now && W.now.temp != null ? Math.round(W.now.temp) : null;
+    const garageOpen = ST(h, GARAGE) === "on", heaterOn = ST(h, HEATER) && ST(h, HEATER) !== "off" && ST(h, HEATER) !== "unavailable", nb = num(ST(h, "sensor.hg_badge_house"), 0);
+    const hS = h.states[HEATER], heaterOff = !!hS && hS.state === "unavailable", since = heaterOff && hS.last_changed ? dow(new Date(hS.last_changed), tz) + " " + hm(new Date(hS.last_changed), tz) : "", bad = garageOpen || heaterOn || heaterOff || nb > 0, part = hr < 12 ? "morning" : hr < 17 ? "afternoon" : "evening";
+    const g = {}; on.forEach(x => { const b = x.name.replace(/\s*\d+$/, ""); g[b] = (g[b] || 0) + 1; });
+    const devBad = this.devCount(h);
+    const room = r => { const t = tempOf(h, r.k), n = r.L.filter(e => (h.states[e] || {}).state === "on").length, sub = r.heater ? (heaterOn ? "🔥 heater on" : "🔥 heater off") : n ? `💡 ${n} light${n > 1 ? "s" : ""} on` : "lights off";
+      return `<button type="button" class="rm" data-room="${esc(r.k)}" style="text-align:left;border-radius:20px;padding:14px;background:${r.bg};display:flex;flex-direction:column;gap:6px;min-height:104px"><span style="font-size:16px;font-weight:800;${r.col ? "color:" + r.col : ""}">${r.ic} ${esc(r.k)}</span><span style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="o" style="font-size:34px;font-weight:700;color:${tClr(t)}">${t == null ? "–" : t.toFixed(1) + "°"}</span>${humChip(h, r.k)}</span><span style="font-size:14px;font-weight:700;color:var(--tx2)">${sub}</span></button>`; };
+    const sc = (ic, t, bg, s, ttl) => `<button type="button" class="sc" data-s="${s}" data-t="${esc(ttl)}" style="border-radius:20px;padding:16px 8px;background:${bg};display:flex;flex-direction:column;align-items:center;gap:6px;min-height:84px;color:var(--tx)"><span style="font-size:32px" aria-hidden="true">${ic}</span><span style="font-size:15px;font-weight:800">${t}</span></button>`;
+    const tile = (ic, t, s, p) => `<a href="${esc(p || "")}" data-go="${esc(p || "")}" style="border-radius:22px;padding:16px;background:var(--s1);display:flex;align-items:center;gap:10px;min-height:64px"><span style="font-size:28px" aria-hidden="true">${ic}</span><div style="display:flex;flex-direction:column"><span style="font-size:16px;font-weight:800">${t}</span><span class="s">${s}</span></div></a>`;
+    const cam = h.states["camera.garage_garage_camera"];
+    this.shadowRoot.innerHTML = `<style>${TOK}${HCSS}</style><div class="wrap">
+      <header style="padding:4px 4px 8px;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:700;color:var(--house)">${esc(dow(now, tz))} ${part}</span><h1 class="o" style="font-size:40px;font-weight:700;line-height:1.05">House</h1></header>${tallyChip(h)}
+      <section style="border-radius:32px;padding:22px 20px;background:linear-gradient(160deg,#283058 0%,var(--s1,#121A2E) 75%);border:1px solid #3F4A86;display:flex;align-items:center;gap:16px">
+        <span style="width:72px;height:72px;border-radius:24px;background:${bad ? "rgba(251,191,36,.16)" : "rgba(74,222,128,.16)"};display:flex;align-items:center;justify-content:center;font-size:40px;flex:none" aria-hidden="true">${bad ? "⚠️" : "🛡️"}</span>
+        <div style="display:flex;flex-direction:column;gap:4px"><span class="o" style="font-size:30px;font-weight:700;line-height:1.1">${bad ? "Take a look" : "All good"}</span>
+        <span style="font-size:16px;font-weight:700;color:var(--tx2)">${garageOpen ? "⚠️ Garage open" : "✅ Garage shut"} · ${heaterOn ? "⚠️ Heater on" : heaterOff ? "⚠️ Heater offline" : "✅ Heater off"} · ${nb > 0 ? "⚠️ " + nb + " to check" : "✅ No alerts"}</span></div></section>
+      ${heaterOff ? `<section class="c" style="gap:4px;border:1px solid var(--warn)"><h2 class="o" style="font-size:20px">⚠️ Needs a look</h2><span style="font-size:17px;font-weight:700">Oil heater · offline${since ? " since " + esc(since) : ""}</span><span class="s">Wi-Fi plug is not answering. Check it has power and Wi-Fi.</span></section>` : ""}
+      ${keeperCard(h)}
+      <section class="c"><div class="hd"><h2 class="o">🌡️ Rooms</h2><span style="font-size:15px;font-weight:700;color:var(--tx2)">${out == null ? "" : "outside " + out + "°"}</span></div>
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">${HR.map(room).join("")}</div>
+        <span class="s">Tap a room → a sheet slides up with its lights, heater and sensors</span></section>
+      ${plantsCard(h)}
+      ${washCard(h)}
+      <section class="c"><div class="hd"><h2 class="o">💡 ${on.length} light${on.length === 1 ? "" : "s"} on</h2>${on.length ? `<button type="button" class="pill" id="alloff">All off</button>` : ""}</div>
+        ${on.length ? `<div style="display:flex;flex-wrap:wrap;gap:8px">${Object.keys(g).map(k => `<span style="font-size:15px;font-weight:700;padding:10px 14px;border-radius:999px;background:rgba(252,211,77,.18);color:#FDE68A">💡 ${esc(k)}${g[k] > 1 ? " ×" + g[k] : ""}</span>`).join("")}</div>` : `<span class="s">All the lights are off</span>`}
+        <a href="${esc(pp.lights || "")}" data-go="${esc(pp.lights || "")}" style="min-height:48px;display:flex;align-items:center;font-size:15px;font-weight:800;color:var(--house)">Every light ›</a></section>
+      <section class="c"><h2 class="o">✨ Scenes</h2><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">
+        ${sc("🌙", "Bedtime", "#1E1B4B", "script.bedtime", "Bedtime scene")}${sc("🍿", "Movie", "#3A3524", "script.movie_time", "Movie scene")}${sc("🔌", "All off", "#3B1D24", "script.everything_off", "Everything off")}
+        ${sc("🧸", "Kids' bed", "#1C3A44", "script.kids_bedtime", "Kids' bedtime")}${sc("🔥", "Heaters off", "#3D2633", "script.heaters_off", "Heaters off")}${sc("🚗", "Garage", "#1E3550", "script.garage_check", "Garage check")}</div></section>
+      <section style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+        ${tile("📷", "Cameras", cam ? "garage · " + esc(cam.state === "unavailable" ? "offline" : "clear") : "none", pp.security)}${tile("⚡", "Energy", "plugs · prices", pp.energy)}
+        ${tile("🔋", "Devices", devBad ? devBad + " to check" : "all fine", pp.devices)}${tile("⚙️", "Controls", "automations", pp.controls)}</section>
+      </div>
+      ${this._room != null ? this.sheet(h) : ""}`;
+    const q = s => this.shadowRoot.querySelector(s), qa = s => this.shadowRoot.querySelectorAll(s);
+    qa(".rm").forEach(b => b.addEventListener("click", () => { this._room = b.dataset.room; this.touch(); const x = this.shadowRoot.querySelector(".x"); if (x) x.focus(); }));
+    qa(".sc").forEach(b => b.addEventListener("click", () => { const l = b.querySelector("span:last-child"); if (l) l.textContent = "Starting…"; askDo(b.dataset.t, "Started", b.dataset.s); }));
+    const ao = q("#alloff"); if (ao) ao.addEventListener("click", () => { ao.textContent = "Turning off…"; askDo("All lights off", "Turned off", "light.turn_off", { entity_id: on.map(x => x.e) }); });
+    const wh = q("#wh"); if (wh) wh.addEventListener("click", () => { setHung(h, wh.dataset.s).then(() => HG.toast("Nice, the washing is out 🧺")).catch(e => HG.toast("Not saved: " + (e.message || e))); this.touch(); });
+    const kt = q("#kt"); if (kt) kt.addEventListener("click", () => { const was = kt.getAttribute("aria-checked") === "true"; kt.setAttribute("aria-checked", String(!was)); kt.querySelector(".tg").classList.toggle("on", !was); svc(h, "input_boolean", "toggle", { entity_id: "input_boolean.zigbee_keeper_enabled" }); });
+    this.sheetWire(h); this.wireLinks();
+  }
+  devCount(h) { return devProblems(h).length; }
+  sheet(h) {
+    const r = HR.find(x => x.k === this._room); if (!r) return "";
+    const t = tempOf(h, r.k), Ls = r.L.map(e => lightsOf(h).find(x => x.e === e)).filter(Boolean), on = Ls.filter(x => x.on), br = on.length ? Math.round(on.reduce((a, x) => a + (x.br == null ? 100 : x.br), 0) / on.length) : 0;
+    const hs = ST(h, HEATER), hOn = hs && hs !== "off" && hs !== "unavailable";
+    return `<div class="bd" id="bd" style="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:50"></div>
+      <section role="dialog" aria-modal="true" aria-label="${esc(r.k)}" class="fp3" style="position:fixed;inset:0;max-height:none;overflow:hidden;z-index:51;border-radius:0;background:var(--s2);padding:calc(12px + env(safe-area-inset-top)) 16px calc(8px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px;box-sizing:border-box">
+        <div class="hd"><div style="display:flex;flex-direction:column"><span class="o" style="font-size:30px;font-weight:700">${r.ic} ${esc(r.k)}</span><span class="s">${t == null ? "" : t.toFixed(1) + "° · "}${humOf(h, r.k) == null ? "" : "💧 " + humOf(h, r.k) + "% · "}${r.heater ? (hOn ? "heater on" : "heater off") : on.length + " light" + (on.length === 1 ? "" : "s") + " on"}</span>${ROOMKEY[r.k] ? `<span style="color:var(--house);padding-top:4px">${roomSpark(h, ROOMKEY[r.k])}</span>` : ""}</div>
+          <button type="button" class="x" aria-label="Close" style="width:48px;height:48px;border-radius:999px;background:var(--s3);font-size:20px;font-weight:800">✕</button></div>
+        ${Ls.length ? `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">${Ls.map(x => `<button type="button" class="sl" data-e="${x.e}" style="text-align:left;border-radius:22px;padding:14px;background:${x.on ? "rgba(252,211,77,.2)" : "var(--s1)"};display:flex;flex-direction:column;gap:8px;min-height:104px;${x.on ? "" : "color:var(--tx3)"}"><span style="font-size:28px" aria-hidden="true">💡</span><b style="font-size:16px;font-weight:800">${esc(x.name)}</b><span class="s">${x.off ? "Offline" : x.on ? "On" + (x.br != null ? " · " + x.br + "%" : "") : "Off"}</span></button>`).join("")}</div>
+        ${on.length ? `<section style="border-radius:22px;padding:16px;background:var(--s1);display:flex;flex-direction:column;gap:10px"><h2 class="o" style="font-size:20px">Brightness</h2><label style="display:block;height:56px;border-radius:999px;background:var(--s3);position:relative;overflow:hidden"><span style="position:absolute;inset:0 auto 0 0;width:${br}%;background:linear-gradient(90deg,var(--house),#FDE047)"></span><span style="position:absolute;left:18px;top:0;bottom:0;display:flex;align-items:center;font-size:17px;font-weight:800;color:#0B1020;pointer-events:none">☀️ ${br}%</span><input id="br" type="range" min="5" max="100" value="${br}" aria-label="Brightness" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0"></label></section>` : ""}` : ""}
+        ${r.heater ? `<section style="border-radius:22px;padding:16px;background:var(--s1);display:flex;align-items:center;gap:12px"><span style="font-size:28px" aria-hidden="true">🔥</span><div style="flex:1;display:flex;flex-direction:column"><b style="font-size:16px;font-weight:800">Oil heater</b><span class="s">${hOn ? "On · set to " + num(AT(h, HEATER, "temperature")) + "°" : "Off"}</span></div><a href="${esc((this._c.paths || {}).climate || "")}" data-go="${esc((this._c.paths || {}).climate || "")}" class="pill">Climate ›</a></section>` : ""}
+        ${r.k === "Living" ? tvHtml(h, this._tvc) : ""}
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">
+          <button type="button" class="qk" data-q="movie" style="min-height:72px;border-radius:20px;background:#1E1B4B;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:14px;font-weight:800"><span style="font-size:26px">🍿</span>Movie</button>
+          <button type="button" class="qk" data-q="bright" style="min-height:72px;border-radius:20px;background:#3A3524;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:14px;font-weight:800"><span style="font-size:26px">🔆</span>Bright</button>
+          <button type="button" class="qk" data-q="off" style="min-height:72px;border-radius:20px;background:#3B1D24;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:14px;font-weight:800"><span style="font-size:26px">🔌</span>Room off</button></div>
+        <span class="s" style="text-align:center">Press ✕ or Escape to close · every room uses this one sheet</span></section>`;
+  }
+  sheetWire(h) {
+    if (this._room == null) return;
+    const r = HR.find(x => x.k === this._room), q = s => this.shadowRoot.querySelector(s), qa = s => this.shadowRoot.querySelectorAll(s);
+    q("#bd").addEventListener("click", () => this.close()); q(".x").addEventListener("click", () => this.close());
+    if (r.k === "Living") tvWire(this, h);
+    const flip = (b, on) => { b.style.background = on ? "rgba(252,211,77,.2)" : "var(--s1)"; b.style.color = on ? "" : "var(--tx3)"; const sp = b.querySelector(".s"); if (sp) sp.textContent = on ? "On" : "Off"; };
+    qa(".sl").forEach(b => b.addEventListener("click", () => { flip(b, b.style.color !== ""); svc(h, "light", "toggle", { entity_id: b.dataset.e }); }));
+    const br = q("#br"); if (br) br.addEventListener("input", () => { const v = br.value, lab = br.parentNode.children; lab[0].style.width = v + "%"; lab[1].textContent = "☀️ " + v + "%"; });
+    if (br) br.addEventListener("change", () => svc(h, "light", "turn_on", { entity_id: r.L.filter(e => (h.states[e] || {}).state === "on"), brightness_pct: +br.value }));
+    qa(".qk").forEach(b => b.addEventListener("click", () => {
+      const k = b.dataset.q;
+      if (k === "movie") askDo("Movie scene", "Started", "script.movie_time");
+      else if (k === "bright") { qa(".sl").forEach(x => flip(x, true)); svc(h, "light", "turn_on", { entity_id: r.L, brightness_pct: 100 }); }
+      else { qa(".sl").forEach(x => flip(x, false)); svc(h, "light", "turn_off", { entity_id: r.L.length ? r.L : [] }); }
+    }));
+  }
+}
+
+/* ---- Slice E4 (20/10, Tess): hold a light = brightness (and warmth) sheet. Every real light in this house is dimmable; plugs (switch.*) are on/off only so they just toggle. */
+function lightSheet(h, e) {
+  const st = h.states[e]; if (!st) return; const a = st.attributes || {}, modes = a.supported_color_modes || [], dim = modes.some(m => m !== "onoff"), ct = modes.includes("color_temp") && a.min_color_temp_kelvin && a.max_color_temp_kelvin;
+  let host = document.getElementById("hg-ls"); if (host) host.remove(); host = document.createElement("div"); host.id = "hg-ls"; document.body.appendChild(host);
+  const pct = st.state === "on" && a.brightness != null ? Math.max(1, Math.round(a.brightness / 2.55)) : st.state === "on" ? 100 : 0, k0 = a.color_temp_kelvin || (ct ? Math.round((a.min_color_temp_kelvin + a.max_color_temp_kelvin) / 2) : 0);
+  const nm = lightNm(a.friendly_name) || e, close = () => host.remove(), btn = "min-height:48px;padding:0 16px;border-radius:999px;background:var(--hg-g-s3,#372B3B);color:var(--hg-g-text,#FBF4EC);font-size:16px;font-weight:800";
+  host.innerHTML = `<div id="lb" style="position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;font-family:Manrope,system-ui,sans-serif"><div role="dialog" aria-modal="true" aria-label="${esc(nm)}" style="width:100%;max-width:560px;border-radius:28px 28px 0 0;background:var(--hg-g-s1,#221B24);color:var(--hg-g-text,#FBF4EC);padding:18px 18px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:22px">💡 ${esc(nm)}</b><button type="button" id="x" style="${btn}" aria-label="Close">✕</button></div>
+    ${dim ? `<label style="display:flex;flex-direction:column;gap:8px;font-weight:800">☀️ Brightness <b id="bv">${pct}%</b><input id="br" type="range" min="1" max="100" value="${pct || 50}" style="width:100%;height:44px"></label>` : `<span style="color:var(--hg-g-tx2,#D9C9C0)">This one only goes on or off.</span>`}
+    ${ct ? `<label style="display:flex;flex-direction:column;gap:8px;font-weight:800">🌡️ Warmth <span style="display:flex;justify-content:space-between;font-size:14px;color:var(--hg-g-tx2,#D9C9C0)"><span>warm</span><span>cool</span></span><input id="ct" type="range" min="${a.min_color_temp_kelvin}" max="${a.max_color_temp_kelvin}" step="50" value="${k0}" style="width:100%;height:44px"></label>` : ""}
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${dim ? [["Dim", 20], ["Half", 50], ["Full", 100]].map(([l, v]) => `<button type="button" data-p="${v}" style="${btn};flex:1">${l}</button>`).join("") : ""}<button type="button" id="tg" style="${btn};flex:1">${st.state === "on" ? "🔌 Turn off" : "🔌 Turn on"}</button></div></div></div>`;
+  const q = s2 => host.querySelector(s2), go = d => svc(h, e.split(".")[0], "turn_on", Object.assign({ entity_id: e }, d));
+  q("#x").onclick = close; q("#lb").onclick = ev => { if (ev.target.id === "lb") close(); };
+  const br = q("#br"); if (br) { br.oninput = () => { q("#bv").textContent = br.value + "%"; }; br.onchange = () => go({ brightness_pct: +br.value }); }
+  const ctl = q("#ct"); if (ctl) ctl.onchange = () => go({ color_temp_kelvin: +ctl.value });
+  host.querySelectorAll("[data-p]").forEach(b => b.onclick = () => { if (br) { br.value = b.dataset.p; q("#bv").textContent = b.dataset.p + "%"; } go({ brightness_pct: +b.dataset.p }); });
+  q("#tg").onclick = () => { svc(h, e.split(".")[0], "toggle", { entity_id: e }); close(); };
+}
+class HgLights extends HgEl {
+  renderV4() {   // glass5 g5a. v3 actions kept: tap = svc toggle, hold 480 ms = lightSheet (brightness + warmth), All off = askDo(light.turn_off, on lights), plugs just toggle.
+    const h = this._hass, c = this._c, back = c.backPath || "", L = lightsOf(h), by = e => L.find(x => x.e === e), on = L.filter(x => x.on);
+    const extra = ["switch.fairy_lights_plug", "switch.driveway_light_plug"].filter(e => h.states[e]).map(e => ({ e, name: lightNm(h.states[e].attributes.friendly_name) || e, on: h.states[e].state === "on", sw: true }));
+    const find = e => by(e) || extra.find(x => x.e === e), ic = e => e === "light.aleenah_light" ? "🦄" : e === "light.raniyah_light" ? "🐱" : e.includes("fairy") ? "✨" : "💡";
+    const ORDER = ["light.kitchen_light_1", "light.kitchen_light_2", "light.dining_light", "light.living_area_light_1", "light.living_area_light_2", "switch.fairy_lights_plug", "light.bathroom_light_1", "light.bathroom_light_2", "light.hallway_light", "light.aleenah_light", "light.raniyah_light", "light.front_door_light", "light.back_door_light", "switch.driveway_light_plug"];   // the v3 groups, flattened
+    const rf = HOUSE_MAP4.find(r => r[0] === this._rf), all = ORDER.map(find).filter(Boolean).sort((a, b) => (b.on ? 1 : 0) - (a.on ? 1 : 0)), items = rf ? all.filter(x => rf[3].includes(x.e)) : all;
+    const shown = this._more || rf ? items : items.slice(0, 8);
+    const gone = rf ? [] : [["✨", "Fairy lights", "switch.fairy_lights_plug"], ["💡", "Driveway light", "switch.driveway_light_plug"]].filter(x => !h.states[x[2]]);   // v3 "Unplugged for now"
+    const right = on.length ? `<button type="button" class="pill" id="alloff" data-kind="house" style="width:auto;white-space:nowrap;padding:0 14px;font-family:inherit">🔌 All off</button>` : "";
+    const tiles = shown.length ? `<div class="tiles">${shown.map(x => `<button type="button" class="tile${x.on ? " on" : ""}" data-e="${x.e}" data-kind="house" aria-pressed="${x.on}" style="--c:#FFD166"><span class="e" aria-hidden="true">${ic(x.e)}</span>${esc(x.name)}</button>`).join("")}</div>` : v4calm(rf ? "No lights in the " + rf[0] : "No lights found");
+    const body = `<style>${HOUSE4CSS}</style><div class="h4">${v4hd("💡 Lights", "house", right, back)}
+      <div class="ringrow">${v4ring(L.length ? on.length / L.length * 100 : null, "house", 84, String(on.length), "of " + L.length + " on")}<div class="lab" style="flex:1">${on.length ? on.length + " on right now" : "all the lights are off"}<br>tap a tile = on / off · hold = brightness and warmth</div></div>
+      <span class="lab">tap a room to see just its lights</span>${v4floorplan(housePlan4(h, n => "rm:" + n))}
+      ${rf ? `<div class="lab">showing the ${esc(rf[0])} · tap the room again for all</div>` : ""}${tiles}${rf ? "" : v4more(items.length - shown.length, "more")}
+      ${v4rows(gone.map(x => [x[0], x[1], "unplugged for now", "", "", "off", ""]))}</div>`;
+    v4draw(this, body, "lights", back);
+    this.shadowRoot.querySelectorAll(".tile[data-e]").forEach(b => { let tm = 0, held = false; const e0 = b.dataset.e;   // the v3 hold-for-brightness logic
+      b.addEventListener("pointerdown", () => { held = false; clearTimeout(tm); tm = setTimeout(() => { held = true; if (e0.startsWith("light.")) lightSheet(h, e0); }, 480); });
+      ["pointerup", "pointerleave", "pointercancel"].forEach(t => b.addEventListener(t, () => clearTimeout(tm)));
+      b.addEventListener("contextmenu", ev => { ev.preventDefault(); held = true; if (e0.startsWith("light.")) lightSheet(h, e0); });
+      b.addEventListener("click", ev => { if (held && e0.startsWith("light.")) { held = false; ev.stopImmediatePropagation(); } }, true); });
+    this.shadowRoot.querySelectorAll(".tile[data-e]").forEach(b => b.addEventListener("click", () => { const e = b.dataset.e, was = b.classList.contains("on");
+      b.classList.toggle("on", !was); b.setAttribute("aria-pressed", String(!was)); /* instant feedback; the real state re-renders it */
+      svc(h, e.split(".")[0], "toggle", { entity_id: e }); }));
+    const ao = this.shadowRoot.querySelector("#alloff"); if (ao) ao.addEventListener("click", () => { ao.textContent = "Turning off…"; this.shadowRoot.querySelectorAll(".tile.on").forEach(b => { b.classList.remove("on"); b.setAttribute("aria-pressed", "false"); }); askDo("All lights off", "Turned off", "light.turn_off", { entity_id: on.map(x => x.e) }); });   // v3 All off
+  }
+  onPop(k) { if (k === "more") this._more = true; else if (k.startsWith("rm:")) { const v = k.slice(3); this._rf = this._rf === v ? null : v; } else return; this.touch(); }
+  watch() { return ["light.*", "switch.fairy_lights_plug", "switch.driveway_light_plug"]; }
+  render() {
+    return this.renderV4();
+  }
+}
+
+class HgClimate extends HgEl {
+  renderV4() {   // glass5 g5a. v3 actions kept: heater − / + = climate.set_temperature, power = Appr.queue (off) / askDo hvac_mode heat (on), 1 hour / Till bed = script.heater_timer via askDo, aircon = switch.toggle.
+    const h = this._hass, c = this._c, back = c.backPath || "", W = h.states["sensor.lifeos_weather"] ? h.states["sensor.lifeos_weather"].attributes : {}, rooms = W.rooms || {};
+    const tv = t => t == null || t === "" || !isFinite(+t) ? null : +t, R = [["🛋️", "Living", tv(rooms.Living)], ["🛏️", "Our room", tv(rooms["Our room"])], ["🦄", "Aleenah", tv(rooms.Aleenah)], ["🐱", "Raniyah", tv(rooms.Raniyah)], ["🌳", "Outside", tv(W.now ? W.now.temp : null)]];
+    const pos = t => Math.max(0, Math.min(100, (t - 10) / 22 * 100));
+    const hs = h.states[HEATER], hOff = !hs || hs.state === "unavailable", hOn = !!hs && hs.state !== "off" && hs.state !== "unavailable", tgt = num(hs && hs.attributes.temperature, 20), ins = insideOf(h);
+    const nowD = new Date(), tzx = tzOf(h), nowM = +nowD.toLocaleTimeString("en-GB", { hour: "2-digit", hour12: false, timeZone: tzx }).slice(0, 2) * 60 + +nowD.toLocaleTimeString("en-GB", { minute: "2-digit", timeZone: tzx }), bedMin = 22 * 60 + 30 - nowM;
+    const msg = ins == null ? "Checking the rooms…" : ins < 18 ? "A bit cold inside · the heater would help" : ins > 25 ? "Warm inside · open a window or run a fan" : "No heating or cooling needed";
+    const indoor = R.slice(0, 4).filter(x => x[2] != null), comfy = indoor.filter(x => x[2] >= 18 && x[2] <= 24.5).length;
+    const band = ([e, k, t]) => `<div class="band${t == null ? " nodata" : ""}"><span>${e} ${esc(k)}</span><div class="bar">${t == null ? "" : `<i style="left:calc(${pos(t).toFixed(1)}% - 3px)"></i>`}</div><span class="tv">${t == null ? "–" : t.toFixed(1) + "°"} ${humChip(h, k)}</span></div>`;
+    const learned = [1, 2, 3, 4, 5, 6].filter(n => ST(h, `select.bedroom_ir_blaster_switch${n}_on`) === "registered" && ST(h, `select.bedroom_ir_blaster_switch${n}_off`) === "registered" && h.states[`switch.bedroom_ir_blaster_switch${n}`]);   // only codes that are really stored
+    const acs = learned.length ? `<div class="c">${learned.map(n => { const e = `switch.bedroom_ir_blaster_switch${n}`, on = ST(h, e) === "on"; return `<div class="row"><span aria-hidden="true">❄️</span><div class="t">Bedroom remote · button ${n}<span class="s">sent through the bedroom IR blaster</span></div><button type="button" class="tw ac" data-kind="house" data-e="${e}" role="switch" aria-checked="${on}" aria-label="Bedroom remote button ${n}"><span class="tg ${on ? "on" : ""}"><i></i></span></button></div>`; }).join("")}</div>`
+      : `<div class="lab">❄️ No aircon remote learned yet. Once the remote has been pointed at the bedroom IR blaster, its buttons show up here.</div>`;
+    const HS = (AT(h, "sensor.lifeos_history", "s") || {})[ROOMKEY.Living], hv = Array.isArray(HS) ? HS.filter(x => x != null && isFinite(x)).map(Number) : [], lo = hv.length ? Math.min(...hv) : 0, hi = hv.length ? Math.max(...hv) : 0;
+    const dis = hOff ? " disabled" : "";
+    const body = `<style>${HOUSE4CSS}</style><div class="h4">${v4hd("🌡️ Climate", "house", `<span>${tv(W.now ? W.now.temp : null) == null ? "" : "outside " + Math.round(W.now.temp) + "°"}</span>`, back)}
+      <div class="ringrow">${v4ring(indoor.length ? comfy / indoor.length * 100 : null, comfy === indoor.length ? "ok" : "soon", 104, comfy + "/" + indoor.length, "rooms comfy")}<div class="lab" style="flex:1;font-size:14px;color:var(--tx2)">${ins != null && (ins < 18 || ins > 25) ? "ℹ️" : "✅"} ${esc(msg)}${ins == null ? "" : `<br><span class="lab">${INSIDE_LBL.toLowerCase()} ${ins.toFixed(1)}°</span>`}</div></div>
+      <span class="lab">every room · blue = cold · green = comfy · red = hot</span>${R.map(band).join("")}
+      ${v4rows([["🔥", "Oil heater · our room", hOff ? "offline: check the plug and Wi-Fi" : hOn ? "on · set to " + tgt + "°" : "off", v4dot(hOff ? "bad" : hOn ? "soon" : "ok"), "", hOff ? "bad" : hOn ? "soon" : "ok", ""]])}
+      <div class="stp"><button type="button" class="tk" id="dn" data-kind="house" aria-label="Lower the heater temperature"${dis}>${G4.minus}</button><div><span class="big" id="tv">${tgt}°</span><div class="lab">set to</div></div><button type="button" class="tk" id="up" data-kind="house" aria-label="Raise the heater temperature"${dis}>${G4.plus}</button></div>
+      <div class="pills" style="justify-content:center"><button type="button" id="pw" class="pill" data-kind="house"${dis}>${hOn ? "Turn off" : "Turn on"}</button>${hOn ? "" : `<button type="button" id="h1" class="pill" data-kind="house"${dis}>1 hour</button><button type="button" id="hb" class="pill" data-kind="house"${bedMin < 10 || hOff ? " disabled" : ""}>Till bed</button>`}</div>
+      ${hOn ? "" : `<div class="lab">1 hour and Till bed switch the heater off by themselves (Till bed = until the Bedtime scene runs, or 10:30 pm)</div>`}
+      <div class="lab">${ST(h, "input_boolean.heater_safety_timer") === "on" ? "Safety timer is on: it switches itself off after a while" : "Safety timer is off"}</div>
+      ${this.acLiving(h, ins)}
+      <span class="lab">aircons</span>${acs}
+      <span class="lab">24 h · living${hv.length >= 3 ? " · " + lo.toFixed(1) + "–" + hi.toFixed(1) + "°" : " · no history yet"}</span>${v4spark(hv.length >= 3 ? hv.map(x => x - lo) : [], "house", 40)}</div>`;
+    v4draw(this, body, "climate", back);
+    const q = s => this.shadowRoot.querySelector(s);
+    this.shadowRoot.querySelectorAll(".ac").forEach(b => b.addEventListener("click", () => svc(h, "switch", "toggle", { entity_id: b.dataset.e })));   // v3 aircon button
+    this.acWire(h);
+    let cur = tgt; const step = d => { cur = Math.max(5, Math.min(35, cur + d)); q("#tv").textContent = cur + "°"; svc(h, "climate", "set_temperature", { entity_id: HEATER, temperature: cur }); };
+    q("#dn").addEventListener("click", () => step(-1)); q("#up").addEventListener("click", () => step(1));
+    const timed = (mins, lbl) => askDo("Oil heater on for " + lbl, "Heater on", "script.heater_timer", { minutes: mins });
+    q("#pw").addEventListener("click", () => { q("#pw").textContent = hOn ? "Turning off…" : "Turning on…"; return hOn ? Appr.queue([[{ key: "ht:off:" + Date.now(), title: "Oil heater off", yesWord: "Turned off", yes: { s: "climate.turn_off", d: { entity_id: HEATER } }, no: null }, "yes"], [{ key: "ht:stop:" + Date.now(), title: "Heater timer cleared", yesWord: "Cleared", yes: { s: "script.turn_off", d: { entity_id: "script.heater_timer" } }, no: null }, "yes"]]) : askDo("Oil heater on", "Turned on", "climate.set_hvac_mode", { entity_id: HEATER, hvac_mode: "heat" }); });
+    const h1 = q("#h1"), hb = q("#hb"); if (h1) h1.addEventListener("click", () => { h1.textContent = "Starting…"; timed(60, "1 hour"); }); if (hb) hb.addEventListener("click", () => { hb.textContent = "Starting…"; askDo("Oil heater on till bed", "Heater on", "script.heater_timer", { till_bed: true }); });
+  }
+  /* aircon (Raef 22/11 plan aircon): the living-area air-con. The unit gives no feedback, so the card only says what was LAST SENT, never "is on".
+     Helpers + scripts are made by fleet/tools/ha_aircon_setup.py; nothing is drawn until they exist (real data only). Both phones share the same choice (helpers). */
+  acLiving(h, ins) {
+    if (!h.states[AC.mode] || !h.states[AC.temp] || !h.states["script.aircon_send"]) return "";
+    /* attack pass 22/11: a helper that is unavailable / odd is NOT turned into "Cool 24" (that was sent as a real command): the controls go grey and say so */
+    const mode = ST(h, AC.mode), tv = parseFloat(ST(h, AC.temp)), ready = AC_MODES.includes(mode) && isFinite(tv), t = ready ? Math.max(17, Math.min(30, Math.round(tv))) : null, last = ST(h, AC.last), at = ST(h, AC.at);
+    const hold = k => AC_LOCK[k] && Date.now() < AC_LOCK[k].until ? AC_LOCK[k] : null, hs = hold("send"), ho = hold("off"), dis = ready ? "" : " disabled";
+    const when = (() => { const m = /^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)/.exec(at || ""); if (!m) return ""; const d = new Date(), tz = tzOf(h), today = d.toLocaleDateString("en-CA", { timeZone: tz }); return m[1] + "-" + m[2] + "-" + m[3] === today ? m[4] + ":" + m[5] : m[3] + "/" + m[2] + " " + m[4] + ":" + m[5]; })();
+    const lastTxt = last && last !== "unknown" && last !== "unavailable" ? "Last sent: " + esc(last) + (when ? " · " + when : "") : "Nothing sent from here yet";
+    const room = ins == null ? "Room –" : "Room " + ins.toFixed(1) + "°";
+    const pills = AC_MODES.map(m => `<button type="button" class="pill acm" data-m="${m}" aria-pressed="${mode === m}"${dis}>${m}</button>`).join("");
+    return `<div class="c acbox" id="acbox"><div class="row"><span aria-hidden="true">❄️</span><div class="t">Living area air-con<span class="s">${room} · the sensor sits under the unit, so it can read a little off</span></div></div>
+      <div class="pills" style="justify-content:center">${pills}</div>
+      <div class="stp"><button type="button" class="tk" id="acdn" aria-label="Lower the air-con temperature"${!ready || t <= 17 ? " disabled" : ""}>${G4.minus}</button><div><span class="big" id="actv">${ready ? t + "°" : "–"}</span><div class="lab">set to</div></div><button type="button" class="tk" id="acup" aria-label="Raise the air-con temperature"${!ready || t >= 30 ? " disabled" : ""}>${G4.plus}</button></div>
+      <div class="pills" style="justify-content:center"><button type="button" id="acsend" class="pill big"${dis || hs ? " disabled" : ""}>${hs ? hs.txt : ready ? "Send " + esc(mode) + " " + t + "°" : "Not ready"}</button><button type="button" id="acoff" class="pill"${!h.states["script.aircon_off"] || ho ? " disabled" : ""}>${ho ? ho.txt : "Turn off"}</button></div>
+      <div class="lab" id="aclast">${lastTxt}<br>The air-con gives no reply, so this is what I last sent, not what it is doing.${ready ? "" : "<br>The air-con settings are not answering from Home Assistant right now, so nothing can be sent."}</div></div>`;
+  }
+  acWire(h) {
+    const q = s => this.shadowRoot.querySelector(s); if (!q("#acbox")) return;
+    /* what is on the screen is what gets sent: curM / cur are local (rapid taps on + were all sending the same stale value before the answer came back) */
+    let curM = ST(h, AC.mode), cur = Math.max(17, Math.min(30, Math.round(num(ST(h, AC.temp), 24))));
+    const ready = AC_MODES.includes(curM) && isFinite(parseFloat(ST(h, AC.temp))), held = k => AC_LOCK[k] && Date.now() < AC_LOCK[k].until;
+    const label = () => { const b = q("#acsend"); if (b && ready && !held("send")) b.textContent = "Send " + curM + " " + cur + "°"; };
+    this.shadowRoot.querySelectorAll(".acm").forEach(b => b.addEventListener("click", () => { if (!ready) return; curM = b.dataset.m; this.shadowRoot.querySelectorAll(".acm").forEach(x => x.setAttribute("aria-pressed", String(x === b))); label(); svc(h, "input_select", "select_option", { entity_id: AC.mode, option: curM }); }));
+    const step = d => { if (!ready) return; cur = Math.max(17, Math.min(30, cur + d)); q("#actv").textContent = cur + "°"; q("#acdn").disabled = cur <= 17; q("#acup").disabled = cur >= 30; label(); svc(h, "input_number", "set_value", { entity_id: AC.temp, value: cur }); };
+    q("#acdn").addEventListener("click", () => step(-1)); q("#acup").addEventListener("click", () => step(1));
+    /* "Sent ✓" only when Home Assistant really recorded it: the script refuses a bad request without raising an error to the phone, so the proof is the "last sent at" time moving on */
+    const go = async (key, name, data) => {
+      if (held(key)) return;
+      const hh = () => this._hass || h, lk = AC_LOCK[key] = { until: Date.now() + 10000, txt: "Sending…" }, btn = q(key === "send" ? "#acsend" : "#acoff"), before = ST(hh(), AC.at);
+      if (btn) { btn.disabled = true; btn.textContent = lk.txt; }
+      let ok = true;
+      try { await hh().callService("script", name, data); } catch (e) { ok = false; HG.toast("Not sent: " + (e.message || e)); }
+      for (let i = 0; ok && i < 8 && ST(hh(), AC.at) === before; i++) await new Promise(r => setTimeout(r, 500));
+      if (ok && ST(hh(), AC.at) === before) { ok = false; HG.toast("Not sent: the air-con control did not accept it (check its settings)"); }
+      lk.txt = ok ? "Sent ✓" : "Not sent"; lk.until = Date.now() + 3000;
+      this.touch(); setTimeout(() => this.touch(), 3050);
+    };
+    q("#acsend").addEventListener("click", () => { if (ready) go("send", "aircon_send", { power: "on", mode: curM.toLowerCase(), temp: cur }); });
+    q("#acoff").addEventListener("click", () => go("off", "aircon_off", {}));
+  }
+  watch() { return ["sensor.lifeos_weather", HEATER, "input_boolean.heater_safety_timer", ...Object.values(HUM), "select.bedroom_ir_blaster_switch1_on", "select.bedroom_ir_blaster_switch2_on", "select.bedroom_ir_blaster_switch3_on", "select.bedroom_ir_blaster_switch4_on", "select.bedroom_ir_blaster_switch5_on", "select.bedroom_ir_blaster_switch6_on", ...AC_WATCH]; }
+  render() {
+    return this.renderV4();
+  }
+}
+
+/* ---- Slice F (Tess): 🎞️ Clips. sensor.lifeos_clips.items = [{t, kind open|closed, name, id}] newest first; play = media_source/resolve_media -> signed url */
+/* camOpen: tap a Security camera -> full screen live video (Raef 07/11). HA's own ha-camera-stream (HLS/WebRTC) when the
+   frontend has it loaded, else the camera's live MJPEG feed (camera_proxy_stream, same signed token as the still picture). Muted. */
+/* camgrid (Raef 07/11 ~21:15): full screen = a fresh photo every 2 s straight away (the floor, never black), live video on top once a
+   video element really has frames (playing); no video within 15 s = the photos just carry on. Muted, tap to unmute. h = hass or () => hass.
+   Why the old one was black: ha-camera-stream was put in a flex box with only max-height, so it had no height until a video loaded (nothing to see,
+   black page), nothing showed while it connected, and a stream that never starts (WebRTC/HLS not available in the app web view) stayed black for ever. */
+const camBust = (p, n) => p + (p.includes("?") ? "&" : "?") + "_=" + n;
+const camVideoEl = root => { if (!root) return null; if (root.tagName === "VIDEO") return root; const kids = root.shadowRoot ? [...root.shadowRoot.children] : []; for (const c of (root.children || [])) kids.push(c);
+  for (const k of kids) { const v = camVideoEl(k); if (v) return v; } return null; };
+/* nestlive (Raef 07/11 ~23:25 "1"): live video for the Nest cameras (stream-only, WebRTC; HA's grey placeholder is not a photo). Proven on the realme 08/11:
+   HA's own more-info player plays them, but the lazy <ha-camera-stream> is not reliably loaded on our pages, so we speak HA's WebRTC websocket API ourselves
+   (camera/capabilities, camera/webrtc/get_client_config, camera/webrtc/offer). Muted, object-fit contain. Never log the stream, offer or camera token. */
+const camCaps = {};   // eid -> Promise<frontend_stream_types[]>; cached, a failed lookup is retried next time
+const camTypes = (h, eid) => camCaps[eid] || (camCaps[eid] = h.callWS({ type: "camera/capabilities", entity_id: eid }).then(r => (r && r.frontend_stream_types) || [], () => { delete camCaps[eid]; return []; }));
+const camWhy = {};   // eid -> short non-secret reason the last live try failed (shown under "Tap to retry")
+const camNestOnly = t => t.length === 1 && t[0] === "web_rtc";   // no HLS, no snapshot: live video is the only picture
+/* camLive(geth, eid, video, cb): starts WebRTC into <video>; cb("playing"|"fail") once. Returns stop(). */
+function camLive(geth, eid, video, cb, onDrop) {
+  let pc = null, unsub = null, gone = false, told = false, dropped = false, dis0 = 0; const drop = () => { if (!gone && told && !dropped) { dropped = true; if (onDrop) onDrop(); } }; const tell = s => { if (!gone && !told) { told = true; if (cb) cb(s); } };
+  const stop = () => { gone = true; clearTimeout(dis0); if (unsub) { try { unsub(); } catch (e) { /* closing */ } unsub = null; } if (pc) { try { pc.close(); } catch (e) { /* closing */ } pc = null; } try { video.pause(); video.srcObject = null; } catch (e) { /* closing */ } };
+  video.muted = true; video.playsInline = true; video.autoplay = true;
+  video.addEventListener("playing", () => tell("playing"), { once: true });
+  (async () => {
+    try {
+      if (!window.RTCPeerConnection) { tell("fail"); return; }
+      const h = geth(); let cfg = {};
+  
