@@ -1,0 +1,534 @@
+:#fff;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}.spark .ar{fill:rgba(255,255,255,.16);stroke:none}
+.sp.nd .spark path{stroke:rgba(255,255,255,.35);stroke-dasharray:4 4}
+.sp .dot{position:absolute;right:-1.6cqi;width:4.4cqi;height:4.4cqi;margin-top:-2.2cqi;border-radius:50%;background:#fff;box-shadow:0 0 0 1.4cqi rgba(255,255,255,.25)}
+.days{display:flex;justify-content:space-between;font-size:12px;color:rgba(255,255,255,.7);padding-top:1.4cqi}
+.days .td{color:#fff;font-weight:600}
+.bars{display:flex;flex-direction:column;justify-content:flex-end;gap:4cqi;width:100%}
+.bars div{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:3cqi;font-size:14cqi;line-height:1}
+.bars div>span img.om{width:15cqi;height:15cqi;vertical-align:middle;background:rgba(255,255,255,.92);border-radius:50%;padding:1.6cqi}
+.bars b{display:block;height:6cqi;border-radius:3cqi;background:rgba(255,255,255,.2);overflow:hidden}
+.bars b i{display:block;height:100%;border-radius:3cqi;background:#fff}.bars b i.am{background:#FCD34D}.bars b i.rd{background:#FCA5A5}
+.calt{width:100%;height:100%;border-radius:4cqi;background:#fff;color:#111;display:flex;flex-direction:column;overflow:hidden;align-items:center}
+.calt b{display:block;width:100%;text-align:center;background:#E11D48;color:#fff;font-size:8cqi;padding:1cqi 0}
+.calt span{flex:1;display:grid;place-items:center;font-size:17cqi;font-weight:700;line-height:1.2}
+.calt span img.om{width:1.5em;height:1.5em;vertical-align:0}
+.photo{padding:0;justify-content:flex-end}
+.photo .bg{position:absolute;inset:0}
+.bgimg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.photo .ov{position:relative;padding:3cqi;display:flex;flex-direction:column;gap:.8cqi;background:linear-gradient(0deg,rgba(0,0,0,.62),rgba(0,0,0,0))}
+.photo .ov .ans{font-size:min(50px,27cqi)}.photo .ov .ans.w{font-size:min(38px,19cqi)}
+.ans.fit{font-size:min(34px,19cqi,calc(92cqi / var(--u)))}.pc .ans.w.fitw{font-size:max(28px,min(40px,21cqi,calc(92cqi / var(--u))))}.pc .ans.fit{font-size:min(50px,27cqi,calc(92cqi / var(--u)))}.c .txt .ans.fit{font-size:min(42px,23cqi,calc(92cqi / var(--u)))}.photo .ov .ans.fit{font-size:min(50px,27cqi,calc(92cqi / var(--u)))}
+.photo .tag{position:absolute;top:3cqi;left:3cqi;font-size:min(13px,7.5cqi);background:rgba(0,0,0,.35);padding:.6cqi 2.4cqi;border-radius:99px;color:#fff;z-index:1}
+.skybg{background:radial-gradient(30% 28% at 78% 22%,#FFF6C8 0%,#FDE68A 30%,rgba(253,230,138,0) 70%),linear-gradient(180deg,#2E7FC4 0%,#62A9E0 55%,#A9D3F2 100%)}
+.foodbg{background:radial-gradient(42% 42% at 50% 46%,#F5F0E6 0%,#E9E1D2 58%,#C9BBA4 61%,rgba(0,0,0,0) 63%),radial-gradient(120% 100% at 50% 40%,#5A3A26 0%,#2B1B12 100%)}
+.foodbg .plate{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);font-size:24cqi;line-height:1}
+.inst2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2cqi 3cqi;width:100%;min-width:0}
+.inst2 span{display:flex;align-items:center;gap:1.6cqi;font-size:min(22px,10.5cqi);font-weight:700;white-space:nowrap;min-width:0;overflow:hidden}.inst2 span b{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.inst2 span img.om{width:min(19cqi,1.3em);height:min(19cqi,1.3em);flex:none;background:rgba(255,255,255,.92);border-radius:50%;padding:2cqi;vertical-align:0}
+.hc{display:flex;flex-direction:column;gap:2cqi;width:100%;height:100%;min-width:0;min-height:0;justify-content:space-between}
+.hc>b{font-size:min(40px,21cqi);line-height:1.05;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}   /* 07/11 deployfix: long real values (Check / 8 lights on) ellipsis instead of sticking out at 360/412 */
+.who{display:flex;flex-direction:column;gap:5cqi;width:100%;justify-content:center}
+.who div{display:flex;align-items:center;gap:3.4cqi}
+.who img{width:30cqi;height:30cqi}
+.ticks{display:flex;gap:2.4cqi}.ticks i{width:18cqi;height:18cqi;border-radius:5cqi;background:rgba(255,255,255,.22);display:grid;place-items:center;font-size:10cqi;font-weight:700;font-style:normal;color:#9D174D}
+.ticks i.on{background:#fff}
+.hub6{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:2cqi;width:100%;max-height:100%;min-width:0;min-height:0;align-self:stretch}   /* 07/11 deployfix: two rows share the card height, so '5 to check' never makes the card scroll */
+.hub6 span{aspect-ratio:1;height:100%;width:auto;max-width:100%;min-width:0;min-height:0;justify-self:center;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.92);box-shadow:inset 0 0 0 2px var(--s),0 0 3cqi -1cqi var(--s)}
+.hub6 span img.om{width:62%;height:62%;vertical-align:0}
+.ok{--s:#62C08A}.am{--s:#F5B94A}.rd{--s:#F87171}
+@media (prefers-reduced-motion:reduce){.h51 *,.s51 *{animation:none!important;transition:none!important}}
+`;
+const V51CSS = { toString: () => V51CSS_BODY + V51XCSS.join("") + (isSB() ? SB_CSS : "") };
+
+/* glass51 s1b: the six-card homes. Each tab step adds its cards after its marker line below (CARDS51.<tab>.push(...)), Now's status stickers to STATUS51 and each
+ * tab's summary line to SUM51. A tab draws hg-home51 only once its list has cards, so Raef's phone gets each tab when its step lands (Raef 27/10: "My phone first").
+ * A card: { id, kind: "pic"|"chart"|"full"|"photo", title, who: "all"|"raef"|"parents"|"nusrat" (default all), area: "money"|"house" (Nusrat gets no button there),
+ *   col: colour key when not the tab's own (V51COL), watch: [entity ids], read(h) -> null (dashed, no data yet) | {ans, sub, w, vis, ch, inner, bg, img, btn, hero},
+ *   act(h, d) -> {label, run: () => promise} for the card's own button (5-s undo), panel(h, d) -> {rows: [{t, v, act, pct, kind, run, go}], all: {label, go | run}} }.
+ * A panel may also give { hero: html (replaces the drawn hero, e.g. a timeline or floor plan), body: html (after the rows), wire(root, h) (hooks up its own
+ *   buttons after each draw; a change goes through HG.v51.act(label, run) so the 5-s undo bar shows first) }. Html is built with the kit (om/esc), never raw data.
+ * A tab's own CSS goes in V51XCSS.push(`...`) inside its block (classes prefixed with the tab, e.g. .now-tl); it reaches both the home and the panel.
+ * Rule 5 (real data only): read() returns null when its entity is missing; never an example number. */
+const CARDS51 = { now: [], plan: [], money: [], family: [], house: [], me: [] };
+/* SUMGO51: where a tab's summary line goes, the first thing that needs a look (Money -> Bills, House -> Devices, Me -> Alerts ...); filled below */
+const SUMGO51 = {}, SUM51 = {}, STATUS51 = [], V51XCSS = [];
+const v51Tab = (tab, h) => (CARDS51[tab] || []).some(c => !h || see51(h, c.who));   // review fix: with h, only cards this login sees count (Me is per person)
+const v51Any = () => Object.keys(CARDS51).some(k => CARDS51[k].length);
+/* glass51 cards: now */
+/* the Now home (plan glass51 s2-now): Weather · Next up (+ the living timeline) · Needs you · Dinner · House · Spend. Every reader returns null when its entity is missing (dashed card). */
+const NOW_CALS51 = [["calendar.family", "#7DD3FC"], ["calendar.raef", "#5EEAD4"], ["calendar.nusrat6202_gmail_com", "#F9A8D4"], ["calendar.birthdays", "#FBBF24"]];   // the v4 timeline's four calendars (hg_v2_build.py CALS)
+const NOW_ALIAS51 = { "N work": { title: "Nusrat at work", icon: "👩‍⚕️" } };
+const NOW51 = { ev: null, key: "", t: 0, busy: false, sub: false, din: null, dt: 0, dbusy: false };
+const nowCals_now51 = h => NOW_CALS51.filter(c => h.states[c[0]] && (c[0] !== "calendar.raef" || isParent(h)));
+const nowTouch_now51 = () => HGEL.forEach(el => { if (el.isConnected && el instanceof HgHome51 && el._c && el._c.tab === "now") el.touch(); });
+const t12_now51 = (ms, tz) => { const s = hm(new Date(ms), tz); return /:00 /.test(s) ? s.replace(":00", "") : s.replace(" ", ""); };   // "8 pm" or "10:40am"
+function load_now51(h) {   // the day's events, newest 5 min; one fetch for the whole tab
+  const key = (h.user && h.user.id) + "|" + ymd(new Date(), tzOf(h)); if (NOW51.key !== key) { NOW51.key = key; NOW51.ev = null; NOW51.t = 0; }
+  if (NOW51.busy || (NOW51.t && Date.now() - NOW51.t < 300000)) return;
+  NOW51.busy = true; const now = Date.now(), q = `start=${encodeURIComponent(new Date(now - 864e5).toISOString())}&end=${encodeURIComponent(new Date(now + 3 * 864e5).toISOString())}`;
+  Promise.all(nowCals_now51(h).map(c => Promise.resolve().then(() => h.callApi("GET", `calendars/${c[0]}?${q}`)).then(r => ({ ok: true, ev: (r || []).map(ev => Object.assign({ cal: { entity: c[0], color: c[1] } }, ev)) }), () => ({ ok: false, ev: [] }))))
+    .then(res => { if (res.some(x => x.ok)) NOW51.ev = res.flatMap(x => x.ev); }).catch(() => { /* stays dashed */ }).finally(() => { NOW51.t = Date.now(); NOW51.busy = false; nowTouch_now51(); });
+}
+function plan_now51(h) {   // null = no calendar to read · {loading} · {rows (the v4 timeline's own rows), nxt, cur}
+  if (!nowCals_now51(h).length) return null;
+  load_now51(h); if (!NOW51.ev) return NOW51.t ? null : { loading: true };
+  const rows = HgTimeline.prototype.rows.call({ _hass: h, _ev: NOW51.ev, _c: { aliases: NOW_ALIAS51 } }), nowMs = Date.now(), later = rows.filter(r => r.b >= 4 && r.b < 7);
+  return { rows, nowMs, nxt: later.find(r => r.t > nowMs) || null, cur: rows.find(r => r.b === 1.5) || null };
+}
+function tlHero_now51(h, n) {   // the living timeline: done · now (ring to the next event) · later · tomorrow
+  const tz = tzOf(h), R = n.rows, tm = r => r.t > 0 ? t12_now51(r.t, tz) : r.label;
+  const ln = (cls, t, i, ev, st) => `<div class="now-lt${cls ? " " + cls : ""}"><span class="now-tm">${om51(t)}</span>${i}<span class="now-ev">${om51(ev)}</span><span class="now-st">${om51(st || "")}</span></div>`, dot = "<i></i>";
+  const mins = n.nxt ? Math.max(0, Math.round((n.nxt.t - n.nowMs) / 60000)) : 0, inw = mins > 99 ? "in " + Math.round(mins / 60) + " h" : "in " + mins + " min";
+  const ring = `<i><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="8"/><circle cx="32" cy="32" r="26" fill="none" stroke="#FDBA74" stroke-width="8" stroke-linecap="round" stroke-dasharray="${n.nxt ? Math.round((1 - Math.min(mins, 180) / 180) * 163) : 163} 164" transform="rotate(-90 32 32)"/></svg></i>`;
+  const parts = { all: R.filter(r => r.b === 0).slice(0, 1).map(r => ln("", r.label, dot, r.icon + " " + r.title, "all day")), done: R.filter(r => r.b === 1).slice(-1).map(r => ln("now-done", tm(r), dot, r.icon + " " + r.title, "done")),
+    cur: R.filter(r => r.b === 1.5).slice(0, 1).map(r => ln("", tm(r), dot, r.icon + " " + r.title, "on now")),
+    now: [ln("now-now", "now", ring, n.nxt ? n.nxt.icon + " " + n.nxt.title + " " + inw : "Nothing else today", "")],
+    later: R.filter(r => r.b >= 4 && r.b < 7).slice(n.nxt ? 1 : 0, n.nxt ? 3 : 2).map(r => ln("", tm(r), dot, r.icon + " " + r.title, "")),
+    tmr: R.filter(r => r.b >= 7).slice(0, 1).map(r => ln("now-tmr", r.label, dot, r.icon + " " + r.title.replace(/ · .*$/, ""), "")) };
+  const order = ["all", "done", "cur", "now", "later", "tmr"], count = () => order.reduce((a, k) => a + parts[k].length, 0);
+  for (const k of ["tmr", "done", "all"]) if (count() > 6) parts[k] = [];
+  return `<div class="now-tl">${order.map(k => parts[k].join("")).join("")}</div>`;
+}
+function wx_now51(h) {   // sensor.lifeos_weather first, else the first weather.* entity
+  const st = h.states["sensor.lifeos_weather"], W = (st && st.attributes) || {}, nw = W.now || {}; let temp = nw.temp == null ? NaN : num(nw.temp, NaN), cond = nw.cond;
+  if (isNaN(temp)) { const e = Object.keys(h.states).find(k => k.startsWith("weather.")), a = e && h.states[e].attributes; if (a && a.temperature != null) { temp = num(a.temperature, NaN); cond = h.states[e].state; } }
+  const hr = hourOf(h); if ((hr < 6 || hr >= 19) && cond === "sunny") cond = "clear-night";
+  return isNaN(temp) ? null : { temp, cond, today: (W.daily || [])[0] || {}, tmr: (W.daily || [])[1] || null, hourly: W.hourly || [], kt: String(W.kids_tomorrow || "").trim() };
+}
+function din_now51(h) {   // tonight's dinner (cook day or leftovers day), same rule as the v4 Now tile
+  const t = ymd(new Date(), tzOf(h)); return (MPA(h).dinners || []).find(x => (x.cook === t || x.left === t) && x.status !== "suggested") || null; }
+function dinImg_now51(h, iso) {   // the Mealie photo the meals copy wrote into the night's description; null = the big OpenMoji plate
+  const now = Date.now();
+  if (h.callWS && !NOW51.dbusy && (!NOW51.dt || now - NOW51.dt > 600000)) { NOW51.dbusy = true; NOW51.dt = now;
+    Promise.resolve().then(() => h.callWS({ type: "todo/item/list", entity_id: "todo.dinner_plan" })).then(r => { const m = {};
+      for (const i of (r && r.items) || []) { const x = /\| img (\/api\/media\/recipes\/[\w-]+\/images\/[\w.-]+)/.exec(i.description || ""); if (x && i.due) m[String(i.due).slice(0, 10)] = x[1]; } NOW51.din = m; })
+      .catch(() => { /* the plate stays */ }).finally(() => { NOW51.dbusy = false; nowTouch_now51(); }); }
+  const p = (NOW51.din || {})[iso]; return p ? MEALIE_BASE + p : null; }
+/* review fix: PC admin asks (ask:..., noSwipe/noBulk) never get a one-tap button on the card or panel; they open the Needs page, which shows the exact command and the undo first */
+const oneTap_now51 = x => !!x.yes && !x.noSwipe && !x.noBulk && !String(x.key || "").startsWith("ask:");
+async function runNeed_now51(h, x) {   // the same call Appr.commit makes for a yes
+  const a = x.yes; if (a.fn) a.fn(); else { for (const p of a.pre || []) { const [pd, ps] = p.s.split("."); await h.callService(pd, ps, p.d); } const [d, s] = a.s.split("."); await h.callService(d, s, a.d); }
+  Appr.gone.add(x.key); Appr.emit(); }
+function house_now51(h) {
+  const L = lightsOf(h), on = L.filter(x => x.on), g = ST(h, GARAGE), hs = ST(h, HEATER), it = insideOf(h);
+  if (!L.length && g == null && hs == null && it == null) return null;
+  const gOpen = g === "on", heat = hs && hs !== "unavailable" && hs !== "unknown" ? (hs === "off" ? "Off" : "On") : "–";
+  return { L, on, gOpen, garage: g === "on" ? "Open" : g === "off" ? "Shut" : "–", heat, temp: it == null || isNaN(it) ? "–" : Math.round(it) + "°", bad: gOpen || hs === "unavailable" };
+}
+const fp_now51 = h => `<svg class="now-fp" viewBox="0 0 400 202" role="img" aria-label="Floor plan">${V4ROOMS.map(([n, x, y, w, ht]) => { const r = housePlan4(h, () => "").find(q => q[0] === n) || [n, null, "", false], nd = r[1] == null;
+  return `<g><rect x="${x}" y="${y}" width="${w}" height="${ht}" rx="10" class="${r[3] ? "lit" : nd ? "no" : ""}"/><text x="${x + 10}" y="${y + (ht < 30 ? 15 : 19)}">${esc(n)}</text>${ht > 40 ? `<text class="t" x="${x + 10}" y="${y + ht - 10}"${nd ? ' style="font-size:12px"' : ""}>${nd ? "no sensor" : Math.round(r[1]) + "°"}</text>` : ""}${r[3] ? `<circle cx="${x + w - 12}" cy="${y + ht / 2}" r="5"/>` : ""}</g>`; }).join("")}</svg>`;
+V51XCSS.push(`
+.now-tl{display:flex;flex-direction:column;position:relative;padding-left:1cqi}
+.now-tl::before{content:"";position:absolute;left:24.6cqi;top:4cqi;bottom:4cqi;width:.8cqi;background:rgba(255,255,255,.22);border-radius:1cqi}
+.now-lt{display:grid;grid-template-columns:18cqi 8cqi minmax(0,1fr) auto;align-items:center;gap:2cqi;min-height:max(40px,11cqi);font-size:max(14px,4.2cqi)}
+.now-tm{color:#C4C9D2;text-align:right;font-size:max(12px,3.6cqi);white-space:nowrap}
+.now-lt i{width:4cqi;height:4cqi;border-radius:50%;background:#fff;justify-self:center;position:relative;z-index:1}
+.now-ev{min-width:0;overflow-wrap:anywhere;line-height:1.2}   /* go-live 27/10: real dinner names wrap in the timeline, never cut */
+.now-st{color:#C4C9D2;font-size:max(12px,3.6cqi);white-space:nowrap}
+.now-done{opacity:.6}.now-tmr .now-ev{color:#D7DBE2}
+.now-now{background:rgba(253,186,116,.14);border-radius:3cqi;min-height:max(52px,14cqi)}
+.now-now .now-tm{color:#FDBA74;font-weight:600}.now-now i{width:8cqi;height:8cqi;background:none}.now-now i svg{width:100%;height:100%}.now-now .now-ev{font-weight:600}
+.now-fp{width:100%;height:auto;display:block}
+.now-fp rect{fill:rgba(255,255,255,.08);stroke:rgba(255,255,255,.5);stroke-width:1.4}
+.now-fp rect.lit{fill:rgba(253,224,71,.26);stroke:#FDE68A}.now-fp rect.no{stroke-dasharray:4 3;fill:none}
+.now-fp text{fill:#fff;font:600 14px Lexend,sans-serif}.now-fp text.t{font-size:15px;fill:rgba(255,255,255,.85)}
+.now-fp circle{fill:#FDE047}
+`);
+CARDS51.now.push({ id: "weather", kind: "photo", title: "🌤️ Weather", col: "weather", watch: ["sensor.lifeos_weather", "weather.*"],
+    read: h => { const w = wx_now51(h); if (!w) return null; const p = num(w.today.p), hr = hourOf(h), rain = w.hourly.find(x => num(x.h) >= hr && num(x.p) >= 50), hi = w.today.hi, lo = w.today.lo;
+      return { ans: Math.round(w.temp) + "°", bg: "sky", img: V4SKYIMG + v4skyPic({ c: w.cond, rain: p }) + ".jpg",
+        sub: rain ? wEmo("rainy", 100) + " " + fmtH(rain.h) : hi != null && lo != null ? wEmo(w.cond, p) + " " + Math.round(hi) + "°/" + Math.round(lo) + "°" : wEmo(w.cond, p) + " " + (WLBL[w.cond] || "") }; },
+    panel: h => { const w = wx_now51(h), hr = hourOf(h), rows = [];
+      if (w) { w.hourly.filter(x => num(x.h) >= hr).slice(0, 3).forEach(x => rows.push({ t: wEmo(x.c, x.p) + " " + fmtH(x.h), v: Math.round(num(x.t)) + "° · " + Math.round(num(x.p)) + "%", go: "/hg-now/weather" }));
+        if (w.tmr && w.tmr.hi != null && w.tmr.lo != null) rows.push({ t: wEmo(w.tmr.c, w.tmr.p) + " Tomorrow", v: Math.round(num(w.tmr.hi)) + "° / " + Math.round(num(w.tmr.lo)) + "°", go: "/hg-now/weather" });
+        if (w.kt) rows.push({ t: "👕 Girls tomorrow", v: w.kt, go: "/hg-family/family" }); }
+      return { rows, all: { label: "Full forecast", go: "/hg-now/weather" } }; } },
+  { id: "nextup", kind: "pic", title: "⏰ Next up", col: "plan", watch: [...NOW_CALS51.map(c => c[0]), "sensor.bins_next_days", "sensor.bins_next_types", "input_boolean.bins_out", "sensor.lifeos_mealplan"],
+    read: h => { const n = plan_now51(h); if (!n) return null; if (n.loading) return { ans: "…", sub: "loading", vis: ring51(null, "") };
+      if (!n.nxt) return { ans: "Free", sub: n.cur ? "after " + n.cur.title : "nothing else today", vis: ring51(1, om51("✅")) };
+      const tz = tzOf(h), m = Math.max(0, Math.round((n.nxt.t - n.nowMs) / 60000)), big = m > 99 ? Math.round(m / 60) + "h" : String(m), ans = t12_now51(n.nxt.t, tz);
+      return { ans, w: ans.length > 5, sub: n.nxt.icon + " " + n.nxt.title, vis: ring51(1 - Math.min(m, 180) / 180, `<b class="rn">${esc(big)}</b>`) }; },
+    panel: h => { const n = plan_now51(h); if (!n || n.loading) return { rows: [], all: { label: "Open calendar", go: "/hg-plan/calendar" } };
+      const tz = tzOf(h), up = n.rows.filter(r => r.b >= 4 && r.b < 7 && r.t > n.nowMs).slice(1, 3).map(r => ({ t: r.icon + " " + r.title, v: t12_now51(r.t, tz), go: "/hg-plan/calendar" })), tm = n.rows.filter(r => r.b >= 7).length;
+      const d0 = ymd(new Date(), tz), d1 = ymd(new Date(Date.now() + 864e5), tz), undo = lifeHook(h, "life_undo");   // 📌 events the life sync added (as the v4 timeline): take one off, 5-s undo first
+      const pins = lifePins(h).filter(p => p.title && (p.date === d0 || p.date === d1)).slice(0, 2).map(p => undo ? { t: "📌 " + p.title, act: "Take off", label: "Taking off: " + p.title, run: h2 => h2.callService("script", "life_undo", { id: p.id }), go: "/hg-plan/calendar" } : { t: "📌 " + p.title, v: "life sync", go: "/hg-plan/calendar" });
+      return { hero: tlHero_now51(h, n), rows: pins.concat(up).slice(0, 3).concat(tm ? [{ t: "📅 Tomorrow", v: tm + (tm === 1 ? " thing" : " things"), go: "/hg-plan/calendar" }] : []), all: { label: "Open calendar", go: "/hg-plan/calendar" } }; } },
+  { id: "needs", kind: "pic", title: "🙋 Needs you", col: "act", watch: ["sensor.lifeos_noteboard", "sensor.lifeos_reports", "sensor.lifeos_mealplan", "input_text.reward_req_aleenah", "input_text.reward_req_raniyah", "sensor.glass_alert_log", "sensor.lifeos_money", "sensor.ranr_asks"],
+    read: h => { if (!["sensor.lifeos_reports", "sensor.lifeos_mealplan", "input_text.reward_req_aleenah", "input_text.reward_req_raniyah"].some(e => h.states[e])) return null;
+      if (!NOW51.sub) { NOW51.sub = true; Appr.sub(nowTouch_now51); }   // a tap (here or on the Needs page) redraws this card
+      const items = Appr.items(h).filter(x => !x.askBusy), yes = needYesN(items), apps = items.filter(isYesItem);   // needsone-fix 13/11: with approvals the button and icon are an approval's, never a reminder's
+      const top = (yes ? apps.find(oneTap_now51) : items.find(oneTap_now51)) || null, lead = yes ? apps[0] : items[0];   // needsone 13/11: the card shows the same one number as the Now badge (approvals); with no approval, the reminder count is never hidden
+      return items.length ? { ans: String(yes || items.length), sub: yes ? "waiting" : items.length === 1 ? "reminder" : "reminders", vis: om51(lead.icon), btn: top ? top.yesWord : null, top } : { ans: "0", sub: "all clear", vis: om51("✅") }; },
+    act: (h, d) => d && d.top ? { label: d.top.yesWord + ": " + d.top.title, run: () => runNeed_now51(h, d.top) } : null,
+    panel: h => { const R = redOf("now", h); return { rows: Appr.items(h).filter(x => !x.askBusy).slice(0, 3).map(x => { const mh = x.lk === "money" || x.lk === "house" ? x.lk : undefined, t = x.icon + " " + x.title, red = redHas(R, x.key);
+        return oneTap_now51(x) ? { t, red, act: x.yesWord, kind: mh, label: x.yesWord + ": " + x.title, run: () => runNeed_now51(h, x) } : { t, red, go: x.go || "/hg-now/needs" }; }), all: { label: "See all", go: "/hg-now/needs" } }; } },
+  { id: "dinner", kind: "photo", title: "🍽️ Dinner tonight", col: "plan", watch: ["sensor.lifeos_mealplan"],
+    read: h => { if (!h.states["sensor.lifeos_mealplan"]) return null; const d = din_now51(h); if (!d) return { ans: "No plan", sub: "no dinner yet", bg: "food" };
+      const name = String(d.name).replace(/\s*\([^)]*\)/g, "").trim(), seg = name.split(/,| with | & /)[0].trim(), ans = seg.length > 9 ? seg.split(" ")[0] : seg, left = d.left === ymd(new Date(), tzOf(h)) && d.cook !== d.left;
+      return { ans, w: true, bg: "food", img: dinImg_now51(h, d.cook), sub: left ? "🥡 leftovers" : d.mins ? "🔪 " + d.mins + " min" : (d.emoji || "🍽️") + " tonight", full: name }; },
+    panel: (h, d) => { const t = ymd(new Date(), tzOf(h)), din = din_now51(h), tm = (MPA(h).dinners || []).find(x => x.cook === ymd(new Date(Date.now() + 864e5), tzOf(h)) && x.status !== "suggested"), rows = [];
+      if (din) rows.push({ t: "🔪 Cooking time", v: din.mins ? din.mins + " min" : "–", go: "/hg-plan/meals" }); /* not /cooking: that page shows whatever meal_view last held */ rows.push({ t: "📖 Recipe", v: "Open", go: "/hg-plan/recipe" });
+      if (tm) rows.push({ t: "📅 Tomorrow", v: String(tm.name).replace(/\s*\([^)]*\)/g, "").split(",")[0], go: "/hg-plan/meals" });
+      return { hero: d ? hero51({ tab: "now", kind: "photo", title: "Dinner tonight" }, Object.assign({}, d, { ans: d.full || d.ans })) : undefined, rows, all: { label: "Open meals", go: "/hg-plan/meals" } }; } },
+  { id: "house", kind: "full", title: "🏠 House", area: "house", col: "house", watch: ["light.*", "climate.bedroom_kogan_smarthometm_premium_oil_heater", "binary_sensor.garage_roller_door_contact", "sensor.living_area_temperature_temperature", "sensor.lifeos_weather"],
+    read: h => { const s = house_now51(h); if (!s) return null;
+      return { ans: s.bad ? "Check" : "All OK", sub: s.on.length + (s.on.length === 1 ? " light on" : " lights on"),
+        inner: `<div class="hc"><b>${om51(s.bad ? "Check" : "All OK")}</b><div class="inst2">${[["💡", s.on.length + " on"], ["🔥", s.heat], ["🚗", s.garage], ["🌡️", s.temp]].map(([e, v]) => `<span>${om51(e)}<b>${esc(v)}</b></span>`).join("")}</div></div>` }; },
+    panel: h => { const s = house_now51(h); if (!s) return { rows: [] };
+      return { hero: fp_now51(h), rows: [{ t: "💡 Lights · " + s.on.length + " on", act: s.on.length ? "All off" : null, kind: "house", label: "All lights off", run: () => h.callService("light", "turn_off", { entity_id: s.on.map(x => x.e) }), go: "/hg-house/lights" },
+        { t: "🔥 Heater", v: s.heat.toLowerCase(), go: "/hg-house/climate" }, { t: "🚗 Garage", v: s.garage.toLowerCase(), go: "/hg-house/security" }, { t: "🌡️ Inside", v: s.temp, go: "/hg-house/climate" }], all: { label: "Open House", go: "/hg-house/house" } }; } },
+  { id: "spend", kind: "pic", title: "💵 Spend", area: "money", col: "money", watch: ["sensor.lifeos_afford"],
+    read: h => { const s = h.states["sensor.lifeos_afford"], A = (s && s.attributes) || {}; if (!s || A.free_now == null) return null; const free = num(A.free_now), tot = num(A.avail_total, NaN), wd = String(A.payday_label || "").split(" ")[0];
+      return { ans: (free < 0 ? "−" : "") + $0(free), w: Math.abs(free) >= 10000, sub: wd ? "📅 Payday " + wd : "📅 free now", vis: ring51(tot > 0 ? Math.max(0, Math.min(1, free / tot)) : null, om51("💵")) }; },
+    panel: h => { const A = (h.states["sensor.lifeos_afford"] || {}).attributes || {}, due = (A.due || []).slice(0, 2);
+      const M0 = v => v != null && v !== "" && !isNaN(+v) ? $0(num(v)) : "–";   // missing = a dash, never "$0" (same != null guards as Money › Spend)
+      return { rows: [{ t: "🧾 Bills before payday", v: M0(A.due_total), go: "/hg-money/bills" }, { t: "🛟 Buffer kept", v: M0(A.buffer), go: "/hg-money/afford" }, { t: "💳 In the account", v: M0(A.avail_total), go: "/hg-money/afford" }]
+        .concat(due.map(b => ({ t: "📅 " + b.n, v: dayLbl(b.d) + " " + $0(num(b.v)), go: "/hg-money/bills" }))), all: { label: "Open Money", go: "/hg-money/money" } }; } });
+{ const bs = (h, e) => !h.states[e] ? "am" : Math.max(0, num(ST(h, e))) > 0 ? "am" : "ok", mp = s => s === "bad" ? "rd" : s === "ok" ? "ok" : "am";   // a sensor we cannot read is amber ("have a look"), never a fake green
+  STATUS51.push({ e: "💰", title: "Money", watch: ["sensor.hg_badge_money", "sensor.life_raef_admin", "sensor.life_nusrat_admin"], st: h => mp(lifeMoneySt(h, short_money51(h) || ((AT(h, "sensor.lifeos_money", "pay") || {}).late || []).length ? "bad" : !h.states["sensor.hg_badge_money"] ? "off" : Math.max(0, num(ST(h, "sensor.hg_badge_money"))) > 0 ? "soon" : "ok")), href: "/hg-money/money" },
+    { e: "📅", title: "Plan", watch: ["binary_sensor.hg_badge_plan"], st: h => !h.states["binary_sensor.hg_badge_plan"] ? "am" : ST(h, "binary_sensor.hg_badge_plan") === "on" ? "am" : "ok", href: "/hg-plan/plan" },
+    { e: "👨‍👩‍👧", title: "Family", watch: ["sensor.hg_badge_family"], st: h => bs(h, "sensor.hg_badge_family"), href: "/hg-family/family" },
+    { e: "🏠", title: "House", watch: ["sensor.hg_badge_house"], st: h => bs(h, "sensor.hg_badge_house"), href: "/hg-house/house" },
+    { e: "🚗", title: "Garage", watch: ["binary_sensor.garage_roller_door_contact"], st: h => { const g = ST(h, "binary_sensor.garage_roller_door_contact"); return g === "on" ? "rd" : g === "off" ? "ok" : "am"; }, href: "/hg-house/security" },
+    { e: "🗑️", title: "Bins", watch: ["sensor.bins_next_days", "input_boolean.bins_out"], st: h => !h.states["sensor.bins_next_days"] ? "am" : ST(h, "input_boolean.bins_out") === "on" ? "ok" : num(ST(h, "sensor.bins_next_days"), 99) <= 1 ? "am" : "ok", href: "/hg-plan/plan" }); }
+/* glass51 cards: plan */
+/* The Plan home (glass51 s3-plan, Raef 27/10): Next up · Dinner tonight · Shopping · Lists · Ideas · This week. Calendar events and to-do items are fetched in the
+ * background (cache PL51, redrawn when they land); everything else reads the states. Helpers end in _plan51. Pantry, Recipes, Board and More are not cards: the ⋯ More
+ * panel lists them (viewsOf). Nusrat: Raef's calendar and his events are never read for her. */
+const PL51 = { cal: null, calKey: "", calT: 0, calBusy: false, lst: {}, lstBusy: {} };
+const touch_plan51 = () => { try { HGEL.forEach(el => { if (el.isConnected && el.localName === "hg-home51") el.touch(); }); } catch (e) { /* nothing to redraw */ } };
+const CALS_plan51 = [{ entity: "calendar.family", color: "#7DD3FC", name: "Family" }, { entity: "calendar.raef", color: "#5EEAD4", name: "Raef" },
+  { entity: "calendar.nusrat6202_gmail_com", color: "#F9A8D4", name: "Nusrat" }, { entity: "calendar.birthdays", color: "#FBBF24", name: "Birthdays" }];
+const AL_plan51 = { "N work": { title: "Nusrat at work", icon: "👩‍⚕️" } };
+const calsOf_plan51 = h => CALS_plan51.filter(c => c.entity !== "calendar.raef" || isParent(h));   // 31/10: work + appointment titles are shared between the two parents (never fetched for anyone else)
+const calKey_plan51 = h => (isParent(h) ? "p" : "n") + ymd(new Date(), tzOf(h)) + calsOf_plan51(h).map(c => { const s = h.states[c.entity], a = (s && s.attributes) || {}; return s ? s.state + "|" + (a.message || "") + "|" + (a.start_time || "") : ""; }).join(";");
+function calLoad_plan51(h) {
+  const P = PL51, key = calKey_plan51(h); if (P.calBusy || (P.cal && P.calKey === key && Date.now() - P.calT < 120000)) return;
+  P.calBusy = true; const tz = tzOf(h), t0 = ymd(new Date(), tz), cals = calsOf_plan51(h), q = `start=${encodeURIComponent(addD(t0, -1) + "T12:00:00Z")}&end=${encodeURIComponent(addD(t0, 5) + "T12:00:00Z")}`; let fails = 0;
+  Promise.all(cals.map(c => Promise.resolve().then(() => h.callApi("GET", `calendars/${c.entity}?${q}`)).then(r => (r || []).map(ev => Object.assign({ cal: c }, ev)), () => { fails++; return []; })))
+    .then(res => { const seen = new Set(), out = []; for (const ev of res.flat()) { const n = normEv(ev, tz, AL_plan51); if (!n) continue; const k = n.raw + "|" + (n.allDay ? n.d0 : +n.s); if (seen.has(k)) continue; seen.add(k); out.push(n); }
+      P.cal = fails === cals.length ? { err: true } : { ev: out }; })
+    .catch(() => { P.cal = { err: true }; }).finally(() => { P.calKey = key; P.calT = Date.now(); P.calBusy = false; touch_plan51(); });
+}
+/* undefined = still loading, null = no calendar answered, else the normalised events (today to +4 days) */
+const calEv_plan51 = h => { calLoad_plan51(h); const P = PL51; if (!P.cal || P.calKey[0] !== (isParent(h) ? "p" : "n")) return undefined; return P.cal.err ? null : P.cal.ev; };
+/* to-do items of one list (todo/item/list), refetched when its state changes or after 2 minutes. undefined = loading, null = failed */
+function todo_plan51(h, e) {
+  const P = PL51, s = h.states[e]; if (!s) return undefined; const sig = s.state + "|" + (s.last_updated || ""), hit = P.lst[e];
+  if (!P.lstBusy[e] && (!hit || hit.sig !== sig || Date.now() - hit.t > 120000)) { P.lstBusy[e] = 1;
+    Promise.resolve().then(() => h.callWS({ type: "todo/item/list", entity_id: e })).then(r => { P.lst[e] = { sig, t: Date.now(), items: (r && r.items) || [] }; }, () => { P.lst[e] = { sig, t: Date.now(), items: null }; })
+      .finally(() => { P.lstBusy[e] = 0; touch_plan51(); }); }
+  return hit ? hit.items : undefined;
+}
+const EMO_plan51 = [[/swim/i, "🏊"], [/phone|call/i, "📞"], [/wax|beauty|hair|nail|salon/i, "💅"], [/birthday|party/i, "🎂"], [/doctor|psych|dentist|\bgp\b|clinic|hospital|physio|medical|vacc/i, "🩺"],
+  [/school|uni\b|class|excursion|assembly/i, "🎒"], [/lunch|dinner|breakfast|brunch|cafe|restaurant|\d\/\d\s*$|leftover/i, "🍽️"], [/flight|airport|trip|holiday/i, "✈️"], [/work|shift/i, "💼"], [/sport|soccer|gym|dance|\brun\b/i, "🏃"]];
+const emo_plan51 = t => { for (const [re, e] of EMO_plan51) if (re.test(t)) return e; return "🗓️"; };   // one fixed set of pictures, whatever the calendar title holds
+const cut_plan51 = (s, n) => { s = String(s == null ? "" : s).trim(); return s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s; };
+/* 01/11 go-live gate: an all-caps calendar title ("SWIMMING") is ~25% wider than the same word in lower case and was cut 14 px on the 360 px Next up card (the answer cannot go under 28 px). A shouted word of 5+ letters is shown as a normal word ("Swimming"); short ones (NSW, BBQ, ICU) stay as typed. */
+const calm_plan51 = w => /[a-z]/.test(w) ? w : w.replace(/\p{L}{5,}/gu, x => x[0] + x.slice(1).toLowerCase());
+const word_plan51 = (s, n) => { const w = String(s || "").replace(/\s*\([^)]*\)/g, "").trim().split(/\s+/).map(calm_plan51); let out = w[0] || ""; for (let i = 1; i < w.length && (out + " " + w[i]).length <= n; i++) out += " " + w[i]; return out.length > n ? out.slice(0, n - 1) + "…" : out; };
+const dish_plan51 = s => String(s || "").split(/,|\s&\s|\sand\s|\swith\s|\s\+\s/i)[0];
+const hmp_plan51 = (d, tz) => { const p = hm(d, tz).split(" "); return [p[0], p[1] || ""]; };   // ["10:40", "am"]
+const itemEmo_plan51 = t => /\beggs?\b/i.test(t) ? "🥚" : /\bmilk\b/i.test(t) ? "🥛" : aisle(t)[0];
+const evsOn_plan51 = (evs, d) => evs.filter(n => onDay(n, d)).sort((a, b) => (a.allDay ? 0 : 1) - (b.allDay ? 0 : 1) || (a.allDay ? 0 : a.s - b.s) || String(a.text).localeCompare(String(b.text)));
+/* today and the next four days, split into done / now / still to come */
+function day_plan51(h) {
+  const evs = calEv_plan51(h); if (evs === undefined) return { st: "load" }; if (!evs) return { st: "err" };
+  const tz = tzOf(h), nowD = new Date(), now = +nowD, today = ymd(nowD, tz), days = [0, 1, 2, 3, 4].map(i => addD(today, i)), by = days.map(d => evsOn_plan51(evs, d));
+  const timed = by[0].filter(n => !n.allDay), allday = by[0].filter(n => n.allDay), cur = timed.find(n => +n.s <= now && now < +n.e) || null;
+  return { st: "ok", tz, now, today, days, by, allday, timed, cur, done: timed.filter(n => +n.e <= now && n !== cur), up: timed.filter(n => +n.s > now) };
+}
+/* the living timeline: what is done, what is on now (a ring), what is next, then the next days */
+function tl_plan51(D) {
+  const tz = D.tz, row = (cls, tm, st, e, text, ring) => `<div class="plan-lt ${cls}"><span class="tm">${esc(tm)}</span><i>${ring || ""}</i><span class="ev">${om51(e + " " + cut_plan51(text, 16))}</span><span class="st">${esc(st)}</span></div>`;
+  const rg = p => `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="8"/><circle cx="32" cy="32" r="26" fill="none" stroke="#FDBA74" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(Math.max(0, Math.min(1, p)) * 163).toFixed(0)} 164" transform="rotate(-90 32 32)"/></svg>`;
+  const out = [], lastDone = D.done[D.done.length - 1];
+  if (D.allday[0]) out.push(row("", "Today", "all day", emo_plan51(D.allday[0].text), D.allday[0].text));
+  if (lastDone) { const p = hmp_plan51(lastDone.s, tz); out.push(row("done", p[0], "done", emo_plan51(lastDone.text), lastDone.text)); }
+  if (D.cur) out.push(row("now", "now", "until " + hmp_plan51(D.cur.e, tz).join(""), emo_plan51(D.cur.text), D.cur.text, rg((D.now - +D.cur.s) / Math.max(1, +D.cur.e - +D.cur.s))));
+  else if (D.up[0]) { const m = Math.max(1, Math.round((+D.up[0].s - D.now) / 60000)); out.push(row("now", "now", hmp_plan51(D.up[0].s, tz).join(""), emo_plan51(D.up[0].text), D.up[0].text + (m < 100 ? " in " + m + " min" : ""), rg(1 - m / 120))); }
+  for (const n of D.up.slice(D.cur ? 0 : 1, 3)) { const p = hmp_plan51(n.s, tz); out.push(row("", p[0], p[1], emo_plan51(n.text), n.text)); }
+  for (let i = 1; i < D.days.length && out.length < 6; i++) { const n = D.by[i][0]; if (n) out.push(row("", wd(D.days[i]), n.allDay ? "all day" : hmp_plan51(n.s, tz).join(""), emo_plan51(n.text), n.text)); }
+  return out.length ? `<div class="plan-ltl">${out.slice(0, 6).join("")}</div>` : `<div class="hero"><div class="ht"><b>Clear</b><span>nothing planned</span></div></div>`;
+}
+const MPD_plan51 = h => { const tz = tzOf(h), today = ymd(new Date(), tz), ds = MPA(h).dinners || [], d = ds.find(x => x.cook === today) || ds.find(x => x.left === today) || null; return { tz, today, ds, d, left: !!d && d.cook !== today }; };
+const lists_plan51 = h => isRaef(h) ? [["todo.shopping_list_2", "🛒", "Coles", "coles"], ["todo.my_tasks", "📝", "Mine", "mine"], ["todo.nusrat_alam_s_list", "💗", "Nusrat", "nusrat"]]
+  : [["todo.shopping_list_2", "🛒", "Coles", "coles"], ["todo.nusrat_alam_s_list", "💗", "Mine", "mine"]];
+const pct_plan51 = it => { if (!it || !it.length) return null; const dn = it.filter(i => i.status === "completed").length; return dn === it.length ? 0 : Math.round(dn / it.length * 100); };
+/* a spark line over the next seven days, labelled with the real day letters (the kit's spark labels look back from today) */
+const wk_plan51 = (vals, days, today) => { const v = vals.map(Number), mx = Math.max(...v), mn = Math.min(...v), span = (mx - mn) || 1, xs = v.map((n, i) => [i * (100 / (v.length - 1)), 28 - ((n - mn) / span) * 24]);
+  const d = xs.map(([x, y], i) => (i ? "L" : "M") + x.toFixed(1) + " " + y.toFixed(1)).join(" "), last = xs[xs.length - 1];
+  return `<div class="sp"><svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path class="ar" d="${d} L100 30 L0 30 Z"/><path d="${d}"/></svg><i class="dot" style="top:${(last[1] / 30 * 100).toFixed(1)}%"></i></div>`
+    + `<div class="days">${days.map(x => `<span class="${x === today ? "td" : ""}">${esc(x === today ? "Today" : new Date(x + "T12:00:00Z").toLocaleDateString("en-AU", { weekday: "narrow", timeZone: "UTC" }))}</span>`).join("")}</div>`; };
+function week_plan51(h) {
+  const s = h.states["sensor.lifeos_weekahead"]; if (!s) return null; const A = s.attributes || {}; if (!A.from) return null;
+  const tz = tzOf(h), today = ymd(new Date(), tz), days = Array.from({ length: 7 }, (_, i) => addD(String(A.from).slice(0, 10), i));
+  const bills = (A.bills || []).filter(e => (!e.k || ["bill", "afterpay", "fixed"].includes(e.k)) && !e.paid).filter((b, i, a) => a.findIndex(c => c.d === b.d && c.v === b.v && String(c.n || "").toLowerCase().slice(0, 6) === String(b.n || "").toLowerCase().slice(0, 6)) === i);
+  const evs = (A.events || []).filter(e => isParent(h) || e.who !== "raef"), items = d => [...evs.filter(x => x.d === d).map(x => ({ e: "🗓️", n: x.n })), ...bills.filter(x => x.d === d).map(x => ({ e: "💳", n: x.n })), ...(A.school || []).filter(x => x.d === d).map(x => ({ e: "🎒", n: x.title }))];
+  const cnt = days.map(d => items(d).length), ahead = days.filter(d => d >= today), tot = ahead.reduce((a, d) => a + cnt[days.indexOf(d)], 0), mx = Math.max(0, ...ahead.map(d => cnt[days.indexOf(d)])), top = ahead.find(d => cnt[days.indexOf(d)] === mx);
+  if (!ahead.length) return null;   // review fix: a week-ahead older than a week is stale = dashed, never "Clear"
+  return { days, today, cnt, items, tot, mx, top, tz };
+}
+/* 09/11 plan life L7: drive time to the next event with a place (life_travel.py -> sensor.life_<who>_travel, Waze, only while that person is away from home; start_ms ties it to the event) */
+const trav_plan51 = (h, n) => { const t = lifeEnt4(h, isRaef(h) ? "raef" : "nusrat", "travel"), a = (t && t.attributes) || {}, m = t ? num(t.state, NaN) : NaN;
+  return n && !isNaN(m) && Math.abs(num(a.start_ms, 0) - +n.s) < 60000 ? "🚗 " + Math.round(m) + " min" + (a.leave_by ? " · leave " + a.leave_by : "") : ""; };
+CARDS51.plan.push(
+  { id: "next", kind: "pic", title: "📅 Next up", watch: ["calendar.family", "calendar.raef", "calendar.nusrat6202_gmail_com", "calendar.birthdays", "sensor.life_raef_travel", "sensor.life_nusrat_travel"],
+    read: h => { const D = day_plan51(h); if (D.st === "err") return null; if (D.st === "load") return { ans: "…", sub: "loading", vis: calt51("…", "🗓️") };
+      const tz = D.tz, mk = (n, top, sub) => ({ ans: word_plan51(n.text, 24), w: n.text.length > 5, sub, vis: calt51(top, emo_plan51(n.text)) });
+      if (D.cur) return mk(D.cur, "now", "until " + hmp_plan51(D.cur.e, tz).join(""));
+      if (D.up[0]) { const more = D.up.length - 1 + D.allday.length; return mk(D.up[0], hmp_plan51(D.up[0].s, tz).join(""), trav_plan51(h, D.up[0]) || (more ? "+" + more + " more" : "that is all")); }
+      if (D.allday[0]) return mk(D.allday[0], "Today", D.allday.length > 1 ? "+" + (D.allday.length - 1) + " more" : "all day");
+      for (let i = 1; i < D.days.length; i++) { const n = D.by[i][0]; if (n) return mk(n, wd(D.days[i]), (i === 1 ? "tomorrow" : "on " + wd(D.days[i])) + (n.allDay ? "" : " " + hmp_plan51(n.s, tz).join(""))); }
+      return { ans: "Clear", sub: "nothing planned", vis: calt51("Free", "🗓️") }; },
+    panel: (h, d) => { const D = day_plan51(h), all = { label: "Open calendar", go: "/hg-plan/calendar" }; if (D.st !== "ok") return { rows: [], all };
+      const rows = []; for (let i = 1; i < D.days.length && rows.length < 3; i++) { const n = D.by[i].length; if (n) rows.push({ t: "📅 " + (i === 1 ? "Tomorrow" : wd(D.days[i])), v: n + (n === 1 ? " thing" : " things"), go: "/hg-plan/calendar" }); }   // 31/10: the calendar page has no day option, so a day row opens the page
+      if (!rows.length) rows.push({ t: "📅 Nothing else this week", go: "/hg-plan/calendar" }); rows.push({ t: "➕ Add a plan", go: "/hg-plan/calendar" });
+      return { hero: tl_plan51(D), rows, all }; } },
+  { id: "dinner", kind: "photo", title: "🍽️ Dinner tonight", watch: ["sensor.lifeos_mealplan", "todo.dinner_plan"],
+    read: h => { if (!h.states["sensor.lifeos_mealplan"]) return null; const M = MPD_plan51(h);
+      if (!M.d) return { bg: "food", ans: "Nothing", w: 1, sub: "planned tonight" };
+      const it = todo_plan51(h, "todo.dinner_plan"), hit = (it || []).map(i => ({ r: /\| img (\/api\/media\/recipes\/[\w-]+\/images\/[\w.-]+)/.exec(i.description || ""), due: String(i.due || "").slice(0, 10) })).find(x => x.r && x.due === M.d.cook);
+      return { bg: "food", ans: word_plan51(dish_plan51(M.d.name), 8), w: 1, sub: M.left ? "🍲 leftovers" : M.d.mins ? "⏱️ " + M.d.mins + " min" : "🍽️ tonight", img: hit ? MEALIE_BASE + hit.r[1] : "", full: String(M.d.name).replace(/\s*\([^)]*\)/g, "") }; },
+    panel: (h, d) => { const M = MPD_plan51(h), rows = [], go = "/hg-plan/meals";
+      if (M.d && d && d.full && d.full !== d.ans) rows.push({ t: "🍽️ " + cut_plan51(d.full, 24), go });
+      for (let i = 1; i < 7 && rows.length < 4; i++) { const day = addD(M.today, i), x = M.ds.find(z => z.cook === day), l = !x && M.ds.find(z => z.left === day);
+        if (x || l) rows.push({ t: i === 1 ? "Tomorrow" : wd(day), v: x ? cut_plan51(dish_plan51(x.name).replace(/\s*\([^)]*\)/g, ""), 14) : "leftovers", go }); }   // 31/10: a dinner row opens Meals (plain navigation: opening a recipe would reset the cook's live step)
+      if (!rows.length) rows.push({ t: "🍽️ Nothing planned yet", go }); return { rows, all: { label: "Open the week", go } }; } },
+  { id: "shop", kind: "pic", title: "🛒 Shopping", watch: ["todo.shopping_list_2"],
+    read: h => { const s = h.states["todo.shopping_list_2"]; if (!s || s.state === "unavailable") return null; const n = num(s.state), open = (todo_plan51(h, "todo.shopping_list_2") || []).filter(i => i.status !== "completed"), pics = open.slice(0, 3).map(i => itemEmo_plan51(i.summary));
+      return { ans: String(n), vis: om51("🛒"), sub: !n ? "nothing to buy" : pics.length ? pics.join(" ") + (n > pics.length ? " +" + (n - pics.length) : "") : "to buy" }; },
+    panel: (h, d) => { const e = "todo.shopping_list_2", n = num((h.states[e] || {}).state), open = (todo_plan51(h, e) || []).filter(i => i.status !== "completed"), all = { label: n ? "See all " + n : "Open lists", go: "/hg-plan/lists" };
+      if (!open.length) return { rows: [{ t: n ? "🛒 " + n + " to buy" : "✅ Nothing to buy", go: "/hg-plan/lists" }], all };
+      return { rows: open.slice(0, 3).map(i => ({ t: itemEmo_plan51(i.summary) + " " + cut_plan51(i.summary, 15), act: "Got it", label: "Bought: " + cut_plan51(i.summary, 22), go: "/hg-plan/lists",
+        run: hh => Promise.resolve(hh.callService("todo", "update_item", { entity_id: e, item: i.uid, status: "completed" })).then(() => { delete PL51.lst[e]; }) })).concat(open.length > 3 ? [{ t: "🛒 +" + (open.length - 3) + " more", go: "/hg-plan/lists" }] : []), all }; } },
+  { id: "lists", kind: "chart", title: "📋 Lists", watch: ["todo.shopping_list_2", "todo.my_tasks", "todo.nusrat_alam_s_list"],
+    read: h => { const L = lists_plan51(h).filter(l => h.states[l[0]] && h.states[l[0]].state !== "unavailable"); if (!L.length) return null; const open = L.filter(l => num(h.states[l[0]].state) > 0).length;
+      return { ans: String(open), sub: !open ? "all clear" : open === 1 ? "open list" : "open lists", ch: bars51(L.map(l => [l[1], pct_plan51(todo_plan51(h, l[0])) || 0])) }; },
+    panel: (h, d) => { const L = lists_plan51(h).filter(l => h.states[l[0]]), P = L.map(l => ({ l, n: num(h.states[l[0]].state), pct: pct_plan51(todo_plan51(h, l[0])) }));
+      return { hero: `<div class="hero-wide">${rings3_51(P.map(x => [x.l[1], x.pct, x.l[2] + " " + (x.pct == null ? "–" : x.pct + "%"), canGo51(h, "/hg-plan/lists?tab=" + x.l[3]) ? "/hg-plan/lists?tab=" + x.l[3] : ""]))}</div>`, heroGo: "",
+        rows: P.map(x => Object.assign({ t: x.l[1] + " " + x.l[2] + " · " + x.n + " left", go: "/hg-plan/lists?tab=" + x.l[3] }, x.pct == null ? {} : { v: x.pct + "%", pct: x.pct })), all: { label: "All lists", go: "/hg-plan/lists" } }; } },
+  /* 27/10 Raef "A and B": the 📌 Board card replaces 💡 Ideas on the Plan home (Ideas stays under •••): new posts for me, newest first */
+  { id: "board", kind: "pic", title: "📌 Board", watch: ["sensor.lifeos_noteboard"],
+    read: h => { const me = bMe(h); if (!me || !h.states[BOARD_E]) return null; const mine = bMine(h, me).filter(n => !n.done_at), fresh = mine.filter(n => bIsNewFor(n, me)).sort((a, b) => b.id - a.id);
+      if (fresh.length) return { ans: String(fresh.length), vis: om51("📌"), sub: (fresh.length === 1 ? "new from " : "new · ") + bName(fresh[0].from) };
+      const last = mine.sort((a, b) => b.id - a.id)[0]; return { ans: "0", vis: om51("📌"), sub: last ? "all read" : "nothing yet" }; },
+    panel: h => { const me = bMe(h), go = "/hg-plan/board", mine = bMine(h, me).filter(n => !n.done_at).sort((a, b) => (bIsNewFor(b, me) - bIsNewFor(a, me)) || (b.id - a.id)).slice(0, 3);
+      return { rows: mine.length ? mine.map(n => ({ t: ((BKIND[n.kind] || BKIND.message)[3]) + " " + cut_plan51(String(n.text || "").replace(/\s+/g, " "), 18), v: bName(n.from) + (bIsNewFor(n, me) ? " · new" : ""), go, vgo: "/hg-family/people" })) : [{ t: "📌 Post a note", go }], all: { label: "Open the board", go } }; } },
+  { id: "week", kind: "chart", title: "📆 This week", watch: ["sensor.lifeos_weekahead"],
+    read: h => { const W = week_plan51(h); if (!W) return null; const none = !W.tot;
+      return { ans: none ? "Clear" : W.mx >= 3 ? "Busy " + wd(W.top) : "Quiet", w: 1, sub: none ? "nothing on" : W.tot + (W.tot === 1 ? " thing" : " things"), ch: wk_plan51(W.cnt, W.days, W.today) }; },
+    panel: (h, d) => { const W = week_plan51(h), rows = []; if (W) for (const day of W.days) { if (day < W.today || rows.length >= 3) continue; const it = W.items(day); if (it.length) rows.push({ t: it[0].e + " " + wd(day), v: it.length > 1 ? it.length + " things" : cut_plan51(it[0].n, 14), go: "/hg-plan/calendar" }); }
+      return { rows: rows.length ? rows : [{ t: "🗓️ Nothing else this week", go: "/hg-plan/calendar" }], all: { label: "Open calendar", go: "/hg-plan/calendar" } }; } });
+SUM51.plan = h => { const D = day_plan51(h), n = D.st === "ok" ? D.by[0].length : null, parts = [];
+  if (n != null) parts.push("📅 " + (n ? n + (n === 1 ? " thing" : " things") : "nothing on"));
+  if (h.states["sensor.lifeos_mealplan"]) { const M = MPD_plan51(h); parts.push(!M.d ? "no dinner yet" : M.d.status === "suggested" ? "dinner to OK" : "dinner sorted"); }
+  return parts.join(" · "); };
+V51XCSS.push(`
+.plan-ltl{display:flex;flex-direction:column;position:relative;padding-left:1cqi}
+.plan-ltl::before{content:"";position:absolute;left:20.6cqi;top:4cqi;bottom:4cqi;width:.8cqi;background:rgba(255,255,255,.22);border-radius:1cqi}
+.plan-lt{display:grid;grid-template-columns:14cqi 8cqi 1fr auto;align-items:center;gap:2cqi;min-height:max(44px,11cqi);font-size:max(13px,4.2cqi);min-width:0}
+.plan-lt .tm{color:#C4C9D2;text-align:right;font-size:max(12px,3.6cqi);white-space:nowrap}
+.plan-lt i{width:4cqi;height:4cqi;border-radius:50%;background:#fff;justify-self:center;position:relative;z-index:1}
+.plan-lt .ev{min-width:0;overflow-wrap:anywhere;line-height:1.2}   /* go-live 27/10: wrap, never cut */
+.plan-lt .st{color:#C4C9D2;font-size:max(12px,3.6cqi);white-space:nowrap}
+.plan-lt.done{opacity:.6}
+.plan-lt.now{background:rgba(253,186,116,.14);border-radius:3cqi;min-height:max(52px,14cqi)}
+.plan-lt.now .tm{color:#FDBA74;font-weight:600}
+.plan-lt.now i{width:8cqi;height:8cqi;background:none}.plan-lt.now i svg{width:100%;height:100%;display:block}
+.plan-lt.now .ev{font-weight:600}
+.c[data-c51="next"] .ans.w,.c[data-c51="dinner"] .ans.w{font-size:max(28px,min(36px,17cqi))}
+.c[data-c51="next"] .ans,.c[data-c51="dinner"] .ans{white-space:normal;overflow-wrap:anywhere;text-overflow:ellipsis;hyphens:auto;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}   /* sbfix V10: at most 2 lines, then an ellipsis (the full title is one tap away in the panel) */   /* 01/11 go-live gate: a long or wide single word (answers stay >= 28 px) wraps onto a 2nd line instead of being cut or hidden */
+.c[data-c51="week"] .txt .ans.w{font-size:max(28px,min(32px,17cqi))}
+.c[data-c51="next"] .calt b{font-size:max(12px,8cqi)}
+`);
+/* glass51 cards: money */
+/* Money (glass51 s4-money). Spend = lifeos_afford, Bills = lifeos_billcal (+ pay.late of lifeos_money), Budgets = lifeos_money budgets, Spending = lifeos_money daily + lifeos_spend,
+ * Renewals = life_<who>_admin (dashed until posted), Payments = lifeos_finance "to sort". Every card is area "money": Nusrat sees it view-only. NOTHING here moves money:
+ * the only change is script.lifeos_tx_category (what HgPayments.pick() calls), always through the 5-s undo bar, Raef only, and only for a payment whose shop was sorted before. */
+const live_money51 = s => !!s && s.state !== "unavailable" && s.state !== "unknown";
+const amt_money51 = v => { const n = Math.abs(num(v)); return n % 1 ? $2(n) : $0(n); };
+const first_money51 = s => String(s || "").split(/[\s&]+/)[0];
+const aff_money51 = h => { const s = h.states["sensor.lifeos_afford"]; return live_money51(s) && (s.attributes || {}).free_now != null ? s.attributes : null; };
+/* money1 12/11: the bank balance's age (MON-27) and the one 'is the money short?' test (MON-09) */
+const BAL_STALE_MIN = 45;
+const balAge_money51 = (h, at, full) => { if (full) { const t = Date.parse(full); if (!isNaN(t)) return Math.max(0, Math.round((Date.now() - t) / 60000)); }
+  const m = /^(\d\d):(\d\d)$/.exec(String(at || "")); if (!m) return null; const tz = tzOf(h), n = new Date(), p = n.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz }).split(":").map(Number);
+  let d = (p[0] * 60 + p[1]) - (+m[1] * 60 + +m[2]); if (d < 0) d += 1440; return d; };   // minutes since HH:MM today (a later clock time = yesterday's: 24 h wrap)
+const short_money51 = h => { const A = aff_money51(h); return !!A && num(A.free_now) < 0; };
+const bills_money51 = h => { const s = h.states["sensor.lifeos_billcal"]; if (!live_money51(s) || !Array.isArray((s.attributes || {}).events)) return null;
+  const P = AT(h, "sensor.lifeos_money", "pay") || {}, late = (P.late || []).map(b => ({ n: b.n, d: b.d, v: num(b.v) })), grace = (P.grace || []).map(b => ({ n: b.n, d: b.d, v: num(b.v) }));
+  const all = s.attributes.events.filter(e => (!e.k || ["bill", "afterpay", "fixed"].includes(e.k)) && !e.paid && /^\d{4}-\d\d-\d\d$/.test(e.d || "")).map(e => ({ n: String(e.n || ""), d: e.d, v: num(e.v), days: billDays(h, e.d) }))
+    .filter((b, i, a) => a.findIndex(c => c.d === b.d && c.v === b.v && c.n.toLowerCase().slice(0, 6) === b.n.toLowerCase().slice(0, 6)) === i)   /* 28/10 Raef "every bill": Up regulars + Afterpay too, never the same payment twice, never a "sub" guess */
+    .filter(b => b.days >= 0).sort((a, b) => a.days - b.days || a.n.localeCompare(b.n));
+  return { late, grace, week: all.filter(b => b.days <= 7), next: all.filter(b => b.days <= 14) }; };
+const bud_money51 = h => { const s = h.states["sensor.lifeos_money"]; if (!live_money51(s) || !Array.isArray((s.attributes || {}).budgets)) return null;
+  const M = s.attributes, P = M.pay || {}, rows = M.budgets.filter(b => b.category !== "groceries").map(b => { const c = catOf(b.category); return { e: c[0], n: first_money51(c[1]), pct: Math.round(num(b.pct)), spent: num(b.spent), limit: num(b.limit) }; });
+  if (P.everyday_pct != null) rows.push({ e: "🛒", n: "Everyday", pct: Math.round(num(P.everyday_pct)), spent: num(P.everyday), limit: num(P.everyday_budget) });
+  rows.sort((a, b) => b.pct - a.pct); return rows.length ? rows : null; };
+const stOf_money51 = p => p > 100 ? "bad" : p >= 80 ? "soon" : "";
+const daily_money51 = h => { const d = AT(h, "sensor.lifeos_money", "daily"); return Array.isArray(d) ? d.slice(-7).map(x => num(x)) : []; };
+const SORTOK_money51 = () => new Set(SORTC.map(c => c[0]));
+/* a category for an unsorted payment: the one its shop already has (same name in the recent payments or in lifeos_spend), or the display rules Zip / Afterpay. null = Raef picks on the Payments page. */
+const guess_money51 = (h, t) => { const ok = SORTOK_money51(), key = String(t.n || "").trim().toLowerCase(); if (!key) return null; let hit = null;
+  const see = (n, c) => { if (!hit && String(n || "").trim().toLowerCase() === key && ok.has(c) && c !== "life-admin") hit = c; };
+  (FINA(h).recent || []).forEach(x => see(x.n, x.c)); const tx = AT(h, "sensor.lifeos_spend", "tx") || {}; Object.keys(tx).forEach(c => (tx[c] || []).forEach(r => { if (String(r[3]) !== String(t.id)) see(r[1], c); }));
+  if (hit) return hit; const r = PAYR.find(x => x[0].test(t.n || "")); return r && ok.has(r[1][0]) ? r[1][0] : null; };
+const sorts_money51 = h => unsortedOf(h).map(t => ({ t, c: guess_money51(h, t) })).filter(x => x.c);
+const sortOne_money51 = async (h, t, slug) => { if (!isRaef(h)) return; await h.callService("script", "lifeos_tx_category", { id: t.id, category: slug }); HG.toast("Saved: " + (SORTC.find(c => c[0] === slug) || ["", "", slug]).slice(1).join(" ")); };
+const sortAll_money51 = async h => { if (!isRaef(h)) return; for (const x of sorts_money51(h)) await h.callService("script", "lifeos_tx_category", { id: x.t.id, category: x.c }); HG.toast("Saved: payments sorted"); };
+SUM51.money = h => { const B = bills_money51(h), A = aff_money51(h), v = !isRaef(h) ? "👀 View only" : "", sh = A && num(A.free_now) < 0; if (!B && !sh) return v; const n = B ? B.week.length : 0, L = B ? B.late.length : 0, G = B && B.grace ? B.grace.length : 0;
+  /* money1 12/11 MON-09: short money is red whatever the bills say (free_now below 0); MON-08: a bill due yesterday is amber, not red */
+  if (sh) return v ? "👀 Short " + $0(-num(A.free_now)) + (L ? " · " + L + " late" : "") : "🔴 short " + $0(-num(A.free_now)) + (L ? " · " + L + " late" : "");   /* 12/11 deploy gate: Nusrat's 360 px line "View only · short $304 · 4 late" was cut (9.1 px): the 👀 already says view only */
+  if (L) return (v ? v + " · bills late" : "🔴 " + L + (L === 1 ? " bill" : " bills") + " late");
+  if (G) return v ? v + " · bill due yesterday" : "🟡 " + G + (G === 1 ? " bill" : " bills") + " due yesterday, not posted yet";
+  return v ? v + " · " + (n ? "bills on time" : "no bills due") : "🟢 " + (n ? n + (n === 1 ? " bill this week, on time" : " bills this week, on time") : "No bills this week"); };
+CARDS51.money.push(
+  { id: "money-spend", kind: "pic", title: "💵 Spend", area: "money", watch: ["sensor.lifeos_afford", "sensor.lifeos_money"],
+    read: h => { const A = aff_money51(h); if (!A) return null; const free = num(A.free_now), avail = num(A.avail_total), p = avail > 0 ? Math.max(0, Math.min(1, free / avail)) : 0;
+      const age = balAge_money51(h, A.balance_at, A.balance_at_full), old = age != null && age > BAL_STALE_MIN, at = A.balance_at ? (old ? "⚠ as of " + A.balance_at + " (old)" : "as of " + A.balance_at) : "";
+      return { ans: (free < 0 ? "−" : "") + $0(free), sub: at && old ? at : (free < 0 ? "short right now" : A.payday_label ? "📅 " + first_money51(A.payday_label) : "free now") + (at ? " · " + at : ""), red: free < 0, amber: old && free >= 0, vis: ring51(p, om51("💵")) }; },
+    panel: h => { const A = aff_money51(h) || {}, free = num(A.free_now), P = AT(h, "sensor.lifeos_money", "pay") || {}, days = num(P.days_to_pay), rows = [];
+      if (A.avail_total != null) rows.push({ t: "🏦 In the bank", v: $0(num(A.avail_total)), kind: "money", go: AFFP });
+      if (A.due_total != null) rows.push({ t: "🧾 Bills before payday", v: $0(num(A.due_total)), kind: "money", go: "/hg-money/bills" });
+      if (num(A.buffer) > 0) rows.push({ t: "🛟 Buffer kept", v: $0(num(A.buffer)), kind: "money", go: AFFP });   // money1 MON-11: buffer is $0 since 11/11: no row for nothing
+      if (A.balance_at) { const age = balAge_money51(h, A.balance_at, A.balance_at_full); rows.push({ t: "🕒 Bank read", v: "as of " + A.balance_at + (age != null && age > BAL_STALE_MIN ? " (old)" : ""), kind: "money", go: AFFP }); }
+      if (days > 0 && free > 0) rows.push({ t: "📅 About per day", v: $0(free / days), kind: "money", go: AFFP });
+      if (A.payday_label) rows.push({ t: "💸 Payday", v: String(A.payday_label), kind: "money", go: "/hg-money/bills?view=calendar" });
+      return { rows, all: { label: "Open Afford", go: AFFP } }; } },
+  { id: "money-bills", kind: "pic", title: "🧾 Bills", area: "money", watch: ["sensor.lifeos_billcal", "sensor.lifeos_money"],
+    read: h => { const B = bills_money51(h); if (!B) return null; const tot = B.week.reduce((a, b) => a + b.v, 0) + B.late.reduce((a, b) => a + b.v, 0), n = B.week.length;
+      const ic = [...new Set(B.week.map(b => billIc(b.n)[1]))].slice(0, 2).join("");
+      return { ans: $0(tot), sub: B.late.length ? "🔴 " + B.late.length + " late" : n ? ic + " " + n + (n === 1 ? " bill" : " bills") : "none this week", vis: om51("🧾") }; },
+    panel: h => { const B = bills_money51(h) || { late: [], next: [] }, R = redOf("money", h);
+      const nm = b => billIc(b.n)[1] + " " + short51(b.n, 38) + " · " + amt_money51(b.v);   // dry run 30/10: six long real names wrapped and pushed "All bills" off a 360 phone: 5 rows like Spending (28/10), names cut at a word (full on the Bills page)
+      const rows = [...B.late.map(b => ({ t: nm(b), v: "late", kind: "money", red: redBill(R, b), go: "/hg-money/bills" })),
+        ...(B.grace || []).map(b => ({ t: nm(b), v: "due yesterday", kind: "money", go: "/hg-money/bills" })),
+        ...B.next.map(b => ({ t: nm(b), v: b.days === 0 ? "today" : b.days < 7 ? wd(b.d) : dShort(b.d), kind: "money", red: redBill(R, b), go: "/hg-money/bills" }))].slice(0, 5);
+      return { rows, all: { label: "All bills", go: "/hg-money/bills" } }; } },
+  { id: "money-budgets", kind: "chart", title: "🎯 Budgets", area: "money", watch: ["sensor.lifeos_money"],
+    read: h => { const R = bud_money51(h); if (!R) return null; const top = R.slice(0, 3), over = R.filter(r => r.pct > 100).length, near = R.filter(r => r.pct >= 80 && r.pct <= 100).length;
+      return { ans: R[0].pct + "%", sub: R[0].n + (R[0].pct > 100 ? " is over" : R[0].pct >= 80 ? " is nearly full" : " is the most"), ch: bars51(top.map(r => [r.e, r.pct, stOf_money51(r.pct)])),
+        hero: rings3_51(top.map(r => [r.e, Math.min(100, r.pct), r.n + " " + r.pct + "%"])) }; },
+    panel: h => ({ rows: (bud_money51(h) || []).slice(0, 5).map(r => ({ t: r.e + " " + r.n + " " + $0(r.spent) + " / " + $0(r.limit), v: r.pct + "%", pct: r.pct, kind: "money", go: "/hg-money/spending" })), all: { label: "All budgets", go: "/hg-money/spending" } }) },
+  { id: "money-spending", kind: "chart", title: "📊 Spending", area: "money", watch: ["sensor.lifeos_money", "sensor.lifeos_spend", "sensor.lifeos_finance"],
+    read: h => { if (!live_money51(h.states["sensor.lifeos_spend"])) return null; const d = daily_money51(h); if (d.length < 2) return null;
+      return { ans: $0(d.reduce((a, b) => a + b, 0)), sub: "last " + d.length + " days", ch: spark51(d, tzOf(h)) }; },
+    panel: h => { let rows = (FINA(h).recent || []).slice(0, 5).map(t => ({ t: catOf(t.c)[0] + " " + String(t.n || ""), v: amt_money51(t.v), kind: "money", go: PAYP }));
+      if (!rows.length) { const tx = AT(h, "sensor.lifeos_spend", "tx") || {}; rows = Object.keys(tx).filter(c => (tx[c] || [])[0]).slice(0, 5).map(c => ({ t: catOf(c)[0] + " " + String(tx[c][0][1] || ""), v: amt_money51(tx[c][0][2]), kind: "money", go: PAYP })); }
+      return { rows, all: { label: "All spending", go: "/hg-money/spending" } }; } },
+  { id: "money-renewals", kind: "pic", title: "🔁 Renewals", area: "money", watch: ["sensor.life_raef_admin", "sensor.life_nusrat_admin"],
+    read: h => { const R = lifeRenRows(h); if (!R) return null; const q = R.find(x => x.d != null) || R[0]; if (!q) return { ans: "None", sub: "nothing due soon", vis: om51("🔁") };
+      const p = q.d == null ? 0 : q.d <= 0 ? 1 : Math.max(0, 1 - q.d / 90), name = q.k[1];
+      return { ans: name, w: name.length > 5 ? 1 : 0, sub: q.d == null ? "no date yet" : lifeIn(q.d), vis: ring51(p, om51(q.x.icon || q.k[0])) }; },
+    panel: h => ({ rows: (lifeRenRows(h) || []).slice(0, 6).map(q => ({ t: (q.x.icon || q.k[0]) + " " + String(q.x.title || q.k[1]), v: q.d == null ? "" : lifeD(q.x.due) || lifeIn(q.d), kind: "money", go: "/hg-money/renewals" })), all: { label: "All renewals", go: "/hg-money/renewals" } }) },
+  { id: "money-payments", kind: "pic", title: "💳 Payments", area: "money", watch: ["sensor.lifeos_finance", "sensor.lifeos_spend"],
+    read: h => { const s = h.states["sensor.lifeos_finance"]; if (!live_money51(s)) return null; const n = unsortedOf(h).length, k = sorts_money51(h).length;
+      return { ans: String(n), sub: n ? "to sort" : "all sorted", vis: om51("💳"), btn: isRaef(h) && k ? "Sort" : null }; },
+    act: h => { const k = sorts_money51(h).length; return k && isRaef(h) ? { label: "Sorted " + k + (k === 1 ? " payment" : " payments"), run: () => sortAll_money51(h) } : null; },
+    panel: h => { const raef = isRaef(h), un = unsortedOf(h), k = sorts_money51(h).length;
+      const rows = un.slice(0, 6).map(t => { const c = guess_money51(h, t), ci = c && SORTC.find(x => x[0] === c), ic = ci ? ci[1] : billIc(t.n || "")[1], t1 = ic + " " + String(t.n || "") + " " + amt_money51(t.v);
+        return ci ? { t: t1, act: "Sort", kind: "money", label: "Sorted: " + ci[1] + " " + ci[2], run: hh => sortOne_money51(hh, t, c) } : { t: t1, v: "Pick", go: PAYP }; });
+      return { rows, all: raef && k ? { label: k === 1 ? "Sort it" : "Sort all " + k, run: sortAll_money51 } : { label: "Open Payments", go: PAYP } }; } }
+);
+/* glass51 cards: family */
+/* glass51 s5-family: the Family home. Kids' stars: sensor.lifeos_girls (tokOf/kidTok4, as v3/v4). Chores: sensor.lifeos_chores (pending ticks -> script.lifeos_chore_review) + each girl's routine steps
+ * (routineOf / script.routine_tick). Rewards: input_text.reward_req_<kid> ("n|title|cost") -> script.reward_answer, the same call as the Needs-you "Give it". Stars: script.lifeos_token.
+ * Coming up: sensor.life_family_moments (dashed until posted). School: sensor.lifeos_schoolweek. School, chores, rewards, moments are shared with Nusrat (family items, no area). */
+const face_family51 = k => `<img alt="" src="${V4IMG}${k === "aleenah" ? "girl1" : "girl2"}.svg">`;
+const watch_family51 = ["sensor.lifeos_girls", "sensor.lifeos_kids", "sensor.lifeos_chores", "sensor.lifeos_schoolweek", "sensor.life_family_moments", "input_text.reward_req_aleenah", "input_text.reward_req_raniyah",
+  "input_text.routine_aleenah_morning", "input_text.routine_aleenah_bedtime", "input_text.routine_raniyah_morning", "input_text.routine_raniyah_bedtime", "input_datetime.routine_switch_time", "input_boolean.school_day"];
+const reqs_family51 = h => KIDS.map(k => { const q = String(ST(h, "input_text.reward_req_" + k) || "").split("|"); return +q[0] > 0 ? { kid: k, title: (q[1] || "Reward").trim(), cost: q[2] } : null; }).filter(Boolean);
+const give_family51 = (h, q) => h.callService("script", "reward_answer", { kid: q.kid, ok: true });
+const star_family51 = (h, k) => Promise.resolve(h.callService("script", "lifeos_token", { action: "give", kid: cap(k), n: 1, reason: "well done" })).then(r => { HG.toast("⭐ Star given to " + cap(k)); return r; });   // sbfix T14: a visible answer
+const pend_family51 = h => (AT(h, "sensor.lifeos_chores", "pending") || []).map(x => { const tx = String(x.text || ""), m = tx.match(/"(.+?)"/), kid = KIDS.find(k => tx.toLowerCase().includes(k)) || "";
+  return { ref: x.ref, kid, title: (m ? m[1] : tx.replace(/\s*·.*$/, "")).trim() || "Chore" }; });
+const left_family51 = n => n + " left";
+const wdShort_family51 = iso => /^\d{4}-\d\d-\d\d$/.test(iso || "") ? wd(iso) : "";
+const dateLbl_family51 = (h, iso) => { const d = lifeDays(h, iso); return d == null ? "" : d === 0 ? "today" : d === 1 ? "tomorrow" : d < 7 ? wd(iso) : +iso.slice(8, 10) + " " + MON[+iso.slice(5, 7)]; };
+const kidCard_family51 = k => ({ id: "kid_" + k, kind: "pic", title: (k === "aleenah" ? "🦄 " : "🐱 ") + cap(k), watch: watch_family51,
+  read: h => { const K = (AT(h, "sensor.lifeos_girls", "kids") || {})[k]; if (!K) return null; const T = kidTok4(h, k);
+    return { ans: T.t + " ⭐", sub: T.nxt ? (T.nxt.cost - T.t) + " to go" : "all unlocked", vis: ring51(T.frac, face_family51(k)) }; },
+  panel: (h, d) => { const R = routineOf(h, k), rows = [];
+    pend_family51(h).filter(x => x.kid === k).forEach(x => rows.push(x.ref ? { t: "🧹 " + x.title, act: "Yes", run: h2 => h2.callService("script", "lifeos_chore_review", { action: "approve", ref: x.ref }) } : { t: "🧹 " + x.title, go: "/hg-now/needs" }));   // review fix: an empty ref approves ALL waiting chores
+    R.items.filter(i => !R.ticks.includes(i)).forEach(i => rows.push({ t: (RITEM[i] || ["⭐", i])[0] + " " + (RITEM[i] || ["⭐", i])[1], act: "Done", run: h2 => h2.callService("script", "routine_tick", { kid: k, routine: R.R, item: i }) }));
+    const shown = rows.slice(0, 3), T = kidTok4(h, k), kp = "/hg-family/" + k;   // 31/10: the face goes to her page, the stars line to Rewards, the medical row to her profile (parents)
+    const ext = [{ t: T.nxt ? "⭐ " + (T.nxt.cost - T.t) + " to go" : "⭐ All unlocked", v: "Rewards", go: "/hg-family/rewards" }];
+    if (isParent(h)) ext.push({ t: "📋 Medical / profile", v: "Open", go: kp + "-profile" });
+    return { rows: (shown.length ? shown : [{ t: "✅ All steps done", v: "⭐", go: kp }]).concat(ext), heroGo: kp, heroLabel: "Open " + cap(k) + "'s page", all: { label: "Give a star", run: h2 => star_family51(h2, k) } }; } });
+V51XCSS.push(`.who.family-ch{gap:2.4cqi}.who.family-ch>div{gap:2.4cqi}.who.family-ch img{width:max(24px,15cqi);height:max(24px,15cqi);flex:none}.who.family-ch .ticks{gap:1.4cqi;min-width:0}
+.who.family-ch .ticks i{width:max(18px,10.5cqi);height:max(18px,10.5cqi);border-radius:2.4cqi;font-size:max(12px,7cqi)}
+.family-cal,.family-cal .calt{display:block;width:100%;height:100%}.family-cal .calt b{font-size:max(12px,8cqi)}`);
+CARDS51.family.push(kidCard_family51("aleenah"), kidCard_family51("raniyah"),
+  { id: "chores", kind: "pic", title: "🧹 Chores today", watch: watch_family51,
+    read: h => { const A = (h.states["sensor.lifeos_chores"] || {}).attributes; if (!A) return null; const n = (A.chores || []).length, done = Math.min(n, num(A.done_today)), p = pend_family51(h).length;
+      return { ans: n ? done + " of " + n : "None", sub: p ? p + " waiting for a yes" : n ? left_family51(n - done) + " today" : "nothing set", vis: ring51(n ? done / n : 0, om51("🧹")) }; },   // sbfix V7: one ring and one count (the old grid of empty boxes counted steps, not chores)
+    panel: h => { const P = pend_family51(h), R = redOf("family", h), rows = P.slice(0, 3).map((x, i) => x.ref ? { t: "🧹 " + x.title + (x.kid ? " · " + cap(x.kid) : ""), red: redHas(R, "chore:" + x.ref), act: "Yes", run: h2 => h2.callService("script", "lifeos_chore_review", { action: "approve", ref: x.ref }) } : { t: "🧹 " + x.title + (x.kid ? " · " + cap(x.kid) : ""), red: redHas(R, "chore:" + i), go: "/hg-family/rewards" });   // review fix: no ref = no button   // 31/10: a chore without a ref opens Rewards & chores
+      if (!rows.length) KIDS.forEach(k => { const R = routineOf(h, k); if (R.items.length) rows.push({ t: (k === "aleenah" ? "🦄 " : "🐱 ") + cap(k), v: R.n + " of " + R.items.length + " routine steps", go: "/hg-family/" + k }); });
+      return { rows: rows.length ? rows : [{ t: "✅ Nothing waiting", v: "all clear" }], all: { label: "Rewards & chores", go: "/hg-family/rewards" } }; } },
+  { id: "moments", kind: "pic", title: "🎉 Coming up", who: "parents", watch: watch_family51,
+    read: h => { const rows = lifeMomRows(h); if (!rows) return null; if (!rows.length) return { ans: "None", sub: "nothing soon", vis: om51("🎉") }; const q = rows[0], x = q.x;
+      return { ans: q.d === 0 ? "Today" : q.d === 1 ? "Tmrw" : q.d < 7 ? wdShort_family51(x.date) : +String(x.date).slice(8, 10) + " " + MON[+String(x.date).slice(5, 7)], sub: String(x.title || "Moment"), vis: om51(x.icon || LIFE_MOM[x.kind] || "📌") }; },
+    panel: h => { const rows = lifeMomRows(h) || [];
+      return { rows: rows.slice(0, 3).map(q => ({ t: (q.x.icon || LIFE_MOM[q.x.kind] || "📌") + " " + String(q.x.title || "Moment"), v: dateLbl_family51(h, q.x.date), go: "/hg-family/moments" })), all: { label: "All moments", go: "/hg-family/moments" } }; } },
+  { id: "rewards", kind: "pic", title: "🎁 Rewards", watch: watch_family51,
+    read: h => { if (!h.states["sensor.lifeos_girls"] && !h.states["input_text.reward_req_aleenah"] && !h.states["input_text.reward_req_raniyah"]) return null; const n = reqs_family51(h).length;
+      return { ans: String(n), sub: n ? "ready" : "none waiting", vis: om51("🎁"), btn: n ? "Give" : null }; },
+    act: h => { const q = reqs_family51(h)[0]; return q ? { label: "Give: " + q.title, run: () => give_family51(h, q) } : null; },
+    panel: h => { const Q = reqs_family51(h), R = redOf("family", h), rows = Q.slice(0, 3).map(q => ({ t: rw(q.title)[1] + " " + q.title + " · " + cap(q.kid), red: redHas(R, redRewardKey(h, q.kid)), act: "Give", go: "/hg-family/rewards", run: h2 => give_family51(h2, q) }));
+      if (!rows.length) KIDS.forEach(k => { const T = kidTok4(h, k); if (T.aff) rows.push({ t: rw(T.aff.title)[1] + " " + rw(T.aff.title)[2] + " · " + cap(k), v: "can get", go: "/hg-family/rewards" }); else if (T.nxt && h.states["sensor.lifeos_girls"]) rows.push({ t: "⭐ " + cap(k), v: (T.nxt.cost - T.t) + " to go", go: "/hg-family/rewards" }); });
+      return { rows: rows.length ? rows : [{ t: "✅ Nothing asked for", v: "all clear", go: "/hg-family/rewards" }], all: { label: "All rewards", go: "/hg-family/rewards" } }; } },
+  { id: "school", kind: "pic", title: "🏫 School", who: "parents", watch: watch_family51,
+    read: h => { const s = h.states["sensor.lifeos_schoolweek"]; if (!s) return null; const t = ymd(new Date(), tzOf(h)), I = ((s.attributes || {}).items || []).slice().sort((a, b) => String(a.d).localeCompare(String(b.d))).filter(x => String(x.d).slice(0, 10) >= t);
+      if (!I.length) return { ans: "Clear", sub: "nothing from school", vis: om51("✅") }; const x = I[0], d = String(x.d).slice(0, 10);
+      return { ans: wdShort_family51(d), sub: String(x.title || "School"), vis: `<span class="family-cal">${calt51(wdShort_family51(d).toUpperCase(), SWK[x.kind] || "🎒")}</span>` }; },
+    panel: h => { const t = ymd(new Date(), tzOf(h)), I = ((AT(h, "sensor.lifeos_schoolweek", "items")) || []).slice().sort((a, b) => String(a.d).localeCompare(String(b.d))).filter(x => String(x.d).slice(0, 10) >= t);
+      return { rows: I.slice(0, 3).map(x => ({ t: (SWK[x.kind] || "🎒") + " " + String(x.title || "School") + (x.amount ? " $" + x.amount : ""), v: (x.kid ? x.kid + " · " : "") + wdShort_family51(String(x.d).slice(0, 10)), go: "/hg-family/family" })), all: { label: "Open calendar", go: "/hg-plan/calendar" } }; } });
+SUM51.family = h => { if (!AT(h, "sensor.lifeos_girls", "kids")) return ""; const n = reqs_family51(h).length; return "⭐ " + KIDS.reduce((a, k) => a + tokOf(h, k), 0) + " stars · " + n + " reward" + (n === 1 ? "" : "s") + " ready"; };
+/* glass51 cards: house */
+/* s6-house (Raef 27/10): the House home. Lights on · Inside · Devices · Garage · Plugs today · Upkeep. Every card is area "house": Nusrat sees it, no buttons.
+ * Controls and Security have no card; they sit in the ⋯ More panel (viewsOf). The never-off plug is never switched here: only light.* is ever turned off. */
+V51XCSS.push(`.house-fp{width:100%;height:auto;display:block}
+.house-fp rect{fill:rgba(255,255,255,.08);stroke:rgba(255,255,255,.5);stroke-width:1.4}
+.house-fp rect.lit{fill:rgba(253,224,71,.26);stroke:#FDE68A}
+.house-fp rect.no{stroke-dasharray:4 3;fill:none;stroke:rgba(255,255,255,.4)}
+.house-fp text{fill:#fff;font:600 14px Lexend,sans-serif}.house-fp text.t{fill:rgba(255,255,255,.85)}
+.house-fp circle{fill:#FDE047}
+.house-note{margin:0;font-size:max(14px,3.8cqi);line-height:1.35;color:#C4C9D2}`);
+const houseOk_house51 = s => !!s && s.state !== "unavailable" && s.state !== "unknown";
+const houseLights_house51 = h => lightsOf(h).filter(x => !x.off);   // lights that answer (an offline bulb is not "off")
+const houseFloor_house51 = (h, temps) => {   // the floor plan: the v4 sketch rooms, a lit room is yellow, a room without a sensor is dashed
+  const sc = .9, pl = housePlan4(h, () => "");
+  return `<svg class="house-fp" viewBox="0 0 360 182" role="img" aria-label="Floor plan">${V4ROOMS.map(([n, x, y, w, ht]) => { const r = pl.find(q => q[0] === n) || [n, null, "", false], X = x * sc, Y = y * sc, W = w * sc, H = ht * sc, nd = r[1] == null;
+    const t = temps ? (nd ? (W >= 78 ? "no sensor" : "–") : Math.round(r[1]) + "°") : "";
+    return `<rect x="${X.toFixed(1)}" y="${Y.toFixed(1)}" width="${W.toFixed(1)}" height="${H.toFixed(1)}" rx="9"${r[3] ? ' class="lit"' : nd && temps ? ' class="no"' : ""}/>`
+      + `<text x="${(X + 8).toFixed(1)}" y="${(Y + 17).toFixed(1)}">${esc(n)}</text>${t && H > 40 ? `<text class="t" x="${(X + 8).toFixed(1)}" y="${(Y + H - 9).toFixed(1)}">${esc(t)}</text>` : ""}`
+      + (r[3] ? `<circle cx="${(X + W - 13).toFixed(1)}" cy="${(Y + H - 13).toFixed(1)}" r="5"/>` : ""); }).join("")}</svg>`; };
+const houseRoomIc_house51 = { Living: "🛋️", "Our room": "🛏️", Aleenah: "🧸", Raniyah: "🧸" };
+CARDS51.house.push(
+  { id: "lights", kind: "pic", title: "💡 Lights on", area: "house", watch: ["light.*"],
+    read: h => { const L = houseLights_house51(h); if (!L.length) return null; const on = L.filter(x => x.on).length;
+      return { ans: String(on), sub: on ? "on now" : "all off", vis: stk51("💡"), btn: on ? "All off" : null }; },
+    act: h => { const ids = houseLights_house51(h).filter(x => x.on).map(x => x.e);
+      return ids.length ? { label: "💡 All lights off", run: () => h.callService("light", "turn_off", { entity_id: ids }) } : null; },
+    panel: h => { const on = houseLights_house51(h).filter(x => x.on), rows = on.slice(0, 3).map(x => ({ t: "💡 " + x.name, act: "Off", kind: "house", label: "💡 " + x.name + " off", go: "/hg-house/lights", run: hh => hh.callService("light", "turn_off", { entity_id: x.e }) }));
+      if (on.length > 3) rows.push({ t: "💡 +" + (on.length - 3) + " more", go: "/hg-house/lights" });
+      return { hero: houseFloor_house51(h, true), heroGo: "/hg-house/lights", heroLabel: "Open lights", rows, all: on.length && isRaef(h) ? { label: "All lights off", run: hh => hh.callService("light", "turn_off", { entity_id: on.map(x => x.e) }) } : { label: "Open lights", go: "/hg-house/lights" } }; } },
+  { id: "inside", kind: "pic", title: "🌡️ Inside", area: "house", watch: ["sensor.lifeos_weather"],
+    read: h => { const r = AT(h, "sensor.lifeos_weather", "rooms"), e = r ? Object.entries(r).filter(([, v]) => v != null && isFinite(+v)).map(([k, v]) => [k, +v]) : []; if (!e.length) return null;
+      const ins = insideOf(h), dev = e.map(([k, v]) => [k, v < 18 ? v - 18 : v > 24.5 ? v - 24.5 : 0]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];   // hgdecide: the big number is the living-room reading (labelled), not the average of the rooms
+      return { ans: (ins == null ? "—" : Math.round(ins) + "°"), sub: INSIDE_LBL + (dev[1] ? " · " + dev[0] + (dev[1] > 0 ? " warm" : " cool") : " · all rooms OK"), vis: stk51("🌡️") }; },
+    panel: h => { const r = AT(h, "sensor.lifeos_weather", "rooms") || {};
+      return { hero: houseFloor_house51(h, true), rows: Object.keys(r).filter(k => r[k] != null && isFinite(+r[k])).slice(0, 4).map(k => ({ t: (houseRoomIc_house51[k] || "🏠") + " " + k, v: Math.round(+r[k]) + "°", go: "/hg-house/climate" })), all: { label: "Open climate", go: "/hg-house/climate" } }; } },
+  { id: "devices", kind: "pic", title: "🔋 Devices", area: "house", watch: ["sensor.hg_badge_house"],
+    read: h => { const s = h.states["sensor.hg_badge_house"]; if (!houseOk_house51(s)) return null; const R = redOf("house", h), n = devProblems(h).length + redHouseRows(h, R).length, tot = devTotal4(h);   // sbfix V4 18/11: count the real things to check (the badge sensor read 3082), the same rows the panel lists
+      return { ans: String(n), sub: "to check", vis: ring51(tot ? Math.max(0, tot - n) / tot : n ? .5 : 1, om51(n ? "⚠️" : "✅")) }; },
+    panel: h => { const R = redOf("house", h), RS = new Set(R.ids), P = devProblems(h).sort((a, b) => RS.has("house:" + b.e) - RS.has("house:" + a.e)), n = P.length + redHouseRows(h, R).length, tot = devTotal4(h);   // redmarks: the counted ones first
+      const rows = [...redHouseRows(h, R).map(x => ({ t: x.e + " " + x.n, v: x.t, red: true, go: x.go || "/hg-house/devices" })), ...P.slice(0, 4).map(x => ({ t: (x.k === "bat" ? "🔋 " : "⚠️ ") + x.n, v: x.t, red: redHas(R, "house:" + x.e), go: "/hg-house/devices" }))];
+      if (!rows.length) rows.push(n ? { t: "⚠️ " + n + " to check", go: "/hg-house/devices" } : { t: "✅ Nothing to check", v: tot ? tot + " OK" : "" });
+      return { rows, all: { label: "All devices", go: "/hg-house/devices" } }; } },
+  { id: "garage", kind: "pic", title: "🚗 Garage", area: "house", watch: ["binary_sensor.garage_roller_door_contact"],
+    read: h => { const s = h.states["binary_sensor.garage_roller_door_contact"]; if (!houseOk_house51(s)) return null; const open = s.state === "on";
+      return { ans: open ? "Open" : "Shut", sub: "garage door", vis: stk51("🚗") }; },
+    panel: h => { const s = h.states["binary_sensor.garage_roller_door_contact"], tz = tzOf(h), t = s && s.last_changed ? new Date(s.last_changed) : null, rows = [{ t: "🚗 Garage door", v: s && s.state === "on" ? "open" : "shut", go: "/hg-house/security" }];
+      if (t && !isNaN(t)) rows.push({ t: "🕐 Chan
