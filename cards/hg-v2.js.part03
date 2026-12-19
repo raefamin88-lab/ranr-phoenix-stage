@@ -1,0 +1,637 @@
+    if (!p || p.status !== "suggested" || p.tap || !planMine(h, p)) continue;
+    const who = { nusrat: "Nusrat", family: "Family", aleenah: "Aleenah", raniyah: "Raniyah" }[p.who] || "You";
+    const ic = p.kind === "shopping" ? "🛒" : p.kind === "todo" ? "✅" : "💡";
+    out.push({ key: "plan:" + p.id, kind: "From your day", chip: ic + " " + (p.kind === "shopping" ? "Shopping idea" : p.kind === "todo" ? "To-do idea" : "Idea"), icon: ic, title: p.title,
+      sub: [p.when, who, (p.note || "").replace(/^live:\s*/, "")].filter(Boolean).join(" · "),
+      yes: { s: "script.lifeos_plan", d: { id: p.id, action: "yes" } }, no: { s: "script.lifeos_plan", d: { id: p.id, action: "no" } },
+      change: when => ({ s: "script.lifeos_plan", d: { id: p.id, action: "yes", when } }), yesWord: "Yes", noWord: "No" });
+  }
+  const meN = alWho(h);   // Crew cards (sensor.crew_needs): shown to Raef when who is raef/both, to Nusrat when nusrat/both; Yes/No write input_text.crew_answer as <id>|yes|<user>
+  for (const c of AT(h, "sensor.crew_needs", "items") || []) {
+    if (!c || !c.id || !(c.who === meN || c.who === "both")) continue;
+    const ans = v => ({ s: "input_text.set_value", d: { entity_id: "input_text.crew_answer", value: c.id + "|" + v + "|" + meN } });
+    out.push({ key: "crew:" + c.id, kind: "Crew", chip: c.label || ("🤖 " + (c.member || "Crew")), icon: "🤖", title: c.title, sub: [c.label || c.member, c.why].filter(Boolean).join(" · "), go: null, yes: ans("yes"), no: ans("no"), yesWord: "Yes", noWord: "No" });
+  }
+  const ask0 = out.length, askSens = {}; for (const a of AT(h, "sensor.ranr_asks", "asks") || []) if (a && a.id) askSens[a.id] = a;
+  Appr.asks.forEach((rec, id) => {   // apfeedback 18/11: an ask this phone just answered stays on the list, saying where it is, until the PC has closed it and "Done ✓" has been seen (the card was shown to this person, so it is theirs)
+    const s = askSens[id]; Appr.askUpdate(rec, s);
+    if (!s || s.status !== "open") out.push(Object.assign({}, rec.item, { yes: null, no: null, extra: [], change: null, askRec: rec, askBusy: true }));
+  });
+  for (const a of AT(h, "sensor.ranr_asks", "asks") || []) {   // phone-tap approvals: the same ask as the push; only the addressee sees it; never part of Approve all, never swipeable (it may run a command)
+    if (!a || a.status !== "open" || !(a.for === meN || a.for === "both")) continue;   // 12/11 wraplines: a shared ask ("both") shows to Nusrat too; Raef-only asks never reach her
+    const ch = a.choices && a.choices.length ? a.choices : ["Approve", "Decline"], pick = k => ({ s: "script.ranr_answer", d: { id: a.id, choice: String(k) } });
+    const exp = a.expires ? new Date(a.expires) : null, expW = exp && !isNaN(exp) ? "until " + wd(ymd(exp, tzOf(h))) + " " + hm(exp, tzOf(h)) : "";
+    out.push({ key: "ask:" + a.id, kind: "Asks", chip: "❓ " + (a.label || "Ask"), icon: "❓", title: a.title,
+      sub: [a.label, a.text, a.has_command && a.command ? "Runs exactly: " + a.command : "", a.undo ? "Undo: " + a.undo : "", expW ? "No answer " + expW + " = No" : ""].filter(Boolean).join(" · ").slice(0, 600),
+      subFree: [a.label, a.text].filter(Boolean).join(" · ").slice(0, 400), subFix: [a.has_command && a.command ? "Runs exactly: " + a.command : "", a.undo ? "Undo: " + a.undo : "", expW ? "No answer " + expW + " = No" : ""].filter(Boolean), go: null, noBulk: !!a.has_command || !YESWORD.test(String(ch[0])), hasCmd: !!a.has_command, noSwipe: true,   // askcardfix round 1 (CLAUDE.md rule 1): the exact command and its undo are their own lines that are never cut; only the free text is clamped (the command is never sliced)
+      yes: pick(0), no: ch.length > 1 ? pick(ch.length - 1) : null, yesWord: ch[0], noWord: ch.length > 1 ? ch[ch.length - 1] : "Later",
+      extra: ch.slice(1, -1).map((l, k) => ({ label: l, act: pick(k + 1) })), created: String(a.created || "") });
+    const rec = Appr.asks.get(a.id); if (rec) { const it = out[out.length - 1]; it.askRec = rec; it.askBusy = rec.st !== "stale" && rec.st !== "nosend"; }   // tapped here, the PC has not closed it yet: busy (buttons off) until it answers or 30 s pass
+  }
+  out.unshift(...out.splice(ask0).sort((x, y) => String(x.created || "").localeCompare(String(y.created || ""))));   // needsnow 19/11 (Raef: "Needs you doesn't react to button press like approving things"): the real asks go FIRST, not behind reminders and "more". review: ONE stable order by creation time, so a card never jumps when the PC closes it (a second tap on the same spot must hit the same ask)
+  const me = alWho(h);   // G2: Gmail suggestions show only to the inbox owner (Raef's on his login, Nusrat's on hers)
+  for (const p of AT(h, "sensor.lifeos_reports", "plans_gmail") || []) {
+    if (p.status !== "suggested" || p.who !== me) continue;
+    const CH = { bill: "💲 Bill", school: "🧒 School", appt: "📅 Appointment", delivery: "📦 Delivery", renewal: "🔁 Renewal", rsvp: "💌 RSVP", reply: "↩️ Reply owed", doc: "📄 Document", todo: "✅ To-do" };
+    out.push({ key: "gmail:" + p.id, kind: "Email", chip: CH[p.chip] || "📧 Email", icon: p.icon || "📧", title: p.title,
+      sub: [p.due ? "due " + dShort(p.due) + (p.time ? " " + lT12(p.time) : "") : "", p.sender, p.why].filter(Boolean).join(" · "), go: null,
+      yes: { fn: () => gmailYes(h, p) }, no: { s: "script.lifeos_plan", d: { id: p.id, action: "no" } }, yesWord: "Added to my list", noWord: "Not a to-do" });
+  }
+  return out;
+}
+const planMine = (h, p) => !p.who || p.who === alWho(h) || p.who === "family" || p.who === "aleenah" || p.who === "raniyah";   // privacy (nusrat-view 20/10): ideas for the other parent never show
+const buzz = ms => { try { if (localStorage.getItem("hg_buzz") === "on" && navigator.vibrate) navigator.vibrate(ms || 12); } catch (e) { /* no vibration */ } };   // 19/10 Settings "📳 Buzz on tap"
+const prefOn = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v === "on"; } catch (e) { return d; } };
+/* apfeedback 18/11 (Raef 15:10: "Clicking approved on storybook is very slow and dowsn work"): a tap on a PC ask (script.ranr_answer) used to hide the card for good, wait 5 s
+ * for the undo, then say nothing while the PC worked, so a refusal or a slow PC looked like nothing happened. Now the tap calls HA at once and the card stays, saying where it is:
+ * Sending... -> Sent, waiting for the PC -> Approved, running -> Done / Declined / Not run: <why>. No answer in ASK_WAIT_MS = "Still waiting, the PC hasn't answered" and the
+ * buttons come back. The PC's word is read from sensor.ranr_asks (status + run.state + run.reason, ask_ops.public). Buttons are disabled while it is in flight (no double taps). */
+const ASK_WAIT_MS = 30000, ASK_DONE_MS = 8000;
+const YESWORD = /^\s*(approve|yes|ok|okay|keep|done|accept|confirm|sure|go|do it)\s*[.!✓]?\s*$/i;   // review: Approve all sends choice 0, so only an ask whose first choice is a plain yes joins it ("Approve the pause", "Mon", "Later" stay on their own tap)
+const askIdOf = x => x && x.yes && x.yes.s === "script.ranr_answer" && /^ask:./.test(String(x.key || "")) ? String(x.key).slice(4) : null;
+const askSay = rec => ({ sending: "Sending…", waiting: "Sent ✓ · waiting for the PC…", run: "Approved ✓ · running on the PC…", stale: "Still waiting, the PC hasn't answered", nosend: rec.msg || "Not sent, tap again", done: rec.msg || "Done ✓", fail: rec.msg || "Not run" }[rec.st] || "");
+const Appr = {
+  gone: new Set(), pending: [], subs: new Set(), hass: null, asks: new Map(),
+  items(h) { return needsItems(h).filter(x => !this.gone.has(x.key)); },
+  sub(f) { this.subs.add(f); return () => this.subs.delete(f); },
+  emit() { this.subs.forEach(f => { try { f(); } catch (e) { /* a dead card must not stop the others */ } }); this.bar(); },
+  askTap(x, how) {   // one tap on a PC ask: the call goes now (the card already showed the exact command and the undo), the card stays and reports
+    const id = askIdOf(x), a = how === "no" ? x.no : x.yes; if (!id || !a || !a.s) return;
+    const cur = this.asks.get(id); if (cur && (cur.st === "sending" || cur.st === "waiting" || cur.st === "run")) return;   // in flight: no double tap
+    if (cur && cur.timer) clearTimeout(cur.timer);
+    const sa = this.hass && this.hass.states && (AT(this.hass, "sensor.ranr_asks", "asks") || []).find(z => z && z.id === id);   // fixc: read current ask receipt before retry tap
+    const pr = sa && sa.receipt && sa.receipt.state === "not-run" ? sa.receipt : null;   // fixc: capture prior not-run receipt already on open ask
+    const prKey = pr && !isNaN(Date.parse(pr.at || "")) ? Date.parse(pr.at) + "|" + String(pr.why || "") : (cur && cur.prKey) || "";   // fixc: remember prior refusal so retry ignores it
+    const rec = { id, st: "sending", t: Date.now(), word: how === "no" ? x.noWord : x.yesWord, item: x, msg: "", prKey };   // fixc: bind prKey onto the new tap record
+    rec.timer = setTimeout(() => { if (this.asks.get(id) === rec && (rec.st === "sending" || rec.st === "waiting")) { rec.st = "stale"; this.emit(); } }, ASK_WAIT_MS);
+    this.asks.set(id, rec); buzz(); this.emit();
+    const h = this.hass, [d, s] = a.s.split(".");
+    Promise.resolve().then(() => { if (!h) throw new Error("no connection to Home Assistant"); return h.callService(d, s, a.d); }).then(() => { if (this.asks.get(id) === rec && rec.st === "sending") { rec.st = "waiting"; this.emit(); } },
+      e => { if (this.asks.get(id) !== rec) return; clearTimeout(rec.timer); rec.st = "nosend"; rec.msg = "Not sent: " + String((e && (e.message || e.code)) || "no answer from Home Assistant").replace(/\s+/g, " ").slice(0, 70) + ", tap again"; this.emit(); });
+  },
+  askUpdate(rec, s) {   // the PC's word (a closed ask in sensor.ranr_asks) moves the card on; an open one changes nothing
+    if (!rec) return;
+    if (!s) { if (rec.st === "waiting" || rec.st === "run" || rec.st === "stale") { clearTimeout(rec.timer); rec.st = "done"; rec.msg = "Sent ✓ (the PC has closed it)"; rec.timer = setTimeout(() => { if (this.asks.get(rec.id) === rec) { this.asks.delete(rec.id); this.emit(); } }, ASK_DONE_MS); } return; }   // the PC trimmed it from the list (8 closed kept): the outcome is not on the phone, say so and let it go
+    if (s.status === "open") {   // tapdoor 19/11: the PC refused this tap and said why on the still-open card (receipt.state "not-run", stamped after this tap): show it, buttons come back
+      const rc = s.receipt || {}, at = Date.parse(rc.at || ""), rcKey = !isNaN(at) ? at + "|" + String(rc.why || "") : "";   // fixc: key incoming receipt for retry comparison
+      const prevAt = rec.prKey ? (+rec.prKey.split("|")[0] || 0) : -Infinity;   // fixc: timestamp of prior consumed refusal
+      if (rc.state === "not-run" && !isNaN(at) && at >= rec.t - 5000 && (!rec.prKey || (at >= prevAt && rcKey !== rec.prKey)) && (rec.st === "sending" || rec.st === "waiting" || rec.st === "stale")) { clearTimeout(rec.timer); rec.st = "nosend"; rec.prKey = rcKey; rec.msg = "Not run: " + String(rc.why || "the PC refused it").replace(/\s+/g, " ").slice(0, 90) + ". Tap again."; }   // fixc: ignore pre-existing not-run receipt on retry while keeping 5 s skew tolerance
+      return;
+    }
+    if (s.status === "closed") { clearTimeout(rec.timer); rec.st = "done"; rec.msg = "Closed: " + String(s.closed_why || "it was stale").slice(0, 80); rec.timer = setTimeout(() => { if (this.asks.get(rec.id) === rec) { this.asks.delete(rec.id); this.emit(); } }, ASK_DONE_MS); return; }   // tapdoor: closed by itself
+    const r = s.run || {}, why = String(r.reason || "").replace(/\s+/g, " ").trim().slice(0, 100); let st, msg = "";
+    if (s.status === "declined") { st = "done"; msg = "Declined ✓"; }
+    else if (s.status === "expired") { st = "fail"; msg = "Not run: it expired with no answer"; }
+    else if (s.status === "answered") { st = "done"; msg = "Answered ✓"; }   // review: a middle choice on a command card runs nothing
+    else if (s.status !== "approved") { st = "fail"; msg = "Not run: nobody answered it in time"; }
+    else if (s.has_command) {
+      if (r.state === "ok") { st = "done"; msg = "Done ✓"; }
+      else if (r.state === "failed") { st = "fail"; msg = "Failed: " + (why || "the command stopped"); }
+      else if (r.state === "refused") { st = "fail"; msg = "Not run: " + (why || "the PC refused it") + ". Ask again."; }
+      else if (r.state === "no-runner") { st = "fail"; msg = "Not run: the PC runner is off. Ask again."; }
+      else st = "run";
+    } else { st = "done"; msg = "Done ✓"; }
+    if (rec.st === st && rec.msg === msg) return;
+    clearTimeout(rec.timer); rec.st = st; rec.msg = msg;
+    if (st === "done") rec.timer = setTimeout(() => { if (this.asks.get(rec.id) === rec) { this.asks.delete(rec.id); this.emit(); } }, ASK_DONE_MS);   // the "Done ✓" line leaves by itself; a refusal stays until closed
+  },
+  askClose(id) { const r = this.asks.get(id); if (r) clearTimeout(r.timer); this.asks.delete(id); this.emit(); },
+  queue(list) {
+    list = list.filter(([x]) => !this.gone.has(x.key));   // review 19/11: no undo any more, so a second tap on a card already sent is dropped, never sent twice
+    if (!list.length) return;
+    const asks = list.filter(([x]) => askIdOf(x)); if (asks.length) { for (const [x, how] of asks) this.askTap(x, how); list = list.filter(([x]) => !askIdOf(x)); if (!list.length) return; }
+    const g = list.find(([x, how]) => how === "yes" && x.go && !x.yes); if (g) { HG.go(g[0].go); return; }   /* a reminder: "Open" goes to its page */
+    const job = { list, t: Date.now() }; for (const [x] of list) this.gone.add(x.key); buzz();
+    if (list.length === 1 && list[0][1] === "no" && list[0][0].noUndoMs > 0) {   // mealminefix3: a delete (own meal Remove) waits behind the Undo bar for noUndoMs, then goes
+      job.ms = list[0][0].noUndoMs; this.pending.push(job); job.timer = setTimeout(() => this.commit(job).then(ok => { if (ok) HG.toast(list[0][0].noWord + ": " + list[0][0].title + " ✓"); }), job.ms); this.emit(); return;
+    }
+    /* needsnow 19/11 (Raef: "it should be happening instantly"): no 5 s undo wait any more, the tap is sent at once and a short "Sent ✓" toast confirms it */
+    this.emit();   // fixc: instant send does not queue into this.pending so #hg-undo bar never shows
+    this.commit(job).then(ok => { if (ok) HG.toast((list.length > 1 ? list.length + " sent" : (list[0][1] === "no" ? list[0][0].noWord : list[0][0].yesWord) + ": " + list[0][0].title) + " ✓"); });
+  },
+  undo(job) { clearTimeout(job.timer); job._undone = true; this.pending = this.pending.filter(j => j !== job); for (const [x] of job.list) this.gone.delete(x.key); this.emit(); },   // fixc: mark undone for legacy queued jobs
+  async commit(job) {
+    clearTimeout(job.timer); if (job._undone || (job.timer && !this.pending.includes(job))) return; this.pending = this.pending.filter(j => j !== job); let ok = 0;   // fixc: allow instant jobs without pending while keeping legacy timer check
+    for (const [x, how, when] of job.list) {
+      const a = how === "yes" ? x.yes : how === "no" ? x.no : x.change(when); if (!a) continue;   // "Later" just hides it until the page reloads
+      if (a.fn) { try { if (await a.fn() !== false) ok++; } catch (e) { this.gone.delete(x.key); HG.toast("Not saved: " + x.title); } continue; }   // fixc: await async a.fn() and skip ok++ if it failed
+      try { for (const p of a.pre || []) { const [pd, ps] = p.s.split("."); await this.hass.callService(pd, ps, p.d); } const [d, s] = a.s.split("."); await this.hass.callService(d, s, a.d); ok++; }
+      catch (e) { this.gone.delete(x.key); HG.toast("Not saved: " + x.title); }
+    }
+    this.emit();
+    if (ok && this.hass && this.items(this.hass).length === 0) HG.celebrate();
+    return ok;
+  },
+  flush() { for (const j of this.pending.slice()) this.commit(j); },
+  bar() {
+    let u = document.getElementById("hg-undo");
+    if (!u) { u = document.createElement("div"); u.id = "hg-undo"; u.setAttribute("role", "status"); document.body.appendChild(u); }
+    const job = this.pending[this.pending.length - 1];
+    if (!job) { u.className = ""; u.textContent = ""; return; }
+    const [x, how, when] = job.list[0], n = this.pending.reduce((a, j) => a + j.list.length, 0);
+    const word = job.list.length > 1 ? job.list.length + " approved" : how === "no" ? x.noWord + ": " + x.title : (how === "change" ? "Yes at " + when.slice(11) : x.yesWord) + ": " + x.title;
+    u.innerHTML = `<div class="bx"><div class="tx"><div class="t">${esc(word)}${n > job.list.length ? " (+" + (n - job.list.length) + " more)" : ""}</div><div class="br" id="b"></div></div><button type="button" id="u" aria-label="Undo">Undo</button></div>`;
+    u.className = "on";
+    const b = u.querySelector("#b"), total = job.ms || 5000, left = Math.max(0, total - (Date.now() - job.t));
+    b.style.width = (100 * left / total) + "%";
+    requestAnimationFrame(() => requestAnimationFrame(() => { b.style.transition = `width ${left}ms linear`; b.style.width = "0%"; }));
+    u.querySelector("#u").addEventListener("click", () => this.undo(job));
+  }
+};
+HG.approvals = Appr;
+/* hgdecide 12/11 (Raef tap: "One number: things waiting for a yes"): ONE count of approvals waiting for Raef or Nusrat (reward asks, meal ideas, ideas, crew/phone asks, Gmail and Vault suggestions, receipts).
+ * The Now tab badge, the Now home 'Needs you' card (needsone 13/11), the 'need a yes' pill, the list header ring and its traffic labels all use it; reminders (bins, washing, dry plants, board, unsorted payments, renewals) keep their own labelled line. */
+const YES_KEY = /^(reward|meal|lunch|daily|plan|crew|ask|gmail|vault|photo):/;
+const isYesItem = x => !!x && YES_KEY.test(String(x.key || "")) && !x.askBusy;   // apfeedback: an ask already tapped is not "waiting for a yes" any more
+const needYesN = items => (items || []).filter(isYesItem).length;
+const needYesOf = h => { try { return needYesN(Appr.items(h)); } catch (e) { return 0; } };   // a badly shaped attribute must not stop the tab bar drawing (redmarks 30/10)
+/* ------------------------------------------------------------------ redmarks (plan redmarks, Raef 30/10): every red tab number points at its items.
+ * redOf(tab, h) = { n, ids }: the items sensor.hg_badge_<tab> counts (fleet/tools/glass_plan_v2badges.yaml, same sources and filters), per login: Nusrat gets
+ * no money and only the shared Vault. ids reuse the Needs-you keys where one exists, so a tapped item (Appr.gone) loses its mark at once and the rest go when
+ * HA posts the new state (paid, dismissed, fixed, OK'd); looking never clears one. Off with Settings "Red badges on tabs"; v5.1 phones only (v4 draws as before).
+ * The card that owns a tab's number (RED51) shows it top-right; each counted row gets RDOT in front (rows51 red:, v4rows 8th slot, the pages' own rows). */
+const redBillKey = b => "bill:" + String(b.d || "") + "|" + String(b.n || "").toLowerCase();
+const redRewardKey = (h, k) => "reward:" + k + ":" + String(ST(h, "input_text.reward_req_" + k) || "").split("|")[1];
+const RED_HOUSE = /^(light|switch|climate|cover|lock|binary_sensor)$/;   // the badge's "real devices" domains, as the YAML
+const redList = v => Array.isArray(v) ? v : [];   // a badly shaped attribute is an empty list, never a broken home (review 30/10)
+const redLive = s => !!s && !/^(unknown|unavailable)$/.test(String(s.state));   // the YAML's availability: has_value(<sensor>)
+function redOf(tab, h) {
+  const ids = [], S = h && h.states; if (!S || !prefOn("hg_badges", true)) return { n: 0, ids };
+  try {
+    if (tab === "money" && isParent(h) && redLive(S["sensor.lifeos_money"])) { const P = AT(h, "sensor.lifeos_money", "pay") || {}, lim = addD(ymd(new Date(), tzOf(h)), 3);
+      redList(P.come).forEach(b => { if (b && b.d != null && String(b.d) <= lim) ids.push(redBillKey(b)); }); redList(P.late).forEach(b => { if (b) ids.push(redBillKey(b)); }); }
+    else if (tab === "house") { if (ST(h, GARAGE) === "on" && ST(h, "sun.sun") === "below_horizon") ids.push("house:garage");
+      for (const e in S) { const d = e.split(".")[0], st = (S[e] || {}).state; if (d === "alarm_control_panel" ? /^(triggered|pending)$/.test(st) : RED_HOUSE.test(d) && st === "unavailable" && !DEV_SKIP.test(e) && silentLong(S[e], h)) ids.push("house:" + e); } }
+    else if (tab === "family" && redLive(S["sensor.lifeos_chores"])) { KIDS.forEach(k => { if (/^[1-9]/.test(String(ST(h, "input_text.reward_req_" + k) || ""))) ids.push(redRewardKey(h, k)); });
+      redList(AT(h, "sensor.lifeos_chores", "pending")).forEach((x, i) => ids.push("chore:" + ((x && x.ref) || i))); }
+    else if (tab === "me" && isParent(h) && redLive(vaultSt(h))) { const V = vaultSt(h).attributes || {};
+      redList(V.due).forEach(d => { if (d && d.kind !== "birthday" && num(d.days, 999) <= 7) ids.push("vaultdue:" + d.src + d.id + ":" + d.date); });
+      redList(V.suggested).forEach(x => { if (x) ids.push("vault:" + x.t + ":" + x.id); }); }
+    else if (tab === "now") {   // hgdecide 12/11 (Raef: "One number: things waiting for a yes"): Now = every approval in the Needs-you list (reward asks, meals, ideas, asks, Gmail, Vault suggestions): the tab, the pill and the list header all show this count
+      needsItems(h).filter(isYesItem).forEach(x => ids.push(x.key)); }
+  } catch (e) { console.warn("redmarks", tab, e); return { n: 0, ids: [] }; }
+  const out = ids.filter(k => !Appr.gone.has(k)); return { n: out.length, ids: out };
+}
+HG.red = redOf;
+const redHas = (R, k) => !!R && R.ids.includes(k);
+const redBill = (R, b) => !!R && !!b && R.ids.some(k => { const p = k.slice(5).split("|"); return p[0] === String(b.d) && String(p[1] || "").slice(0, 6) === String(b.n || "").toLowerCase().slice(0, 6); });   // the Bills card reads lifeos_billcal: same day + same name start = the same bill
+const redAll = h => [].concat(redOf("now", h).ids, redOf("family", h).ids, redOf("me", h).ids);   // the Needs-you list holds Now's, Family's and Me's items
+/* the card that owns a tab's number: tab/card id -> [tab, id prefix when the tab's items are split over two cards] */
+const RED51 = { "now/needs": ["now"], "money/money-bills": ["money"], "family/chores": ["family", "chore:"], "family/rewards": ["family", "reward:"], "house/devices": ["house"], "me/me-hub": ["me"], "me/nus-vault": ["me"] };
+const redCard51 = (h, tab, id) => { const o = RED51[tab + "/" + id]; if (!o) return 0; const R = redOf(o[0], h); return o[1] ? R.ids.filter(k => k.startsWith(o[1])).length : R.n; };
+/* House problems the badge counts that are not devices: the garage open after dark, an alarm going off. Rows for the Devices panel and page. */
+const redHouseRows = (h, R) => R.ids.filter(k => k === "house:garage" || k.startsWith("house:alarm_control_panel.")).map(k => k === "house:garage"
+  ? { e: "🚗", n: "Garage door", t: "open after dark", go: "/hg-house/security" } : { e: "🚨", n: String(AT(h, k.slice(6), "friendly_name") || "Alarm"), t: String(ST(h, k.slice(6))), go: "/hg-house/security" });
+/* an approved tap must never be lost: send anything still waiting when the app is hidden or closed */
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") Appr.flush(); });
+window.addEventListener("pagehide", () => Appr.flush());
+
+/* ------------------------------------------------------------------ hg-shell: 6-tab bottom nav */
+const VILLAGE_TAB = { id: "village", label: "Village", emoji: "\ud83c\udfe1", color: "var(--now)", village: true };   // the 🏡 button: never a swipe target, goes to VILLAGE_PATH; its badge is the red count (sensor.village_red)
+const TABS = [
+  { id: "now", label: "Now", emoji: "⚡", color: "var(--now)", badge: "sensor.hg_badge_now" },
+  { id: "plan", label: "Plan", emoji: "🗓️", color: "var(--plan)", dot: "binary_sensor.hg_badge_plan" },
+  { id: "money", label: "Money", emoji: "💰", color: "var(--money)", badge: "sensor.hg_badge_money" },
+  { id: "family", label: "Family", emoji: "👨‍👩‍👧", color: "var(--family)", badge: "sensor.hg_badge_family" },
+  { id: "house", label: "House", emoji: "🏠", color: "var(--house)", badge: "sensor.hg_badge_house" },
+  { id: "me", label: "Me", badge: "sensor.hg_badge_me", parentOnly: true, emoji: "🙂", color: "var(--me)" }
+];
+/* Raef 20/10: a bottom bar of links to every view on a page (emoji + short word), swipe only moves between the main tabs, and each tab reopens on the view last used on this phone */
+const VIEWS = {
+  now: [["⚡", "Now", "/hg-now/now"], ["👍", "Needs", "/hg-now/needs"], ["🌤️", "Weather", "/hg-now/weather"]],
+  plan: [["🗓️", "Plan", "/hg-plan/plan"], ["📅", "Calendar", "/hg-plan/calendar"], ["🍽️", "Meals", "/hg-plan/meals"], ["🍳", "Recipes", "/hg-plan/recipe"], ["🛒", "Lists", "/hg-plan/lists"], ["💡", "Ideas", "/hg-plan/ideas"], ["🥫", "Pantry", "/hg-plan/pantry"], ["📌", "Board", "/hg-plan/board"], ["➕", "More", "/hg-plan/more"]],
+  money: [["💰", "Money", "/hg-money/money"], ["🧾", "Bills", "/hg-money/bills"], ["📊", "Spending", "/hg-money/spending"], ["💳", "Payments", "/hg-money/payments"], ["🧮", "Afford", "/hg-money/afford"], ["💳", "Debts", "/hg-money/debts"]],   // debts: inner Debts page in Money navigation
+  family: [["👨‍👩‍👧", "Family", "/hg-family/family"], ["🦄", "Aleenah", "/hg-family/aleenah"], ["🐱", "Raniyah", "/hg-family/raniyah"], ["⭐", "Rewards", "/hg-family/rewards"], ["📍", "People", "/hg-family/people"]],
+  house: [["🏠", "House", "/hg-house/house"], ["💡", "Lights", "/hg-house/lights"], ["🌡️", "Climate", "/hg-house/climate"], ["📷", "Security", "/hg-house/security"], ["⚡", "Energy", "/hg-house/energy"], ["⚙️", "Controls", "/hg-house/controls"], ["🔋", "Devices", "/hg-house/devices"]],
+  me: [["🦉", "Ollie", "/hg-me/ollie", "raef"], ["💬", "Line", "/hg-me/line", "raef"], ["🙂", "Me", "/hg-me/me"], ["🌳", "Life Tree", "/hg-me/tree"], ["🔐", "Vault", "/hg-me/vault", "parent"], ["📸", "Photos", "/hg-me/photos", "parent"], ["🔔", "Alerts", "/hg-me/alerts", "parent"], ["🤖", "Crew", "/hg-me/crew", "raef"], ["📘", "Hub", "/hg-me/hub", "raef"], ["🍽️", "Table", "/hg-me/room", "raef"], ["⚙️", "Settings", "/hg-me/settings"], ["❓", "Help", "/hg-me/help"], ["🛠️", "Admin", "/hg-me/admin", "raef"]]
+};
+const viewsOf = (h, tab) => (VIEWS[tab] || []).filter(v => !(v[2] === "/hg-me/room" && ollieOn(h))).filter(v => !(v[2] === "/hg-me/line" && !lineSt(h))).filter(v => !v[3] || (v[3] === "raef" ? h && h.user && h.user.id === RAEF_UID : h && h.user && (h.user.id === RAEF_UID || h.user.id === NUSRAT_UID)));
+const lastView = (h, tab) => { try { const p = localStorage.getItem("hg_lastview_" + tab); return p && viewsOf(h, tab).some(v => v[2] === p) ? p : ""; } catch (e) { return ""; } };
+class HgShell extends HgEl {
+  watch() { return TABS.flatMap(t => [t.badge, t.dot]).filter(Boolean).concat(["sensor.village_red", "sensor.lifeos_noteboard", "input_text.reward_req_aleenah", "input_text.reward_req_raniyah"]); }
+  connectedCallback() {
+    this._pf = () => this.touch(); window.addEventListener("hg-pref", this._pf); window.addEventListener("hg-fullscreen", this._pf); window.addEventListener("location-changed", this._pf);
+    let t0 = null;   // swipe left/right moves between the MAIN tabs only (never between views inside a page)
+    this._ts = e => { t0 = null; const t = e.touches && e.touches[0]; if (!t || e.touches.length > 1) return;
+      for (const n of e.composedPath ? e.composedPath() : []) { if (!n || n.nodeType !== 1) continue;
+        if (n.matches && n.matches("input,textarea,select,canvas,.fg,.vb,.sh,.ov,.sheet,[role=dialog],[data-noswipe],[role=slider],#hg-sheet51")) return;
+        if (n.scrollWidth > n.clientWidth + 4 && /(auto|scroll)/.test(getComputedStyle(n).overflowX)) return; }
+      t0 = { x: t.clientX, y: t.clientY, t: Date.now() }; };
+    this._te = e => { if (!t0 || window.__hgFs || S51.id) return;   // glassfix4 13/11: a swipe never changes tab while a card panel is open (hardening; the 13/11 House -> Life Tree jump was never proven to be a swipe)
+      const t = e.changedTouches && e.changedTouches[0]; if (!t) return; const dx = t.clientX - t0.x, dy = t.clientY - t0.y, dt = Date.now() - t0.t; t0 = null;
+      if (Math.abs(dx) < 80 || Math.abs(dy) > 45 || Math.abs(dx) < Math.abs(dy) * 2 || dt > 700) return;
+      const tabs = this.tabs().filter(x => !x.village), i = tabs.findIndex(x => x.id === this._c.tab), j = i + (dx < 0 ? 1 : -1); if (i < 0 || j < 0 || j >= tabs.length) return;
+      const to = lastView(this._hass, tabs[j].id) || (this._c.routes || {})[tabs[j].id]; if (to) HG.go(to); };
+    window.addEventListener("touchstart", this._ts, { passive: true }); window.addEventListener("touchend", this._te, { passive: true });
+  }
+  disconnectedCallback() { window.removeEventListener("hg-pref", this._pf); window.removeEventListener("hg-fullscreen", this._pf); window.removeEventListener("location-changed", this._pf); window.removeEventListener("touchstart", this._ts); window.removeEventListener("touchend", this._te); }
+  /* noscroll 17/11: the chip row never scrolls sideways: the chips that fit stay, the rest are behind "More", a full-screen list of every view */
+  fitBar() { const run = () => { const vb = this.shadowRoot.querySelector(".vb"); if (!vb || !vb.clientWidth) return; const chips = [...vb.querySelectorAll("a")], mr0 = vb.querySelector(".mr"); if (mr0) mr0.remove(); chips.forEach(a => a.classList.remove("hid"));
+      const cs = getComputedStyle(vb), W = vb.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), gap = 6, tot = chips.reduce((s, a) => s + a.offsetWidth + gap, -gap); if (tot <= W + 0.5) return;
+      const mr = document.createElement("button"); mr.type = "button"; mr.className = "mr"; mr.textContent = "⋯ More"; mr.setAttribute("aria-label", "More views on this page"); vb.appendChild(mr);
+      let used = mr.offsetWidth + gap, keep = 0; for (const a of chips) { const w = a.offsetWidth + gap; if (used + w > W + 0.5) break; used += w; keep++; } chips.slice(Math.max(1, keep)).forEach(a => a.classList.add("hid"));
+      mr.addEventListener("click", () => { const h = this._hass, here = this._c.tab, p = location.pathname; SH4.card = this; v4sheet("More views", `<div class="rows">${viewsOf(h, here).map(v => row4(v[0], v[1], p === v[2] ? "you are here" : "", v[2], here)).join("")}</div>`, here); }); };
+    requestAnimationFrame(run); setTimeout(run, 400); if (document.fonts && document.fonts.ready) document.fonts.ready.then(run); }
+  viewBar() {
+    const h = this._hass, here = this._c.tab, list = viewsOf(h, here), p = location.pathname; if (list.length < 2) return "";
+    if (list.some(v => v[2] === p)) { try { localStorage.setItem("hg_lastview_" + here, p); } catch (e) { /* storage off: no memory */ } }
+    return `<div class="vb" role="navigation" aria-label="Views on this page">${list.map(v => `<a href="${esc(v[2])}" data-go="${esc(v[2])}" class="${p === v[2] ? "on" : ""}"${p === v[2] ? ' aria-current="page"' : ""}>${v[0]} ${esc(v[1])}</a>`).join("")}</div>`;
+  }
+  tabs() {
+    const uid = this._hass && this._hass.user && this._hass.user.id, only = this._c.only || {};
+    const l = TABS.filter(t => !only[t.id] || only[t.id] === uid);
+    if (villageOn(this._hass)) l.push(VILLAGE_TAB);   // villagehome: the 7th button, Raef only (villageOn = his id + the dashboard exists + HG.villageHome)
+    return l;
+  }
+  renderV51() {   // glass51 s1b: line icons, the tab you're on as a pill in its colour; tabs with six cards open their home (pages are in ⋯ More); others keep the view bar
+    const h = this._hass, tabs = this.tabs(), routes = this._c.routes || {}, here = this._c.tab;
+    this.shadowRoot.innerHTML = `<style>${TOK}${V51NAV_CSS}${isSB() ? SB_NAV_CSS : ""}${window.__hgFs ? "nav,.vb{display:none!important}" : ""}
+      .vb{position:fixed;left:0;right:0;bottom:calc(${isSB() ? 90 : 72}px + env(safe-area-inset-bottom));padding:4px 12px;height:52px;background:${isSB() ? "var(--sbpaper)" : "#16181D"};display:flex;gap:6px;overflow:hidden;z-index:5;align-items:center}.vb .mr{flex:none;min-height:44px;padding:0 16px;display:flex;align-items:center;border-radius:999px;background:#262A33;border:1px solid var(--line,#2A2E37);font:700 14px Lexend,Manrope,sans-serif;color:#E3E6EC;white-space:nowrap;cursor:pointer}.vb a.hid{display:none}
+      .vb a{flex:none;min-height:44px;padding:0 14px;display:flex;align-items:center;border-radius:999px;background:#262A33;font:600 14px Lexend,Manrope,sans-serif;color:#D7DBE2;white-space:nowrap}.vb a.on{background:#fff;color:#111}
+      </style>${v51Tab(here, h) ? "" : this.viewBar()}<nav aria-label="Main" class="${tabs.length > 6 ? "n7" : ""}" style="grid-template-columns:repeat(${tabs.length},minmax(0,1fr))">${tabs.map(t => {
+        const own = tb => Math.max(0, num(ST(h, tb))), rw = ["input_text.reward_req_aleenah", "input_text.reward_req_raniyah"].filter(e => /^[1-9]/.test(String(ST(h, e) || ""))).length,   // the same badge counts as the v4 bar
+          n0 = t.village ? (prefOn("hg_badges", true) ? Math.max(0, num(ST(h, "sensor.village_red"))) : 0) : prefOn("hg_badges", true) && t.badge && (!t.parentOnly || isParent(h)) ? (t.id === "now" ? needYesOf(h) : own(t.badge)) : 0, bu = t.id === "plan" ? bUnread(h) : 0, n = n0 + bu, dot = t.dot && ST(h, t.dot) === "on", on = t.id === here;
+        const go = t.village ? VILLAGE_PATH : v51Tab(t.id, h) ? routes[t.id] || "" : lastView(h, t.id) || routes[t.id] || "", c = (V51COL[t.id] || V51COL.now)[0];
+        return `<a href="${esc(go || "#")}" data-go="${esc(go)}" class="${on ? "on" : ""}" style="--c:${c}" aria-label="${esc(t.label + (n ? ", " + n + " waiting" : dot ? ", something coming up" : ""))}"${on ? ' aria-current="page"' : ""}><em aria-hidden="true">${t.village ? NAVI51.village : sbTab51(t.id, NAVI51[t.id] || "")}${n ? `<span class="bd">${n > 99 ? "99+" : n}</span>` : ""}${dot && !n ? '<span class="dt"></span>' : ""}</em>${esc(t.label)}</a>`; }).join("")}</nav>`;
+    this.wireLinks(); this.fitBar();
+  }
+  render() {
+    if (v51Any()) return this.renderV51();
+    const h = this._hass, tabs = this.tabs(), routes = this._c.routes || {}, here = this._c.tab;
+    this.shadowRoot.innerHTML = `<style>${TOK}${window.__hgFs ? "nav,.vb{display:none!important}" : ""}
+      .vb{position:fixed;left:0;right:0;bottom:calc(100px + env(safe-area-inset-bottom));padding:4px 12px;box-sizing:border-box;height:52px;background:var(--bg);box-shadow:0 14px 0 var(--bg);display:flex;gap:6px;overflow:hidden;z-index:5;align-items:center}.vb .mr{flex:none;min-height:44px;padding:0 16px;display:flex;align-items:center;border-radius:999px;background:#262A33;border:1px solid var(--line,#2A2E37);font:700 14px Lexend,Manrope,sans-serif;color:#E3E6EC;white-space:nowrap;cursor:pointer}.vb a.hid{display:none}
+      .vb a{flex:none;min-height:40px;padding:0 14px;display:flex;align-items:center;border-radius:999px;background:rgba(31,42,69,.94);border:1px solid var(--line);font-size:14px;font-weight:800;color:var(--tx2);white-space:nowrap}.vb a.on{background:var(--tabc,var(--plan));color:#0B1020;border-color:transparent}
+      nav{position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:536px;margin:0 auto;height:76px;border-radius:28px;background:rgba(31,42,69,.94);
+        -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid var(--line);display:grid;grid-template-columns:repeat(${tabs.length},minmax(0,1fr));align-items:stretch;padding:0 6px;z-index:5}
+      a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:56px;border-radius:22px}
+      .ic{position:relative;display:flex;align-items:center;justify-content:center;width:52px;height:32px;border-radius:999px;font-size:18px;transition:background .15s var(--spring)}
+      .lb{font-size:14px;font-weight:700;color:var(--tx2);line-height:1}
+      a.on .ic{background:var(--c)}a.on .lb{color:var(--c);font-weight:800}
+      .bd{position:absolute;top:-8px;right:-2px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--bad);color:#0B1020;font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid var(--s3,#1F2A45)}
+      .dt{position:absolute;top:1px;right:10px;width:9px;height:9px;border-radius:999px;background:var(--plan)}.bd.pk{background:#F9A8D4}
+      </style><div style="display:contents;--tabc:${(tabs.find(t => t.id === here) || {}).color || "var(--plan)"}">${this.viewBar()}</div><nav aria-label="Main">${tabs.map(t => {
+        const own = tb => Math.max(0, num(ST(h, tb))), rw = ["input_text.reward_req_aleenah", "input_text.reward_req_raniyah"].filter(e => /^[1-9]/.test(String(ST(h, e) || ""))).length,   // Raef 21/10: a tab badge counts only that tab's own items; sensor.hg_badge_now also adds the Money, House and reward-ask counts, so take them back off
+          n0 = t.village ? (prefOn("hg_badges", true) ? Math.max(0, num(ST(h, "sensor.village_red"))) : 0) : prefOn("hg_badges", true) && t.badge && (!t.parentOnly || isParent(h)) ? (t.id === "now" ? needYesOf(h) : own(t.badge)) : 0, bu = t.id === "plan" ? bUnread(h) : 0, n = n0 + bu, pink = bu > 0 && !n0, dot = t.dot && ST(h, t.dot) === "on", on = t.id === here;
+        const label = t.label + (bu && !n0 ? ", " + bu + " new on the board" : n ? ", " + n + " waiting" : dot ? ", something coming up" : "");
+        const go = t.village ? VILLAGE_PATH : lastView(h, t.id) || routes[t.id] || "";
+        return `<a href="${esc(go || "#")}" data-go="${esc(go)}" class="${on ? "on" : ""}" style="--c:${t.color}" aria-label="${esc(label)}"${on ? ' aria-current="page"' : ""}>
+          <span class="ic" aria-hidden="true">${t.emoji}${n ? `<span class="bd${pink ? " pk" : ""}">${n > 99 ? "99+" : n}</span>` : ""}${dot && !n ? '<span class="dt"></span>' : ""}</span><span class="lb">${esc(t.label)}</span></a>`; }).join("")}</nav>`;
+    this.wireLinks(); this.fitBar();
+  }
+}
+
+/* ------------------------------------------------------------------ hg-header */
+/* 24/10/2026 Builder (Raef 13:10 "approve everything"): Raef-only Tally badge + Zigbee keeper card + run-now tiles; greyed chip for the 3 plugs taken off Zigbee (never an "entity not found" card). */
+const tallyChip = h => { const s0 = isRaef(h) && h.states["sensor.claude_credits"], b = s0 && s0.attributes && s0.attributes.badge; return b ? `<span role="status" style="display:block;padding:0 4px 6px;font-size:14px;font-weight:700;color:var(--tx2)">🧮 ${esc(b)}</span>` : ""; };
+const GONE_NAME = { "sensor.driveway_light_plug_power": "Driveway light", "sensor.fairy_lights_plug_power": "Fairy lights", "sensor.google_wifi_plug_power": "Google Wi-Fi router" };
+const goneChip = (ic, nm) => `<div class="row" role="status" style="opacity:.55;filter:grayscale(1)"><span aria-hidden="true">${ic}</span><div class="t">${esc(nm)}<span class="s">unplugged, waiting for the Zigbee2MQTT update</span></div></div>`;
+const keeperCard = h => {
+  if (!isRaef(h)) return ""; const s0 = h.states["sensor.zigbee_keeper_status"], en = h.states["input_boolean.zigbee_keeper_enabled"]; if (!s0 && !en) return "";
+  const st = s0 ? s0.state : "unknown", on = !!en && en.state === "on", ok = st === "healthy", la = ST(h, "input_text.zigbee_keeper_last_action");
+  return `<section class="c" style="${ok ? "" : "border:1px solid var(--warn)"}"><div class="hd"><h2 class="o">🛡️ Zigbee keeper</h2><span style="font-size:15px;font-weight:800;color:${ok ? "var(--ok)" : "var(--warn)"}">${ok ? "✅" : "⚠️"} ${esc(st)}</span></div>
+    <div class="row"><div class="t">🛡️ Zigbee keeper on<span class="s">${on ? "Watching Zigbee and fixing freezes by itself" : "Switched off: nothing is watching Zigbee"}</span></div><button type="button" class="tw" id="kt" role="switch" aria-checked="${on}" aria-label="Zigbee keeper on"><span class="tg ${on ? "on" : ""}"><i></i></span></button></div>
+    ${la && la !== "unknown" ? `<span class="s">Last step: ${esc(la)}</span>` : ""}</section>`;
+};
+class HgHeader extends HgEl {
+  watch() { return (this._c && this._c.preset === "plan" ? ["sensor.lifeos_mealplan"] : this._c && this._c.month ? ["sensor.lifeos_money"] : []).concat("sensor.claude_credits"); }
+  connectedCallback() { if (this._c && this._c.preset === "now") this._iv = setInterval(() => this.touch(), 30000); }
+  disconnectedCallback() { clearInterval(this._iv); }
+  config() { clearInterval(this._iv); if (this.isConnected && this._c.preset === "now") this._iv = setInterval(() => this.touch(), 30000); }
+  renderV4() {   // glass5 g1: name + date + search on Now; title, kicker and Back elsewhere. Tally chip stays Raef-only (tallyChip checks isRaef).
+    const h = this._hass, c = this._c, tz = tzOf(h), now = new Date(), col = c.color || "var(--now)";
+    const sr = `<button type="button" class="ico" data-hgo="/hg-me/me" aria-label="Search everything">${G4.search}</button>`;
+    const act = c.action ? `<button type="button" class="pill" data-hgo="${esc(c.action.path)}" style="color:var(--tx)">${esc(c.action.label)}</button>` : "";
+    let t, s;
+    if (c.preset === "now") { const who = ((h.user && h.user.name) || "").split(" ")[0]; t = who ? "Hi " + who : "Hi"; s = dow(now, tz) + " " + now.toLocaleDateString("en-AU", { day: "numeric", month: "short", timeZone: tz }) + " · " + hm(now, tz); }
+    else {
+      const mo = c.month && AT(h, "sensor.lifeos_money", "month"), wk = c.preset === "plan" ? MPA(h).week_of : "";
+      t = (c.title || "") + (mo ? " · " + String(mo).split(" ")[0] : ""); s = c.preset === "plan" ? (wk ? "week of " + wd(wk) + " " + +wk.slice(8) + " " + mon3(wk) : "this week") : (c.kicker || "");
+    }
+    v4draw(this, v4hd(t, col, `<span>${esc(s)}</span>${c.action ? act : (c.preset === "now" || c.search === true) ? sr : ""}`, c.back ? (c.backPath || "/hg-now/now") : "") + tallyChip(h), "hdr:" + location.pathname);
+  }
+  render() {
+    const h = this._hass, c = this._c, tz = tzOf(h), now = new Date();
+    return this.renderV4();
+  }
+}
+
+/* ------------------------------------------------------------------ hg-page: the one card on a panel view. Builds its children, owns scrolling + safe areas. */
+const keepSc = (el, save) => {
+  if (!el || el._ksc) return; el._ksc = true;
+  el.addEventListener("scroll", () => { if (el.isConnected) save(el.scrollTop); }, { passive: true });
+  const d = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
+  if (d && d.get && d.set && d.configurable) Object.defineProperty(el, "scrollTop", { configurable: true,
+    get() { return d.get.call(this); }, set(v) { d.set.call(this, v); if (this.isConnected) save(d.get.call(this)); } });
+};
+HG.v51migrate = v51Migrate;   // v4cleanup: for hg_v4cleanup_test.mjs
+class HgPage extends HgEl {
+  _scKindFor() {
+    const c = this._c || {}, p = (() => { try { return location.pathname || ""; } catch (e) { return ""; } })();
+    const isTabHome = this.h51() || !!c.home51 || /^\/hg-(now|plan|money|family|house|me)\/\1\/?$/.test(p);
+    const hasCard = (re, fn) => (c.cards || []).some(k => (re.test(String(k && k.type || "")) || (k && k.card && re.test(String(k.card.type || "")))) && (!fn || fn(k)));   // fitmore3: also unwrap hg-tint
+    return isTabHome ? ""
+      : /^\/hg-now\/needs\/?$/.test(p) && hasCard(/^(custom:)?hg-needs$/, k => k.variant !== "hero") ? "needs"
+      : /^\/hg-me\/alerts\/?$/.test(p) && hasCard(/^(custom:)?hg-alerts$/) ? "alerts"
+      : /^\/hg-me\/ollie\/?$/.test(p) && hasCard(/^(custom:)?hg-ollie$/) ? "ollie"
+      : /^\/hg-me\/line\/?$/.test(p) && hasCard(/^(custom:)?hg-line$/) ? "ollie"
+      : /^\/hg-now\/ask\/?$/.test(p) && hasCard(/^(custom:)?hg-ask$/) ? "ollie"   // vapp7: Ask Ollie is the same sanctioned chat box on the Now tab   // one-crew: the Talk to Ollie message list is a chat box, sanctioned like the Ollie page
+      : /^\/hg-money\/bills\/?$/.test(p) && hasCard(/^(custom:)?hg-bills$/) ? "fit3"
+      : /^\/hg-money\/debts\/?$/.test(p) && hasCard(/^(custom:)?hg-debts$/) ? "fit3"   // debts: inner page vertical scroll inside .scbody
+      : /^\/hg-money\/renewals\/?$/.test(p) && hasCard(/^(custom:)?hg-renewals$/) ? "fit3"
+      : /^\/hg-house\/upkeep\/?$/.test(p) && hasCard(/^(custom:)?hg-upkeep$/) ? "fit3"
+      : /^\/hg-family\/moments\/?$/.test(p) && hasCard(/^(custom:)?hg-moments$/) ? "fit3"
+      : /^\/hg-plan\/calendar\/?$/.test(p) && hasCard(/^(custom:)?hg-calendar$/) ? "fit3"
+      : /^\/hg-plan\/more\/?$/.test(p) && hasCard(/^(custom:)?hg-weekahead$/) ? "fit3"
+      : /^\/hg-me\/hub\/?$/.test(p) && hasCard(/^(custom:)?hg-hub$/) ? "fit3" : "";
+  }
+  connectedCallback() {
+    HG.track();
+    if (!this._locEv) { this._locEv = () => { if (this.isConnected && this._built && !this._scKind && this._scKindFor()) this._build(); }; window.addEventListener("location-changed", this._locEv); }
+    if (this._built) {
+      if (this._scKind !== this._scKindFor()) { this._build(); return; }
+      if (this._fitStart) {
+        this._fitStart();
+        const body = this.shadowRoot && this.shadowRoot.querySelector(".scbody");
+        if (body && this._scY > 0) { const wantY = this._scY; body.scrollTop = wantY;
+          requestAnimationFrame(() => { if (this.isConnected && body.isConnected && this._scY === wantY && body.scrollTop !== wantY) body.scrollTop = wantY; }); }
+      } else { const sc = this.shadowRoot && this.shadowRoot.querySelector(".scroll"); if (sc && sc._pg) sc._pg.layout(); }
+    }
+  }
+  _tbLock() {   // familytablet ft2: the Family tablet user never gets a Home Glass page; calm line, then back to the family page
+    if (this._tbDrawn) return; this._tbDrawn = true; this._kids = [];
+    this.shadowRoot.innerHTML = `<div style="position:fixed;inset:0;z-index:50;background:#0E1620;color:#FFF4DC;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;font:22px system-ui,sans-serif" role="status"><div style="font-size:56px">🔒</div><div>This screen only shows the family page</div></div>`;
+    setTimeout(() => { try { if (!/^\/hg-tablet(\/|$)/.test(location.pathname)) HG.go("/hg-tablet/tablet", true); } catch (e) { /* stays on the lock line */ } }, 50);
+  }
+  setConfig(c) { this._c = c || {}; this._built = false; if (this._hass && this._hass.tabletLocked) return this._tbLock(); if (this._hass) this._build(); }
+  set hass(h) { h = whoHass(h); this._hass = h; if (h && h.tabletLocked) return this._tbLock(); Appr.hass = h; if (!this._tx) { this._tx = 1; applyTextSize(this, h); } if (!this._built) this._build(); this._kids.forEach(k => { k.hass = h; }); try { ollieSync(h); } catch (e) { /* the Ollie bubble must never break a page */ } }
+  get hass() { return this._hass; }
+  _make(cfg) {
+    const type = String(cfg.type || "").replace(/^custom:/, "");
+    if (cfg.only && !(this._hass && this._hass.user && this._hass.user.id === cfg.only)) return null;   // per-person cards (v1 hid Money + House from Nusrat)
+    if (type === "row") {
+      const row = document.createElement("div"); row.className = "row"; row.style.gridTemplateColumns = `repeat(${cfg.cols || 2},minmax(0,1fr))`; row.style.gap = (cfg.gap || 12) + "px";
+      (cfg.cards || []).forEach(k => { const e = this._make(k); if (e) row.appendChild(e); }); return row;
+    }
+    if (!/^hg-[a-z-]+$/.test(type) || !customElements.get(type)) { const d = document.createElement("div"); d.className = "bad"; d.textContent = "Unknown card: " + type; return d; }
+    const el = document.createElement(type); el.setConfig(cfg); this._kids.push(el); return el;
+  }
+  disconnectedCallback() {
+    if (this._locEv) { window.removeEventListener("location-changed", this._locEv); this._locEv = null; }
+    if (this._fitStop) { this._fitStop(); this._fitStop = null; }
+    const sc = this.shadowRoot && this.shadowRoot.querySelector(".scroll"); if (sc && sc._pg && sc._pg.dispose) sc._pg.dispose();
+  }
+  _build() {
+    if (this._fitStop) { this._fitStop(); this._fitStop = null; }
+    const oldSc = this.shadowRoot && this.shadowRoot.querySelector(".scroll"); if (oldSc && oldSc._pg && oldSc._pg.dispose) oldSc._pg.dispose();
+    this._fitStart = null; this._scY = 0;
+    this._built = true; this._kids = [];
+    const c = this._c, r = this.shadowRoot; this._h51 = this.h51();   // glass51 s1b: six cards instead of today's home cards (never both)
+    const scKind = this._scKind = this._scKindFor();
+    r.innerHTML = `<style>${TOK}${this._h51 ? "main.m51{padding:calc(8px + env(safe-area-inset-top)) 12px calc(100px + env(safe-area-inset-bottom));gap:0;animation:none}main.m51>*{animation:none}.scroll{background:" + V51BG + "}" : ""}
+      .scroll{position:fixed;inset:0;overflow:hidden;display:flex;flex-direction:column;background:var(--bg)}
+      main{width:100%;box-sizing:border-box;max-width:560px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) 16px ${this._h51 ? `calc(100px + env(safe-area-inset-bottom))` : scKind === "needs" || scKind === "alerts" || scKind === "fit3" ? "0px" : `8px`};display:flex;flex-direction:column;gap:12px;animation:in .16s var(--page) backwards}
+      ${scKind ? "main{flex:1 1 auto;min-height:0;overflow:hidden}.scbody{flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:12px;padding-bottom:80px}main>hg-alerts,main>hg-ollie,main>hg-line{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}" : ""}
+      main>*{animation:rise .16s var(--spring) backwards}${[0, 1, 2, 3, 4, 5].map(i => `main>:nth-child(${i + 1}){animation-delay:${i * 15}ms}`).join("")}
+      .scroll[data-pg-modal] main,.scroll[data-pg-modal] main>*,main.settled,main.settled>*{animation:none}
+      .row{display:grid}.bad{padding:16px;border-radius:16px;background:#3B2226;color:var(--bad);font-weight:700}
+      @keyframes in{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+      @keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+      </style><style id="pal">${palCss()}${lookPageCss()}</style><div class="scroll"><main id="m"></main></div>`;
+    const m = r.getElementById("m"); setTimeout(() => { if (m.isConnected) m.classList.add("settled"); }, 220);
+    if (this._h51) { m.classList.add("m51"); const e = document.createElement("hg-home51"); e.setConfig({ tab: c.tab, home: (c.routes || {})[c.tab] || "" });
+      e.style.setProperty("--h51h", "calc(100dvh - 88px - env(safe-area-inset-top) - env(safe-area-inset-bottom))"); this._kids.push(e); m.appendChild(e); }
+    else if (scKind === "needs" || scKind === "fit3") {
+      const body = document.createElement("div"); body.className = "scbody";
+      keepSc(body, y => { this._scY = y; });
+      orderCards(c, this._hass).forEach(k => { const e = this._make(k); if (e) (e.localName === "hg-header" ? m : body).appendChild(e); });
+      m.appendChild(body);
+    } else orderCards(c, this._hass).forEach(k => { const e = this._make(k); if (e) { if ((scKind === "alerts" && e.localName === "hg-alerts") || (scKind === "ollie" && (e.localName === "hg-ollie" || e.localName === "hg-line" || e.localName === "hg-ask"))) e.setAttribute("data-page-scroll", ""); m.appendChild(e); } });
+    let sh = null;
+    if (c.shell !== false) { sh = document.createElement("hg-shell"); sh.setConfig({ tab: c.tab, routes: c.routes, only: c.only }); this._kids.push(sh); r.appendChild(sh); }
+    if (!scKind) this._kids.forEach(k => { k.hass = this._hass; });
+    applyTextSize(this, this._hass);
+    /* noscroll 17/11: a full page never scrolls (cut into pages above the tab bar), except Needs you / Alerts / Ollie chat which scroll vertically without a pager. */
+    if (!this._h51) { const sc = r.querySelector(".scroll"), noShell = c.shell === false;
+      const fit = host => {
+        const needBar = !noShell && !window.__hgFs;
+        if (!needBar) { host.style.bottom = "0px"; return true; }
+        let top = innerHeight, hit = false;
+        const rs = r.querySelector("hg-shell") && r.querySelector("hg-shell").shadowRoot;
+        if (rs) for (const e of rs.querySelectorAll("nav,.vb")) { const q = e.getBoundingClientRect(); if (q.height > 0 && q.top < top) { top = q.top; hit = true; } }
+        if (hit) host.style.bottom = Math.max(0, innerHeight - top) + "px";
+        return hit;
+      };
+      if (scKind) {
+        this._fitStart = () => {
+          if (this._fitStop) { this._fitStop(); this._fitStop = null; }
+          if (!sc.isConnected) return;
+          let iv = 0, raf = 0, dead = false, fellBack = false, start = Date.now(), mo = null, ro = null;
+          const stopRetry = () => { if (iv) { clearInterval(iv); iv = 0; } if (raf) { if (window.cancelAnimationFrame) cancelAnimationFrame(raf); else clearTimeout(raf); raf = 0; } };
+          const fallback = () => { fellBack = true; const rs = r.querySelector("hg-shell") && r.querySelector("hg-shell").shadowRoot; sc.style.bottom = rs && rs.querySelector(".vb") ? "140px" : "100px"; };
+          const go = () => {
+            if (dead || !sc.isConnected) { if (this._fitStop) { this._fitStop(); this._fitStop = null; } return; }
+            if (fit(sc)) { fellBack = false; stopRetry(); return; }
+            if (Date.now() - start >= 5000) { stopRetry(); fallback(); }
+          };
+          const arm = () => {
+            if (dead || !sc.isConnected || iv) return;
+            fellBack = false; start = Date.now();
+            raf = (window.requestAnimationFrame || setTimeout)(go);
+            iv = setInterval(go, 200);
+          };
+          const checkBar = rearm => {
+            if (dead || !sc.isConnected) return;
+            if (fit(sc)) { fellBack = false; stopRetry(); return; }
+            if ((rearm || !fellBack) && !iv) arm();
+          };
+          const syncRo = () => {
+            if (!ro) return; ro.disconnect();
+            const sh = r.querySelector("hg-shell"), rs = sh && sh.shadowRoot;
+            if (sh) ro.observe(sh);
+            if (rs) for (const e of rs.querySelectorAll("nav,.vb")) ro.observe(e);
+          };
+          if (!fit(sc)) arm();
+          const onEvt = () => checkBar(true);
+          const onBar = () => { syncRo(); checkBar(false); };
+          window.addEventListener("resize", onEvt); window.addEventListener("location-changed", onEvt); window.addEventListener("hg-fullscreen", onEvt);
+          if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => checkBar(false));
+          const sh0 = r.querySelector("hg-shell"), rs0 = sh0 && sh0.shadowRoot;
+          if (!noShell && rs0) {
+            if (window.MutationObserver) { mo = new MutationObserver(onBar); mo.observe(rs0, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "hidden"] }); }
+            if (window.ResizeObserver) { ro = new ResizeObserver(() => checkBar(false)); syncRo(); }
+          }
+          this._fitStop = () => { dead = true; stopRetry(); if (mo) mo.disconnect(); if (ro) ro.disconnect();
+            window.removeEventListener("resize", onEvt); window.removeEventListener("location-changed", onEvt); window.removeEventListener("hg-fullscreen", onEvt); };
+        };
+        if (sh) sh.hass = this._hass;   // sbgap: draw Storybook nav and fit .scroll before scrollable cards render
+        this._fitStart();
+        this._kids.forEach(k => { if (k !== sh) k.hass = this._hass; });
+      } else HG.pg(sc, { barRight: 76, fit, pages: HG.isFront() }); }   // scrollback 22/11: an inner page scrolls; a front page that is not the six-card home keeps the 17/11 pages (never scrolls)
+  }
+  h51() { return !!(this._c && this._c.home51 && v51Tab(this._c.tab, this._hass)); }   // glass51 s1b: this tab's home is drawn as six cards
+  getCardSize() { return 12; }
+}
+
+/* ------------------------------------------------------------------ glass51 s1b: hg-home51 (one per tab home), the slide-up panel, the More panel, the v5.1 tab bar.
+ * The panel lives on document.body (#hg-sheet51, above the tab bar), like glass5's #hg-sheet4: a card re-draws on every data change, so a panel inside it would close.
+ * When the data changes, an open panel is drawn again from the same card (same rows, new values) and stays open. */
+const V51HOME_CSS = `
+:host{display:block}
+.h51{container-type:inline-size;display:flex;flex-direction:column;height:var(--h51h,calc(100dvh - 120px));min-height:520px;background:${V51BG}}
+.top{padding:1.6cqi .6cqi 1.6cqi;display:flex;justify-content:space-between;align-items:center;gap:2.4cqi}
+.top .hi{display:flex;flex-direction:column;min-width:0}
+.top .hi small{font-size:max(12px,3.4cqi);color:#AAB0BB;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top.t4{gap:1cqi}.top.t4 .tbtn{gap:.8cqi}   /* vbv3 fit 18/11: only with the 🐨 button (four buttons): about 18 px back at 360 px so the date line is never cut; the font stays 12 px+ (the gate flags smaller text) */
+.top .hi b{font-size:min(30px,6.6cqi);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
+.top .hi b.gr{font-size:min(28px,5.8cqi);white-space:normal;line-height:1.1;overflow-wrap:anywhere}   /* the Now greeting wraps to a 2nd line on a small phone instead of being cut (gate s1c) */
+.top .hi .sum{font-size:max(13px,3.7cqi);color:#D7DBE2;white-space:normal;overflow-wrap:anywhere;line-height:1.25}   /* g6fit 14/11: the summary line wraps to a 2nd line instead of ending in an ellipsis */
+.top .hi .sum[data-sum51]{display:block;cursor:pointer;padding:15px 0;margin:-15px 0}   /* sbfix T1: 13 px each side left the chip 42 px high; 15 px makes it 44+ even at 12 px text */.top .hi .sum[data-sum51]::after{content:" ›";color:#8E95A3}
+.tbtn{display:flex;gap:2cqi;flex:none}
+.rb{width:max(44px,10.8cqi);height:max(44px,10.8cqi);border-radius:50%;background:#262A33;display:grid;place-items:center}
+.rb svg{width:45%;height:45%;stroke:#DDE1E8;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.week{margin:0 .6cqi 2cqi;display:flex;align-items:center;gap:2cqi;font-size:max(12px,3.4cqi);color:#C4C9D2;white-space:nowrap}
+.week .bar{flex:1;height:1.5cqi;border-radius:1cqi;background:#2A2E37;overflow:hidden}.week .bar i{display:block;height:100%;background:#9DB4F0}
+.lights{margin:0 .6cqi 2.4cqi;display:grid;grid-template-columns:repeat(6,1fr);gap:2cqi}
+.lights button{position:relative;aspect-ratio:1;min-height:44px;border-radius:50%;display:grid;place-items:center;background:#F4F1EA;box-shadow:inset 0 0 0 2px var(--s),0 0 3cqi -.5cqi var(--s)}
+.lights button.am::after,.lights button.rd::after{content:"";position:absolute;top:-2%;right:-2%;width:30%;height:30%;border-radius:50%;background:var(--s);border:2px solid ${V51BG}}
+.lights img.om{width:62%;height:62%;vertical-align:0}
+.grid{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:minmax(0,1fr);gap:2.6cqi;padding-bottom:calc(1cqi + var(--strip,68px))}   /* sbfix V3 18/11: the 64 px owl button gets its own strip under the six cards, so it never covers the last tile */
+.grid>.c:last-child:nth-child(odd){grid-column:1/-1}
+/* 01/11 overflow fix: the odd last card spans the row, so its cqi doubles; keep its picture and label a normal card's size so a long line never grows the card or the page */
+.grid>.c.pc:last-child:nth-child(odd) .pv{width:min(44cqi,68px);height:min(44cqi,68px)}.grid>.c.pc:last-child:nth-child(odd) .lbl{max-width:min(52cqi,calc(100% - 76px))}
+/* 06/11 Ollie bubble clearance: reserve right padding on bottom-right card subtitles/charts and lift Upkeep's answer above the 64px floating 🦉 button */
+`;
+const V51SHEET_CSS = `
+.s51wrap{position:fixed;inset:0;container-type:inline-size}
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.55)}
+.sheet{position:absolute;inset:0;margin:0;max-width:none;max-height:none;overflow:hidden;border-radius:0;padding:calc(2.4cqi + env(safe-area-inset-top)) 4cqi calc(2cqi + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:2.4cqi;
+  background:linear-gradient(170deg,color-mix(in srgb,var(--hi) 16%,#1E2129) 0%,#1E2129 55%);box-shadow:inset 0 1px 0 rgba(255,255,255,.2);animation:up51 .16s cubic-bezier(.2,.8,.2,1)}
+@keyframes up51{from{transform:translateY(40%);opacity:.4}to{transform:none;opacity:1}}
+.top51{display:flex;align-items:center;justify-content:space-between;gap:3cqi;flex:none;min-height:52px}.top51 .over{flex:1;min-width:0}
+.x51{flex:none;width:52px;height:52px;border-radius:50%;border:0;background:rgba(255,255,255,.14);color:#fff;font:600 24px Manrope,system-ui,sans-serif;display:grid;place-items:center;cursor:pointer}
+.over{font-size:max(15px,4.4cqi);font-weight:700;color:#E3E6EC;overflow-wrap:anywhere}
+.hero{display:flex;align-items:center;gap:5cqi;min-width:0}
+.hero.col{flex-direction:column;align-items:stretch;gap:2cqi;width:100%}
+.hero .hv{flex:none;width:30cqi;height:30cqi;position:relative;display:grid;place-items:center;container-type:inline-size}
+.hero .hv>img.om{width:100%;height:100%;background:rgba(255,255,255,.92);border-radius:50%;padding:13%;vertical-align:0}
+.hero .hv .r51 .in{font-size:34cqi}
+.hero .hv .calt b{font-size:17cqi;padding:3cqi 0}.hero .hv .calt span{font-size:36cqi}
+.hero .hbox{flex:none;width:46cqi;container-type:inline-size;display:flex}
+.hero .ht{display:flex;flex-direction:column;min-width:0}
+.hero .ht b{font-size:min(46px,11cqi);line-height:1.05;white-space:normal;overflow-wrap:anywhere;text-overflow:clip}   /* plantfit1 14/11: the sheet's big word wraps to a 2nd line instead of "Water s..." (was nowrap + ellipsis; stopped the g6fit go-live at the House gate) */
+.hero .hbox+.ht b{font-size:min(36px,8.6cqi)}
+.hero .ht span{font-size:max(14px,4.4cqi);color:#D7DBE2;overflow-wrap:anywhere;line-height:1.25}
+.hero .hchart{height:26cqi;container-type:inline-size;display:flex;flex-direction:column;min-width:0;width:100%;overflow:hidden;padding-right:2cqi}
+.hero,.hero .sp,.hero .spark{min-width:0}
+.hero .hchart .sp{max-height:none;flex:1;height:auto;min-height:0}.hero .hchart .days{font-size:max(12px,3.4cqi)}
+.hero-photo{position:relative;min-height:40cqi;border-radius:4cqi;overflow:hidden;display:flex;align-items:flex-end;container-type:inline-size}
+.hero-photo .ov{position:relative;width:100%;padding:3cqi 4cqi;display:flex;flex-direction:column;background:linear-gradient(0deg,rgba(0,0,0,.62),rgba(0,0,0,0))}
+.hero-photo .ov b{font-size:min(46px,11cqi);line-height:1.1;overflow-wrap:anywhere}.hero-photo .ov span{font-size:max(14px,4.4cqi)}
+.hero-photo.foodbg{background:radial-gradient(closest-side circle at 50% 45%,#F5F0E6 0%,#E9E1D2 60%,#C9BBA4 64%,rgba(0,0,0,0) 67%) 50% 50%/34cqi 34cqi no-repeat,radial-gradient(120% 100% at 50% 40%,#5A3A26 0%,#2B1B12 100%)}
+.hero-photo .plate{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font-size:9cqi}
+.hero-wide{width:100%}
+.rings3{display:grid;grid-template-columns:repeat(3,1fr);gap:4cqi;padding:1cqi 2cqi}
+.rings3>div{display:flex;flex-direction:column;align-items:center;gap:1.6cqi;min-width:0}
+.rings3 .r3{position:relative;width:24cqi;height:24cqi;display:block}
+.rings3 .r51 .in img.om{width:56%;height:56%}
+.rings3 b{font-size:max(13px,4cqi);white-space:nowrap}
+.list{display:flex;flex-direction:column;gap:2cqi;margin:0;padding:0;list-style:none}
+.list li{display:flex;align-items:center;justify-content:space-between;gap:2.4cqi;min-height:max(48px,12cqi);padding:1.2cqi 3cqi;border-radius:3.4cqi;background:rgba(255,255,255,.06);font-size:max(15px,4.2cqi);min-width:0}
+.hgo{position:relative;cursor:pointer;min-height:44px;border-radius:4cqi}.hgo .hgo-c{position:absolute;right:1cqi;top:0;font-size:1.5em;line-height:1;color:#8E95A3;pointer-events:none}.hgo:focus-visible,.rings3 .r3go:focus-visible,.list li:focus-visible,.sum:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.rings3 .r3go{cursor:pointer;min-height:44px;border-radius:3cqi}
+.list li .rgo{flex:none;min-width:44px;min-height:44px;margin-right:-1.5cqi;color:#8E95A3;font-size:1.5em;line-height:1;text-align:center}
+.list li .vgo{flex:0 0 auto;max-width:48%;min-width:44px;min-height:44px;padding:0 0 0 2cqi;text-align:right;overflow-wrap:break-word;line-height:1.25;color:#D7DBE2;font-size:max(14px,4cqi);text-decoration:underline;text-underline-offset:3px}
+.list li[data-g51]{cursor:pointer}.list li[data-g51]::after{content:"›";color:#8E95A3;font-size:1.3em;flex:none}
+.list li{position:relative}${RDOT_CSS}.list li .rdot{left:.9cqi}.list li>.rdot+span{margin-left:11px}   /* sbfix V5: the red dot has its own column, it no longer sits on the first picture */   /* redmarks 30/10: the dot in front of a counted panel row */
+.list li>span{min-width:0;flex:1 1 auto;overflow-wrap:break-word;line-height:1.25}   /* go-live 27/10: real rows are long (dinners, clothes): they wrap, never cut */
+.list li img.om{width:1.25em;height:1.25em;vertical-align:-.28em}
+.list li .rt>img.om:first-child,.list li .rbar>span>img.om:first-child{width:1.7em;height:1.7em;vertical-align:-.5em;margin-right:.35em;background:rgba(255,255,255,.92);border-radius:50%;padding:.18em}
+.list li em{font-style:normal;flex:0 0 auto;max-width:48%;text-align:right;overflow-wrap:break-word;line-height:1.25;color:#D7DBE2;font-size:max(14px,4cqi)}
+.list li .act{flex:none;min-height:44px;padding:0 4cqi;border-radius:999px;background:#fff;color:#111;font:600 max(14px,3.8cqi) Lexend,Manrope,sans-serif}
+.list li .rbar{display:flex;flex-direction:column;gap:1cqi;min-width:0;flex:1}
+.list li .rbar>span{overflow-wrap:anywhere;line-height:1.25}
+.list li .rbar b{display:block;height:1.5cqi;border-radius:1cqi;background:rgba(255,255,255,.15);overflow:hidden}.list li .rbar b i{display:block;height:100%;background:var(--hi)}
+.all{margin-top:2cqi;min-height:max(48px,12cqi);border-radius:999px;background:var(--t);color:#fff;font:600 max(15px,4.2cqi) Lexend,Manrope,sans-serif;text-align:center;flex:none}
+`;
+const V51NAV_CSS = `
+nav{position:fixed;left:0;right:0;bottom:0;z-index:5;display:grid;align-items:stretch;padding:6px 4px calc(8px + env(safe-area-inset-bottom));background:#121418;border-top:1px solid #2A2E37;font-family:Lexend,Manrope,system-ui,sans-serif}
+nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;color:#8E95A3;font-size:12.5px}
+nav a em{position:relative;font-style:normal;padding:4px 16px;border-radius:999px;display:grid;place-items:center}
+nav a svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav a.on{color:#fff;font-weight:600}nav a.on em{background:var(--c);box-shadow:0 0 16px -4px var(--c)}
+nav .bd{position:absolute;top:-6px;right:2px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#F87171;color:#16181D;font-size:12.5px;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid #121418}
+nav .dt{position:absolute;top:0;right:8px;width:9px;height:9px;border-radius:999px;background:#9DB4F0}
+nav.n7{padding-left:2px;padding-right:2px}nav.n7 a{font-size:11.5px}nav.n7 a em{padding:4px 8px}nav.n7 .bd{right:-6px;min-width:18px;height:18px;padding:0 4px;font-size:11.5px}nav.n7 a .sbw img{width:28px;height:28px}
+`;
+const NAVI51 = {
+  now: '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>',
+  plan: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>',
+  money: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 15h2"/></svg>',
+  family: '<svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3 2.5-5 5-5s5 2 5 5M13 20c0-2.5 2-4 4-4s4 1.5 4 4"/></svg>',
+  house: '<svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"/></svg>',
+  me: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>',
+  village: '<svg viewBox="0 0 24 24"><path d="M2 12l5-4 5 4v8H2z"/><path d="M5 20v-4h4v4"/><circle cx="17.5" cy="8.5" r="3.5"/><path d="M17.5 12v8"/></svg>'
+};
+const ICO51 = { search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>',
+  gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>',
+  more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>' };
+const see51 = (h, who) => !who || who === "all" ? true : who === "raef" ? isRaef(h) : who === "parents" ? isParent(h) : who === "nusrat" ? !!(h && h.user && h.user.id === NUSRAT_UID) : false;
+/* a tap that changes something: the shared 5-second undo bar first, the real call after (same rule as v4tap) */
+/* needsnow 19/11 (Raef: "Needs you doesn't react to button press like approving things, it should be happening instantly"): a tap runs AT ONCE (was a 5 s undo wait), then a short "Sent ✓" toast;
+   a failure says "Not saved" and calls onUndo so the card comes back. */
+const act51 = (label, run, onUndo) => { buzz();
+  (async () => { try { await run(); HG.toast(label + " ✓"); } catch (e) { HG.toast("Not saved: " + (e.message || e)); if (onUndo) try { onUndo(); } catch (e2) { /* never break */ } } })();
+  };   // the toast's own CSS z-index (2147483000) is above an open panel (#hg-sheet51 is 95); the old inline 100 was set before the toast existed
+const S51 = { card: null, id: null, sig: "", pend: new Set(), onBack: () => sheet51Close() };   // sig: the open panel's data last drawn; pend: buttons tapped in the last 6.5 s (review fix: no double calls)
+const pend51 = (k, el) => { S51.pend.add(k); setTimeout(() => { S51.pend.delete(k); S51.sig = ""; if (el && el.isConnected) el.touch(); }, 6500); };   // then the button comes back
+const sheetRoot51 = () => { let e = document.getElementById("hg-sheet51"); if (!e) { e = document.createElement("div"); e.id = "hg-sheet51"; e.style.cssText = "position:fixed;inset:0;z-index:95;display:none"; e.attachShadow({ mode: "open" }); document.body.appendChild(e);
+  document.addEventListener("keydown", ev => { if (ev.key === "Escape" && S51.id) sheet51Dismiss(); }); window.addEventListener("location-changed", () => { if (S51.id) sheet51Close(); }); } return e; };
+function sheet51Close() { S51.hist = false; S51.card = null; S51.id = null; const e = document.getElementById("hg-sheet51"); if (e) { e.style.display = "none"; e.shadowRoot.innerHTML = ""; } }
+const sig51 = card => { try { return S51.id === "__village" ? vbSig(card._hass) : S51.id === "__more" ? "more" : JSON.stringify(card._d[S51.id], (k, v) => typeof v === "function" ? undefined : v) || "null"; } catch (e) { return String(Math.random()); } };
+function sheet51Open(card, id) { if (!S51.id) HG.backOpen(S51); S51.card = card; S51.id = id; sheet51Draw(); }
+function sheet51Dismiss() { const h = S51.hist; sheet51Close(); if (h) HG.backDone(S51); }   // X, the dim area, Escape: close and take our own history step back
+/* vbv3 18/11/2026 (plan village-bots, Raef 17/11 tap "Keep them mine for now"): the village helpers on Home Glass. sensor.village_bots (published by the PC from fleet/village/bots.json) says which helper is switched ON for whom.
+ * 1) a 🐨 button in the home header, drawn only while at least one helper is ON for the signed-in person (nobody's roster = no button, so Nusrat sees nothing until a helper is switched on for her);
+ * 2) the pop-up that button opens: pick a helper, ask it one line; the question goes to script.village_ask (the PC takes WHO from the HA login) and the answer comes straight back to THIS phone as the script's response (villagefix2: no question or answer text is ever put in an HA state, every login can read those); real answers only, never made up here;
+ * 3) Me > Settings: one on/off switch per helper, RAEF ONLY (the PC refuses anyone else). Same rules as vg-botchat.js in the village. Nothing here sends, spends or deletes. */
+const VB_ROSTER = "sensor.village_bots", VB_WAIT = 45000, VB_OV_MS = 60000, VB_TIMEOUT = "I could not answer just now, please try again later.";
+const VB = { sel: "", pend: null, last: {}, ov: {} };   // sel: the helper being asked; pend: {bot, q, t}; last: {key: {a, cards, q, late}}; ov: Settings switches just tapped (shown until the roster catches up, or Undo)
+const vbWho = h => isRaef(h) ? "raef" : (h && h.user && h.user.id === NUSRAT_UID ? "nusrat" : "");
+const vbAll = h => { const e = h && h.states && h.states[VB_ROSTER], b = e && e.attributes && e.attributes.bots; return b && typeof b === "object" ? Object.keys(b).filter(k => b[k] && typeof b[k] === "object").map(k => Object.assign({}, b[k], { key: k })) : []; };
+const vbBots = h => { const who = vbWho(h); return who ? vbAll(h).filter(b => Array.isArray(b.on_for) && b.on_for.includes(who) && Array.isArray(b.viewers) && b.viewers.includes(who)) : []; };   // switched ON for me (an off helper, a helper for someone else, a missing sensor: nothing)
+const vbSwitchable = h => isRaef(h) ? vbAll(h).filter(b => Array.isArray(b.viewers) && b.viewers.includes("raef")) : [];   // Settings rows: Raef only
+/* villagefix2 18/11: the question and answer travel ONLY as this call's response (script.village_ask returns {ok, message, reply}); sensor.village_chat_<who> holds no text, so nothing is read from it here */
+const vbCall = (h, data) => Promise.resolve().then(() => h.callService("script", "village_ask", data, undefined, false, true)).then(res => (res && res.response) || {});
+const vbCardText = c => `${{ add_reminder: "Reminder", add_todo: "To-do", suggest_calendar: "Calendar idea", tick_own_step: "Tick step", redate_own_step: "Move date", add_shopping: "Shopping", add_board_note: "Board note" }[c && c.action] || "Idea"}: ${String((c && c.text) || "").slice(0, 80)}`;
+const vbSig = h => { const e = h && h.states && h.states[VB_ROSTER]; return JSON.stringify([e ? e.state : "", vbBots(h).map(b => b.key), VB.sel, VB.pend ? VB.pend.t : 0, Object.keys(VB.last).length]); };
+function vbPanel(card, h) {   // -> the panel for the "__village" pop-up: a list of my helpers, or one helper's small chat
+  const who = vbWho(h), bots = vbBots(h);
+  if (!bots.length) return { rows: [], body: `<div class="vb"><p>No helper is switched on for you yet.</p></div>`, title: "🐨 Gum Creek helpers" };
+  if (bots.length === 1) VB.sel = bots[0].key;
+  const bot = bots.find(b => b.key === VB.sel);
+  const css = `<style>.vb{padding:6px 2px;display:flex;flex-direction:column;gap:12px}.vb p{margin:0;font-size:16px;line-height:1.4;color:#D7DBE2;overflow-wrap:anywhere}.vb .who{font-size:20px;font-weight:700}.vb .a{background:#262A33;border-radius:16px;padding:12px 14px}.vb .a small{display:block;color:#9AA1AE;font-size:13px;margin-bottom:4px}
+    .vb .ask{display:flex;gap:8px}.vb input{flex:1;min-width:0;min-height:48px;border-radius:16px;border:1px solid #3A3F4B;background:#1C1F26;color:#F2F4F8;font:600 16px Manrope,system-ui,sans-serif;padding:0 14px;outline:none}.vb .go,.vb .pick,.vb .bk{min-height:48px;border-radius:16px;border:0;background:#2B3550;color:#F2F4F8;font:700 16px Manrope,system-ui,sans-serif;padding:0 16px;cursor:pointer}.vb .pick{text-align:left;display:flex;align-items:center;gap:10px}.vb .bk{align-self:flex-start;background:#262A33}</style>`;
+  if (!bot) return { rows: [], title: "🐨 Gum Creek helpers", body: css + `<div class="vb"><p>Who do you want to ask?</p>${bots.map(b => `<button type="button" class="pick" data-vb-pick="${esc(b.key)}"><span aria-hidden="true">${esc(b.emoji || "🐾")}</span><span>${esc(b.name || b.key)} <small>${esc(b.animal || "")}</small></span></button>`).join("")}</div>`,
+    wire: (el) => el.querySelectorAll("[data-vb-pick]").forEach(b => b.addEventListener("click", () => { VB.sel = b.dataset.vbPick; sheet51Draw(); })) };
+  const last = VB.last[bot.key], thinking = VB.pend && VB.pend.bot === bot.key;
+  return { rows: [], title: `${bot.emoji || "🐾"} ${bot.name || bot.key}`, body: css + `<div class="vb">${bots.length > 1 ? `<button type="button" class="bk" data-vb-back>‹ All helpers</button>` : ""}<p class="who">${esc(bot.name || bot.key)} <small style="font-weight:600;color:#9AA1AE">the ${esc(bot.animal || "helper")}</small></p>
+    ${thinking ? `<p>${esc(bot.name || bot.key)} is thinking…</p>` : `<div class="ask"><input type="text" maxlength="200" placeholder="Ask ${esc(bot.name || bot.key)} something" aria-label="Ask ${esc(bot.name || bot.key)}" data-vb-q="${esc(bot.key)}"><button type="button" class="go" data-vb-go>Ask</button></div>`}
+    ${last ? `<div class="a"><small>${esc(last.q)}</small>${esc(last.a)}${(last.cards || []).map(c => `<br><small>${esc(vbCardText(c))}</small>`).join("")}</div>` : ""}</div>`,
+    wire: (el) => { const bk = el.querySelector("[data-vb-back]"); if (bk) bk.addEventListener("click", () => { VB.sel = ""; sheet51Draw(); });
+      const inp = el.querySelector("[data-vb-q]"), go = el.querySelector("[data-vb-go]"); if (!inp || !go) return;
+      const send = () => { const q = inp.value.trim(); if (!q) return; vbSend(card, h, bot.key, q); }; go.addEventListener("click", send); inp.addEventListener("keydown", ev => { if (ev.key === "Enter") { ev.preventDefault(); send(); } }); } };
+}
+function vbSend(card, h, key, q) {   // the question goes to the PC; the answer comes back as this call's response (never through a state)
+  const who = vbWho(h); if (!who) return; const t = Date.now(), qq = q.slice(0, 200); VB.pend = { bot: key, q: qq, t };
+  const show = (a, cards, late) => { VB.last[key] = { a, cards: cards || [], q: qq, late: late ? t : 0 }; if (S51.id === "__village") sheet51Draw(); };
+  vbCall(h, { bot: key, q: qq, ts: t }).then(res => { const r = res.ok && res.reply, text = r && typeof r.a === "string" && r.a ? r.a : "", cards = r && Array.isArray(r.cards) ? r.cards : [];
+    if (VB.pend && VB.pend.t === t) { VB.pend = null; show(text || VB_TIMEOUT, text ? cards : [], !text); }
+    else if (text && VB.last[key] && VB.last[key].late === t) show(text, cards, false); })   // a slow real answer replaces the "could not answer" line
+    .catch(() => { if (VB.pend && VB.pend.t === t) { VB.pend = null; show(VB_TIMEOUT, [], false); } });
+  setTimeout(() => { if (VB.pend && VB.pend.t === t) { VB.pend = null; show(VB_TIMEOUT, [], true); } }, VB_WAIT);
+  sheet51Draw();
+}
+HG.vb = { who: vbWho, bots: vbBots, all: vbAll, switchable: vbSwitchable, panel: vbPanel, send: vbSend, state: VB };   // for hg_v51_villagebtn_test.mjs
+/* tap targets (Raef 31/10 "All easy ones"): who may open what. A link a person may not open is dropped for them, never shown (Nusrat never reaches the Hub, Crew, Kitchen Table, Admin or Ask Doc). */
+const GATE51 = [[/^\/hg-me\/(hub|crew|room|admin|ollie|office)(\/|\?|$)/, "raef"], [/^\/hg-me\/line(\/|\?|$)/, "raef"], [/^\/hg-me\/(vault|photos|alerts|myalerts)(\/|\?|$)/, "parent"], [/^\/hg-family\/(aleenah|raniyah)-profile(\/|\?|$)/, "parent"], [/^\/hg-family\/moments(\/|\?|$)/, "parent"], [/^\/hg-now\/post(\/|\?|$)/, "parent"]];
+const canGo51 = (h, p) => { p = String(p || "").split(/[?#]/)[0]; /* match the path only, so /hg-me/hub#x
