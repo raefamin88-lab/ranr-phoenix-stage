@@ -1,0 +1,586 @@
+/* Home Glass v3 - hg-v2.js (v2 code + v3 look, 20/10/2026). One file, native web components, no framework, one shadow root each.
+ * Config stubs stay tiny (e.g. {"type":"custom:hg-stat","preset":"lights"}); ALL formatting, colour and layout logic lives here.
+ * Tokens come from the HA theme "glass-expressive" as CSS variables (--hg-*), with the same values as fallbacks so a component
+ * still looks right if the theme is missing. Type floor 14 px (nav badge 13 px is the one exception). Tap targets >= 48 px.
+ * Components so far: hg-page, hg-shell, hg-header, hg-needs, hg-timeline, hg-stat, hg-weather, hg-ring (Now) + hg-weekstrip, hg-dinners, hg-foodday, hg-counts, hg-comingup, hg-calendar, hg-meals, hg-recipe, hg-cooking, hg-lists, hg-ideas (Plan).
+ * Still to come with the other tabs: hg-hero, hg-rows, hg-bars, hg-range (standalone), hg-chips, hg-tiles, hg-media, hg-sheet, hg-form. */
+(() => {
+"use strict";
+if (window.__hgv2) return; window.__hgv2 = true;
+const VERSION = "v3-2026-10-27-g1";
+
+/* ------------------------------------------------------------------ helpers */
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const num = (v, d = 0) => { const n = parseFloat(v); return isNaN(n) ? d : n; };
+const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
+const ST = (h, e) => (h.states[e] || {}).state;
+const AT = (h, e, k) => ((h.states[e] || {}).attributes || {})[k];
+const tzOf = h => (h && h.config && h.config.time_zone) || "Australia/Sydney";
+const ymd = (d, tz) => d.toLocaleDateString("sv-SE", { timeZone: tz });
+/* redmarks (Raef 30/10): the red dot in front of an item a tab badge counts (see redOf). Sits on the row's icon, which is position:relative where it is used. */
+const RDOT = '<i class="rdot" aria-hidden="true"></i>';
+const DEV_SKIP = /do_not_disturb|ir_blaster|_indicator|oil_heater|browser_mod_/;   // entity ids that are not real devices (TV flags, IR blasters, LED indicators, the oil heater that is unplugged on purpose: Raef 20/10 and 25/10; sbfix 18/11: ~3000 stale browser_mod_ browser entities made the count read 3082): devProblems, devTotal4, redOf and the House badge YAML skip the same
+const SILENT_MIN = 30;   // hgdecide 12/11 (Raef tap: "Only devices silent 30+ minutes"): a device counts as offline only after 30 minutes unavailable, so one Zigbee blip or a restart does not jump the House badge (1 to 43 on 08/11). YAML sensor.hg_badge_house uses the same 30.
+const silentLong = (s, h) => { if (!s || s.state !== "unavailable") return false; const t = Date.parse(s.last_changed || ""); if (isNaN(t)) return true; return Date.now() - t >= SILENT_MIN * 60000; };   // no timestamp = count it (safest)
+const RDOT_CSS = ".rdot{position:absolute;left:-3px;top:50%;width:9px;height:9px;margin-top:-5px;border-radius:50%;background:var(--bad,#F87171);box-shadow:0 0 0 2px var(--bg,#16181D);z-index:1}";
+const hm = (d, tz) => d.toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: tz }).replace(/\s*([AP])M/i, (m, x) => " " + x.toLowerCase() + "m");
+const vaultSt = h => { const r = h.user && h.user.id === RAEF_UID, sh = h.states["sensor.lifeos_vault_shared"]; return r ? h.states["sensor.lifeos_vault"] : (sh && !(sh.attributes || {}).disabled ? sh : null); };   // Raef sees the full Vault; Nusrat sees only what is shared with her, and only once access.json says so
+const vaultShared = h => { const sh = h.states["sensor.lifeos_vault_shared"]; return !!sh && !(sh.attributes || {}).disabled; };
+const dow = (d, tz) => d.toLocaleDateString("en-AU", { weekday: "short", timeZone: tz });
+const dayLbl = s => s ? new Date(s + "T12:00").toLocaleDateString("en-AU", { weekday: "short" }) + " " + s.slice(8, 10) + "/" + s.slice(5, 7) : "";
+const RM = () => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches || localStorage.getItem("hg_motion") === "off"; } catch (e) { return false; } };
+
+if (!document.getElementById("hg-fonts")) {
+  const l = document.createElement("link"); l.id = "hg-fonts"; l.rel = "stylesheet";
+  l.href = "/local/fonts/fonts.css?v=2"; /* self-hosted Outfit + Manrope + Lexend (tools/hg_v2_fonts.py; v=2 = glass51 s1a added Lexend) */
+  document.head.appendChild(l);
+}
+
+/* v3 palette (20/10): per-phone choice in localStorage hg_palette = warm | cool. Warm is the default. Warm values come from the approved mock-up (:root);
+ * surface-4 and text-3 are derived (the mock-up has no such tokens). Cool = the HA theme "glass-expressive" values, so cool sets nothing. ok/warn/bad/info are the same in both. */
+const PAL = {
+  warm: { "--hg-bg": "#171218", "--hg-surface-1": "#221B24", "--hg-surface-2": "#2B2230", "--hg-surface-3": "#372B3B", "--hg-surface-4": "#44354A", "--hg-outline": "#443545",
+    "--hg-text": "#FBF4EC", "--hg-text-2": "#D9C9C0", "--hg-text-3": "#A8958F", "--hg-now": "#7FE3C8", "--hg-plan": "#9CCBFF", "--hg-money": "#FFD166", "--hg-family": "#FFA38F",
+    "--hg-house": "#C3B7FF", "--hg-me": "#FFB1D8", "--hg-grape": "#C29CFF", "--hg-mango": "#FFC27A" },
+  cool: {}
+};
+/* the same palette for the bits that live on <body> (toast, undo bar, photo + edit sheets): variables on <html>, never touched by the HA theme */
+const GLB = {
+  warm: { "--hg-g-s1": "#221B24", "--hg-g-s2": "#2B2230", "--hg-g-s3": "#372B3B", "--hg-g-s4": "#44354A", "--hg-g-line": "#443545", "--hg-g-text": "#FBF4EC", "--hg-g-tx2": "#D9C9C0", "--hg-g-info": "#60A5FA", "--hg-g-infoa": "#60A5FA66", "--hg-g-ink": "#1E1420" },
+  cool: { "--hg-g-s1": "#121A2E", "--hg-g-s2": "#18223A", "--hg-g-s3": "#1F2A45", "--hg-g-s4": "#27345A", "--hg-g-line": "#33415F", "--hg-g-text": "#F2F5FA", "--hg-g-tx2": "#C3CCDD", "--hg-g-info": "#60A5FA", "--hg-g-infoa": "#60A5FA66", "--hg-g-ink": "#0B1020" }
+};
+const palette = () => { try { return localStorage.getItem("hg_palette") === "cool" ? "cool" : "warm"; } catch (e) { return "warm"; } };
+const palCss = () => { const p = PAL[palette()], k = Object.keys(p); return k.length ? ":host{" + k.map(x => x + ":" + p[x]).join(";") + "}\n" : ""; };
+function HG_applyPal() { try { const r = document.documentElement.style, g = GLB[palette()]; for (const k in g) r.setProperty(k, g[k]); } catch (e) { /* ignore */ } }
+HG_applyPal();
+
+const TOKB = `:host{display:block;color:var(--hg-text,#F2F5FA);font-family:Manrope,system-ui,-apple-system,"Segoe UI Emoji","Noto Color Emoji","Apple Color Emoji",sans-serif;font-size:17px;line-height:1.3;-webkit-text-size-adjust:100%;
+--bg:var(--hg-bg,#0B1020);--s1:var(--hg-surface-1,#121A2E);--s2:var(--hg-surface-2,#18223A);--s3:var(--hg-surface-3,#1F2A45);--s4:var(--hg-surface-4,#27345A);--line:var(--hg-outline,#33415F);
+--tx:var(--hg-text,#F2F5FA);--tx2:var(--hg-text-2,#C3CCDD);--tx3:var(--hg-text-3,#8E9AB3);
+--now:var(--hg-now,#5EEAD4);--plan:var(--hg-plan,#7DD3FC);--money:var(--hg-money,#FCD34D);--family:var(--hg-family,#FF8A80);--house:var(--hg-house,#A5B4FC);--me:var(--hg-me,#F9A8D4);
+--ok:var(--hg-ok,#4ADE80);--warn:var(--hg-warn,#FBBF24);--bad:var(--hg-bad,#F87171);--info:var(--hg-info,#60A5FA);--grape:var(--hg-grape,#C084FC);--mango:var(--hg-mango,#FDBA74);
+--spring:cubic-bezier(.2,.8,.2,1);--spring-fast:cubic-bezier(.2,.8,.2,1);--page:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box}button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+a{color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent}h1,h2,p{margin:0}
+.o{font-family:Outfit,Manrope,system-ui,sans-serif}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition-duration:.01ms!important}}`;
+const TOK = { toString: () => palCss() + TOKB };   // used as ${TOK} inside templates, so it follows the palette at render time
+
+/* ------------------------------------------------------------------ the one look: v5.1 (v4cleanup 18/11, Raef: "Can you do that step now instead?", "Retire v3 too"). The v3 look and the old v4-only home cards are gone:
+ * every login draws v5.1. The Storybook look (hg_sb = "1", Raef only) is a layer on top. look() and isV51() stay as constants because the card code and the tests ask them.
+ * A phone that had saved v3 or v4 is moved once by v51Migrate() (flag hg_v51_mig); hg_sb is never touched. hg_eye = on | off (on when unset): the softer tab colours.
+ * Rules: text >= 12 px, taps >= 44 px, a shape in every status dot, dashed = no data. */
+const look = () => "v4";   // the base layer the v5.1 pages are drawn on (renderV4 / v4draw): there is no other look now
+const isV51 = () => true;   // v4cleanup: every phone is on v5.1
+/* sbonly: Storybook is now the only look for every phone and every login (Raef, Nusrat, any other), whatever localStorage holds.
+ * Old v3/v4/v5.1 paint code stays in place for now, never chosen (look() = "v4" base layer, isV51() = true, isSB() = true). */
+let SBUSER = true;   // sbonly: every login uses the Storybook look
+const isSB = () => true;   // sbonly: always Storybook, whatever hg_look / hg_v51 / hg_v51_set / hg_sb is stored
+/* v4cleanup 18/11: a phone whose saved look is v3 or v4 (hg_look) or whose v5.1 switch is off moves to v5.1 once (flag hg_v51_mig). The Storybook choice (hg_sb) is left as it is. */
+const v51Migrate = () => { try { if (localStorage.getItem("hg_v51_mig")) return false;
+  localStorage.setItem("hg_look", "v4"); localStorage.setItem("hg_v51", "1"); localStorage.setItem("hg_v51_mig", "1"); window.dispatchEvent(new Event("hg-pref")); return true; } catch (e) { return false; /* storage blocked: v5.1 is drawn anyway */ } };
+v51Migrate();
+const eyeOn = () => { try { return localStorage.getItem("hg_eye") !== "off"; } catch (e) { return true; } };
+const V4TOK = {
+  base: { "--bg": "#16121B", "--ink": "#1F1A25", "--s1": "#1F1A25", "--s2": "#251F2C", "--s3": "#2B2230", "--s4": "#372B3B", "--line": "rgba(237,228,220,.12)", "--line2": "rgba(237,228,220,.2)",
+    "--tx": "#EDE4DC", "--tx2": "#C9BCB4", "--tx3": "#A79AA1", "--ok": "#6BD9A6", "--soon": "#E9B84A", "--warn": "#E9B84A", "--bad": "#F27979", "--info": "#8FC3EE", "--off": "rgba(237,228,220,.22)",
+    "--num": "Outfit,Manrope,system-ui,sans-serif" },
+  eye: { "--now": "#82D9C2", "--plan": "#9DC4EE", "--money": "#F0CA72", "--family": "#F2A596", "--house": "#BDB3EE", "--me": "#EFB1D1", "--grape": "#BBA0EE", "--mango": "#F0C08A" },
+  bright: { "--now": "#7FE3C8", "--plan": "#9CCBFF", "--money": "#FFD166", "--family": "#FFA38F", "--house": "#C3B7FF", "--me": "#FFB1D8", "--grape": "#C29CFF", "--mango": "#FFC27A" }
+};
+/* glass51 s9: on a v5.1 phone the full pages (drawn by v4) take the v5.1 look: night slate, neutral greys, the D5 tab colours, Lexend and OpenMoji pictures.
+ * Tab by tab: s9a turns it on for Now, Plan and Money, s9b for Family, House and Me. The page's tab comes from its address (/hg-<tab>/<view>). */
+const V51PAGES = new Set(["now", "plan", "money", "family", "house", "me"]);
+const pageTab51 = () => { try { return (location.pathname.match(/^\/hg-([a-z]+)\//) || [])[1] || ""; } catch (e) { return ""; } };
+const v51Page = () => V51PAGES.has(pageTab51());
+const V51PAGETOK = { "--bg": "#16181D", "--ink": "#1E2129", "--s1": "#1E2129", "--s2": "#242832", "--s3": "#2A2E37", "--s4": "#343945", "--line": "rgba(255,255,255,.12)", "--line2": "rgba(255,255,255,.2)",
+  "--tx": "#F4F5F7", "--tx2": "#D7DBE2", "--tx3": "#AAB0BB", "--off": "rgba(255,255,255,.22)", "--num": "Lexend,Manrope,system-ui,sans-serif" };
+const v51PageVars = () => Object.assign({}, V51PAGETOK, isSB() ? SBPAGETOK : {}, ...["now", "plan", "money", "family", "house", "me"].map(t => ({ ["--" + t]: isSB() ? SBACC[t] : V51COL[t][1] })));
+const v4vars = () => { const v = Object.assign({}, V4TOK.base, eyeOn() ? V4TOK.eye : V4TOK.bright, v51Page() ? v51PageVars() : {}); return Object.keys(v).map(k => k + ":" + v[k]).join(";"); };
+const lookPageCss = () => ":host{" + v4vars() + "}\n" + (isSB() ? SB_VARS + `@media (prefers-color-scheme:dark){:host{${sbTok(SBDARK)}}}\n` + ".scroll{background:var(--sbpaper)}\n" : "");   // hg-page's own background follows the look (dark SB tokens too so pager bar text stays legible)
+const applyLook = () => { try { document.documentElement.dataset.hgLook = look(); } catch (e) { /* no document (tests) */ } };
+applyLook();
+const V4CSS_BODY = `
+.v4{display:flex;flex-direction:column;gap:12px;color:var(--tx);font-family:Manrope,system-ui,sans-serif;font-size:15px;line-height:1.35}
+.v4 *{box-sizing:border-box}
+:where(.v4) button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+.hd{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
+.hd .t{font:600 22px/1.1 var(--num);color:var(--c,var(--tx));display:flex;align-items:center;gap:8px}
+.hd .s{font-size:12.5px;color:var(--tx3);display:flex;gap:6px;align-items:center}
+.hd button.ico{border:1px solid var(--line2);color:var(--tx2);border-radius:999px;width:44px;height:44px;font-size:18px;display:inline-flex;align-items:center;justify-content:center}
+.big{font:600 34px/1 var(--num);font-variant-numeric:tabular-nums;color:var(--tx)}
+.bigq{font:700 44px/1 var(--num);color:var(--tx);text-align:center}
+.lab{font-size:12.5px;color:var(--tx3);font-weight:600;line-height:1.3}
+.note{font-size:12px;color:var(--tx3);text-align:center}
+.hr{height:1px;background:var(--line)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.inst{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 4px;border-radius:16px;cursor:pointer;min-width:0;min-height:80px;text-align:center;position:relative}
+.inst:active{background:var(--ink)}
+.inst .ic{font-size:22px;line-height:1}
+.inst .v{font:700 24px/1 var(--num);font-variant-numeric:tabular-nums}
+.inst .l{font-size:12.5px;color:var(--tx3);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.inst .d{position:absolute;top:8px;right:10px;width:14px;height:14px;border-radius:50%;background:var(--c,transparent)}
+.inst.nodata .v{color:var(--tx3)}
+.ringrow{display:flex;align-items:center;gap:14px}
+.ring{position:relative;flex:none}
+.ring svg{display:block}
+.ring circle.arc{transition:stroke-dasharray .18s cubic-bezier(.2,.8,.2,1)}
+.ring .in{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;text-align:center}
+.ring .in b{font:700 22px/1 var(--num);font-variant-numeric:tabular-nums}
+.ring .in small{font-size:12px;color:var(--tx3);font-weight:600}
+.ring.nodata circle.arc{stroke:var(--off);stroke-dasharray:4 6}
+.ring.nodata .in b,.ring.nodata .in small{color:var(--tx3)}
+.strip{position:relative;height:38px;border-radius:10px;background:var(--ink);overflow:hidden}
+.strip .blk{position:absolute;top:8px;height:22px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:12px;padding:0 3px;color:#0E0B11;font-weight:800;overflow:hidden;white-space:nowrap}
+.strip .mk{position:absolute;top:4px;font-size:14px;transform:translateX(-50%)}
+.strip .nowl{position:absolute;top:0;bottom:0;width:2px;background:var(--now)}
+.strip .nowl::after{content:"";position:absolute;top:-1px;left:-3px;width:8px;height:8px;border-radius:50%;background:var(--now)}
+.ticks{display:flex;justify-content:space-between;font-size:12px;color:var(--tx3);font-variant-numeric:tabular-nums;padding:0 2px}
+.traffic{display:flex;flex-wrap:wrap;gap:4px 8px;justify-content:space-between}
+.traffic .tl{display:flex;flex-direction:column;align-items:center;gap:5px;flex:1 1 auto;min-width:44px;white-space:nowrap;min-height:44px;cursor:pointer;font-size:12.5px;color:var(--tx2);font-weight:600;text-align:center}
+.dotx{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:var(--c);color:#16121B;font:800 11px/1 Manrope,system-ui,sans-serif;flex:none}
+.traffic .tl .dotx{box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 12%,transparent)}
+[data-st=bad]{--c:var(--bad)}[data-st=soon]{--c:var(--soon)}[data-st=ok]{--c:var(--ok)}[data-st=info]{--c:var(--info)}[data-st=off]{--c:var(--off)}[data-st=now]{--c:var(--now)}
+[data-st=bad]>.dotx::after,.dotx[data-st=bad]::after{content:"!"}
+[data-st=soon]>.dotx::after,.dotx[data-st=soon]::after{content:"•";font-size:16px}
+[data-st=ok]>.dotx::after,.dotx[data-st=ok]::after{content:"✓"}
+.pill{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:999px;padding:8px 14px;min-height:44px;min-width:44px;font-size:13.5px;font-weight:700;background:var(--ink);color:var(--tx2);cursor:pointer;border:1px solid var(--line)}
+.pill.big{font:700 18px/1 var(--num);padding:10px 16px;color:var(--tx);border-color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent)}
+.pill .n{font:700 15px/1 var(--num);color:var(--tx);font-variant-numeric:tabular-nums}
+.pills{display:flex;gap:6px;flex-wrap:wrap}
+.more{display:flex;justify-content:center;margin-top:2px}
+.meter{display:grid;grid-template-columns:auto 1fr auto;gap:6px 8px;align-items:center;font-size:13.5px}
+.meter .bar{height:7px;border-radius:999px;background:var(--ink);overflow:hidden}
+.meter .bar i{display:block;height:100%;background:var(--c)}
+.meter .k{color:var(--tx2);font-weight:700;white-space:nowrap}
+.meter .v{font-variant-numeric:tabular-nums;color:var(--tx3);font-weight:700}
+.bar2{position:relative;height:12px;border-radius:999px;background:var(--ink)}
+.bar2 i{display:block;height:100%;border-radius:999px;background:var(--c)}
+.bar2 .line{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--tx)}
+.cells{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cell{border-radius:10px;background:var(--ink);padding:6px 2px;min-height:48px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;color:var(--tx3);font-weight:600;cursor:pointer;border:1px solid transparent}
+.cell.today{border-color:var(--c)}
+.cell .e{font-size:15px;line-height:1}
+.cell .dd{display:flex;gap:2px}.cell .dd i{width:5px;height:5px;border-radius:50%;background:var(--c,var(--off))}
+.spark{display:block;width:100%;height:36px}
+.calm{display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--tx2);font-weight:700;min-height:44px}
+.calm i{width:22px;height:22px;border-radius:50%;background:color-mix(in srgb,var(--ok) 25%,transparent);color:var(--ok);display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-style:normal}
+.tickrow{display:flex;gap:4px;align-items:center}
+.tickrow i{width:18px;height:18px;border-radius:5px;background:var(--ink);display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-style:normal;border:1px solid var(--line)}
+.tickrow i.on{background:var(--c);border-color:var(--c);color:#0E0B11}
+.lights{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+.light{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px 6px;border-radius:14px;cursor:pointer;min-width:0;min-height:44px}
+.light:active{background:var(--ink)}
+.light .dotx{width:26px;height:26px;font-size:13px;box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 14%,transparent)}
+.light .n{font:700 16px/1 var(--num);font-variant-numeric:tabular-nums}
+.light .l{font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap}
+.rl{display:grid;grid-template-columns:30px 1fr auto;gap:0 10px;align-items:center;min-height:50px;border-top:1px solid var(--line);cursor:pointer}
+.rl:first-child{border-top:0}
+.rl .ic{font-size:20px;text-align:center}
+.rl .t{font-size:15px;font-weight:600;color:var(--tx);line-height:1.25}
+.rl .m{font-size:12.5px;color:var(--tx3);font-weight:600;line-height:1.3}
+.rl .r{display:flex;gap:6px;align-items:center}
+.rl .v{font:700 15px var(--num);font-variant-numeric:tabular-nums;color:var(--tx2)}
+.rl.nodata .t{color:var(--tx3);font-style:italic}
+.tk{width:44px;height:44px;border-radius:50%;border:1px solid var(--line2);background:var(--ink);color:var(--tx2);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
+.tk svg,.ico svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.tk.y{background:color-mix(in srgb,var(--ok) 22%,transparent);border-color:var(--ok);color:var(--ok)}
+.tk.n{background:color-mix(in srgb,var(--bad) 18%,transparent);border-color:var(--bad);color:var(--bad)}
+.tk.done{background:var(--ok);border-color:var(--ok);color:#16121B}
+.rl.gone,.tr.gone{opacity:.45;text-decoration:line-through;transition:opacity .16s}
+.sky{position:relative;height:64px;border-radius:16px;overflow:hidden;background:linear-gradient(180deg,#1E2A44 0%,#2B2A3C 60%,#171218 100%);cursor:pointer}
+.sky svg{position:absolute;inset:0;width:100%;height:100%}
+.sky .cap{position:absolute;right:12px;bottom:8px;font:700 12.5px Manrope,system-ui,sans-serif;color:var(--tx2);display:flex;gap:8px;align-items:center}
+.sky .cap b{font:700 22px/1 var(--num);color:var(--tx)}
+.tl{display:flex;flex-direction:column;position:relative;padding-left:2px}
+.tr{display:grid;grid-template-columns:62px 22px 1fr auto;align-items:center;gap:0 8px;min-height:46px;position:relative;cursor:pointer}
+.tr .tt{font-size:12.5px;color:var(--tx3);font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
+.tr .dt{width:12px;height:12px;border-radius:50%;background:var(--c,var(--off));justify-self:center;position:relative;z-index:1;box-shadow:0 0 0 3px var(--bg)}
+.tr::before{content:"";position:absolute;left:80px;top:0;bottom:0;width:2px;background:var(--line2)}
+.tr:first-child::before{top:50%}.tr:last-child::before{bottom:50%}
+.tr .tx{font-size:15px;font-weight:600;color:var(--tx);min-width:0;display:flex;flex-direction:column;gap:3px;line-height:1.25}
+.tr .tx small{font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr.done .tx{color:var(--tx3);font-size:13px}
+.tr .fillb{height:4px;border-radius:999px;background:var(--ink);overflow:hidden;width:70%}
+.tr .fillb i{display:block;height:100%;background:var(--now);transition:width .18s ease-out}
+.tr .acts{display:flex;gap:4px}
+.tr.nowr{min-height:66px}.tr.nowr .tt{color:var(--now)}
+.tr.nowr .dt{width:16px;height:16px;background:var(--now);box-shadow:0 0 0 3px var(--bg),0 0 0 6px color-mix(in srgb,var(--now) 25%,transparent)}
+.tr.fold .tx{color:var(--tx2);font-size:13px}
+.plate{display:flex;align-items:center;gap:12px;border-radius:18px;overflow:hidden;background:var(--ink);cursor:pointer;min-height:84px}
+.plate .ph{width:96px;height:84px;flex:none;position:relative;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 35% 35%,#8A5A3B 0,#4A2E22 55%,#2A1A15 100%)}
+.plate .ph img{width:64px;height:64px;object-fit:cover}
+.plate .ph img.photo{width:96px;height:84px}
+.plate .pt{display:flex;flex-direction:column;gap:3px;min-width:0;padding-right:8px}
+.plate .pt b{font:700 16px/1.15 var(--num)}
+.plate .pt span{font-size:12px;color:var(--tx3);font-weight:700}
+.plan-map{width:100%;height:auto;display:block}
+.plan-map .rm{cursor:pointer}
+.plan-map text{font:600 12px Manrope,system-ui,sans-serif;fill:var(--tx2);pointer-events:none}
+.avr{display:inline-block;vertical-align:middle;border-radius:50%}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.cal .d{aspect-ratio:1;min-height:44px;border-radius:9px;background:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12.5px;color:var(--tx3);font-weight:700;gap:2px;cursor:pointer;border:1px solid transparent;font-variant-numeric:tabular-nums}
+.cal .d.t{border-color:var(--c)}.cal .d.o{opacity:.35}.cal .d.pay{color:var(--money)}
+.cal .d .dd{display:flex;gap:2px}.cal .d .dd i{width:4px;height:4px;border-radius:50%;background:var(--c)}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.tile{aspect-ratio:1;min-height:44px;border-radius:14px;background:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;color:var(--tx3);font-weight:700;cursor:pointer;border:1px solid transparent;position:relative;text-align:center}
+.tile.on{background:color-mix(in srgb,var(--c) 18%,transparent);border-color:var(--c);color:var(--tx)}
+.tile .e{font-size:20px;line-height:1}
+.msg{display:flex;gap:8px;align-items:flex-start}
+.msg .av{width:28px;height:28px;border-radius:50%;background:var(--c);display:flex;align-items:center;justify-content:center;font-size:13px;flex:none;color:#0E0B11;font-weight:800}
+.msg .bub{background:var(--ink);border-radius:14px;padding:7px 10px;font-size:13.5px;color:var(--tx);min-width:0}
+.msg .bub small{display:block;color:var(--tx3);font-size:12px;margin-top:2px}
+.sw{width:52px;height:44px;position:relative;display:inline-flex;align-items:center}
+.sw::before{content:"";width:46px;height:26px;border-radius:999px;background:var(--ink);border:1px solid var(--line2)}
+.sw::after{content:"";position:absolute;top:13px;left:5px;width:18px;height:18px;border-radius:50%;background:var(--tx3);transition:left .2s}
+.sw.on::before{background:color-mix(in srgb,var(--ok) 35%,transparent);border-color:var(--ok)}.sw.on::after{left:27px;background:var(--ok)}
+.photos{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.photos>*{aspect-ratio:1;border-radius:10px;background:linear-gradient(135deg,#3B2A44,#1F2A45);display:flex;align-items:center;justify-content:center;font-size:20px;overflow:hidden}
+.sl{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;font-size:13px;color:var(--tx2);font-weight:700;padding:6px 0;border-top:1px solid var(--line);min-height:44px}
+.sl:first-child{border-top:0}
+.seg{display:flex;gap:4px}
+.seg button{flex:1;text-align:center;padding:10px 6px;border-radius:10px;min-height:44px;display:flex;align-items:center;justify-content:center;background:var(--ink);font-size:13px;font-weight:700;color:var(--tx3)}
+.seg button[aria-pressed=true]{background:var(--s4);color:var(--tx)}
+.v4 [tabindex]:focus-visible,.v4 button:focus-visible{outline:2px solid var(--plan);outline-offset:2px}
+@keyframes v4fadein{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes v4rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes v4popin{0%{transform:scale(.8);opacity:0}100%{transform:scale(1);opacity:1}}
+@keyframes v4draw{to{stroke-dashoffset:0}}
+@keyframes v4grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes v4breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+@keyframes v4tick{0%{transform:scale(1)}50%{transform:scale(1.12)}100%{transform:scale(1)}}
+@keyframes v4blink{to{opacity:.55}}
+.v4{animation:v4fadein .16s ease-out both}
+.v4 .rl,.v4 .tr,.v4 .inst,.v4 .light,.v4 .cell,.v4 .tile,.v4 .msg,.v4 .plate{animation:v4rise .16s cubic-bezier(.2,.8,.2,1) both}
+.v4 :nth-child(2).rl,.v4 :nth-child(2).tr,.v4 :nth-child(2).inst,.v4 :nth-child(2).cell,.v4 :nth-child(2).tile{animation-delay:.05s}
+.v4 :nth-child(3).rl,.v4 :nth-child(3).tr,.v4 :nth-child(3).inst,.v4 :nth-child(3).cell,.v4 :nth-child(3).tile{animation-delay:.05s}
+.v4 :nth-child(4).rl,.v4 :nth-child(4).tr,.v4 :nth-child(4).cell,.v4 :nth-child(4).tile{animation-delay:.05s}
+.v4 :nth-child(n+5).rl,.v4 :nth-child(n+5).tr,.v4 :nth-child(n+5).cell,.v4 :nth-child(n+5).tile{animation-delay:.05s}
+.v4 .traffic .dotx,.v4 .light .dotx{animation:v4popin .16s cubic-bezier(.2,.8,.2,1) both}
+.v4 .traffic .tl.blink .dotx{animation:v4popin .16s both,v4blink 2.4s .16s ease-in-out infinite alternate}
+.v4 .spark polyline{stroke-dasharray:900;stroke-dashoffset:900;animation:v4draw .2s ease-out forwards}
+.v4 .meter .bar i,.v4 .bar2 i,.v4 .strip .blk{transform-origin:left;animation:v4grow .18s cubic-bezier(.2,.8,.2,1) both}
+.v4 .strip .nowl::after,.v4 .tr.nowr .dt{animation:v4breathe 2.6s ease-in-out infinite}
+.v4 .tk.done{animation:v4tick .18s cubic-bezier(.2,.8,.2,1)}
+.v4 .tk,.v4 .pill,.v4 .inst,.v4 .light,.v4 .tile,.v4 .cell{transition:transform .15s ease,background .25s,border-color .25s,opacity .25s}
+.v4 .tk:active,.v4 .pill:active,.v4 .inst:active,.v4 .light:active,.v4 .tile:active,.v4 .cell:active{transform:scale(.93)}
+.v4.quick,.v4.quick *,.v4.quick *::after{animation-duration:0s!important;animation-delay:0s!important}
+.v4.quick .strip .nowl::after,.v4.quick .tr.nowr .dt{animation-duration:2.6s!important}
+.v4.quick circle.arc,.v4.quick .fillb i{transition:none}
+.v4.still,.v4.still *,.v4.still *::after{animation:none!important;transition:none!important}
+.v4.still .spark polyline{stroke-dashoffset:0}
+@media (prefers-reduced-motion:reduce){.v4,.v4 *,.v4 *::after{animation:none!important;transition:none!important}.v4 .spark polyline{stroke-dashoffset:0}}
+.fsec{display:flex;flex-direction:column;gap:4px}
+.fsec-h{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:8px 12px;border-radius:14px;background:var(--ink);border:1px solid var(--line);color:var(--tx);font:700 14px/1.2 var(--num);text-align:left;cursor:pointer}
+.fsec-h.hasred{border-color:color-mix(in srgb,var(--bad) 55%,var(--line))}
+.fsec-l{display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fsec-dot{width:9px;height:9px;border-radius:50%;background:var(--bad);flex:none}
+.fsec-r{display:flex;align-items:center;gap:8px;flex:none;color:var(--tx2);font-size:13px;font-weight:700}
+.fsec-n{min-width:24px;height:24px;padding:0 8px;border-radius:999px;background:var(--s3);color:var(--tx2);display:inline-flex;align-items:center;justify-content:center;font:700 13px/1 var(--num);font-variant-numeric:tabular-nums}
+.fsec-c{width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;transition:transform .16s ease}
+.fsec-c svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.fsec-h[aria-expanded=true] .fsec-c{transform:rotate(90deg)}
+.fsec-b[hidden]{display:none}
+.fsec-b>div>.rl:first-child{border-top:0}
+`;
+const V51PAGE_CSS = `.v4{font-family:Lexend,Manrope,system-ui,sans-serif}.v4 img.om{width:1.25em;height:1.25em;vertical-align:-.25em;display:inline-block}
+.v4 .cells{gap:2px}.v4 .seg{flex-wrap:wrap}.v4 .seg button{min-width:44px}.v4 .hd button.ico{flex:none}
+.v4 .rl .ic,.v4 .fg .ic,.v4 .row .e,.v4 .sg .e{position:relative}${RDOT_CSS}`;   /* redmarks 30/10: the red dot on a counted row (v5.1 pages only, so v4 draws as before) */   /* + the Room page's group buttons and every Back button keep 44 px */   /* go-live 27/10: the 7-day strips (Meals, More) keep 44 px taps on a 360 phone */   // glass51 s9
+const V4CSS = { toString: () => ":host{" + v4vars() + "}\n" + V4CSS_BODY + (v51Page() ? V51PAGE_CSS + (isSB() ? SB_PAGE_CSS : "") : "") };   // used as ${V4CSS} after ${TOK}, only in renderV4()
+
+/* ------------------------------------------------------------------ v4 instrument kit (plan glass5 g0b). Pure functions that return HTML strings; every value
+ * that came from Home Assistant must go through esc() before it reaches them (they escape labels and titles themselves, never the `right` / `extra` HTML slots).
+ * Links: href starting "/" = page (data-hgo, the HgEl click handler navigates); anything else = a pop-up key (data-pop, the card's onPop(key) gets it).
+ * Status words: ok · soon · bad · info · off · now. Kinds on rows: money · house · family · hers · (none). Money and house rows lose their buttons for Nusrat. */
+const V4IMG = "/local/glass/img/openmoji/", V4SKYIMG = "/local/glass/img/sky/", MEALIE_BASE = "http://192.168.86.34:9090";   // glass5 g8: sky photos live next to the OpenMoji set; Mealie is the dinner photo host (LAN only; a phone that cannot reach it keeps the OpenMoji plate)
+const G4 = {
+  check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg>', cross: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  swap: '<svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>', gift: '<svg viewBox="0 0 24 24"><path d="M4 11h16v9H4zM2 7h20v4H2zM12 7v13M12 7c-2-4-6-4-6-1s4 1 6 1zm0 0c2-4 6-4 6-1s-4 1-6 1z"/></svg>',
+  play: '<svg viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></svg>', pause: '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>',
+  cart: '<svg viewBox="0 0 24 24"><path d="M3 4h2l2.5 11h11L21 7H6M9 20a1 1 0 1 0 0-.1M17 20a1 1 0 1 0 0-.1"/></svg>', edit: '<svg viewBox="0 0 24 24"><path d="M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3"/></svg>',
+  up: '<svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>', minus: '<svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg>', plus: '<svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg>',
+  ask: '<svg viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4.5 2.6c-.9.5-1.5 1.2-1.5 2.4M12 18h.01"/></svg>', back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+  later: '<svg viewBox="0 0 24 24"><path d="M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"/></svg>', search: '<svg viewBox="0 0 24 24"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></svg>'
+};
+const v4link = href => !href ? "" : String(href).startsWith("/") ? ` data-hgo="${esc(href)}"` : ` data-pop="${esc(href)}"`;
+const v4col = c => !c ? "var(--off)" : /^(ok|soon|bad|info|off|now|plan|money|family|house|me|grape|mango)$/.test(c) ? `var(--${c})` : c;
+const v4dot = st => `<span class="dotx" data-st="${esc(st || "off")}"></span>`;
+const v4ring = (pct, c, size, big, small, o) => { o = o || {}; const nd = !!o.nodata || pct == null || isNaN(pct), r = (size - 8) / 2, C = 2 * Math.PI * r, p = nd ? 100 : Math.max(0, Math.min(100, +pct));
+  return `<div class="ring${nd ? " nodata" : ""}" style="width:${size}px;height:${size}px"${v4link(o.href)}${o.href ? ' tabindex="0" role="button"' : ""}><svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--ink)" stroke-width="7"/><circle class="arc" cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${v4col(c)}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${nd ? "4 6" : "0 " + C.toFixed(1)}" data-arc="${nd ? "" : (C * p / 100).toFixed(1) + " " + C.toFixed(1)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>${o.extra || ""}</svg><div class="in"><b>${nd ? "–" : esc(big)}</b>${small ? `<small>${esc(small)}</small>` : ""}</div></div>`; };
+const v4strip = (blocks, marks, from, to, now) => { from = from == null ? 6 : from; to = to == null ? 22 : to; const x = hr => ((Math.max(from, Math.min(to, hr)) - from) / (to - from) * 100).toFixed(2) + "%";
+  return `<div class="strip">${(blocks || []).map(b => `<span class="blk" style="left:${x(b.s)};width:calc(${x(b.e)} - ${x(b.s)});background:${v4col(b.c)}" title="${esc(b.t)}">${(b.e - b.s) >= 2.5 ? esc(b.t) : esc(String(b.t).split(" ")[0])}</span>`).join("")}${(marks || []).map(m => `<span class="mk" style="left:${x(m.h)}">${esc(m.e)}</span>`).join("")}${now != null && now >= from && now <= to ? `<span class="nowl" style="left:${x(now)}"></span>` : ""}</div><div class="ticks"><span>${from}:00</span><span>midday</span><span>${to}:00</span></div>`; };
+const v4spark = (vals, c, h, w) => { h = h || 36; w = w || 200; const v = (vals || []).map(Number).filter(n => !isNaN(n)); if (v.length < 2) return `<svg class="spark" viewBox="0 0 ${w} ${h}" aria-hidden="true"><line x1="0" y1="${h / 2}" x2="${w}" y2="${h / 2}" stroke="var(--off)" stroke-dasharray="4 4"/></svg>`;
+  const mx = Math.max(...v) || 1, y = n => (h - 4 - (n / mx) * (h - 10)).toFixed(1), pts = v.map((n, i) => `${((i / (v.length - 1)) * w).toFixed(1)},${y(n)}`).join(" ");
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${v4col(c)}" stroke-width="2" stroke-linejoin="round"/><circle cx="${w}" cy="${y(v[v.length - 1])}" r="3.5" fill="${v4col(c)}"/></svg>`; };
+const v4inst = (ic, v, l, c, href, o) => { o = o || {}; const nd = !!o.nodata || v == null || v === "";
+  return `<button type="button" class="inst${nd ? " nodata" : ""}"${v4link(href)} style="--c:${v4col(o.st ? o.st : c)}" aria-label="${esc(l)}: ${nd ? "no data" : esc(v)}">${o.st ? `<span class="d dotx" data-st="${esc(o.st)}"></span>` : ""}<span class="ic" aria-hidden="true">${ic}</span><span class="v">${nd ? "–" : esc(v)}</span><span class="l">${esc(l)}</span></button>`; };
+const v4traffic = items => `<div class="traffic">${(items || []).map(([l, st, href, blink]) => `<button type="button" class="tl${blink ? " blink" : ""}" data-st="${esc(st || "off")}"${v4link(href)} aria-label="${esc(l)}: ${esc(st || "off")}"><span class="dotx" data-st="${esc(st || "off")}"></span>${esc(l)}</button>`).join("")}</div>`;
+const v4meter = rows => `<div class="meter">${(rows || []).map(([k, p]) => { const n = Math.round(+p || 0); return `<span class="k">${esc(k)}</span><span class="bar"><i style="width:${Math.min(100, Math.max(0, n))}%;--c:var(--${n > 100 ? "bad" : n >= 80 ? "soon" : "ok"})"></i></span><span class="v">${n}%</span>`; }).join("")}</div>`;
+const v4calm = t => `<div class="calm"><i aria-hidden="true">✓</i>${esc(t)}</div>`;
+const v4ticks = (arr, c) => `<span class="tickrow" style="--c:${v4col(c)}">${(arr || []).map(x => `<i class="${x ? "on" : ""}">${x ? "✓" : ""}</i>`).join("")}</span>`;
+const v4plate = (img, name, meta, href, lab) => `<div class="plate"${v4link(href)} tabindex="0" role="button"><div class="ph">${img ? `<img class="photo" alt="" src="${esc(img)}" width="96" height="84" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('img'),{src:'${V4IMG}dinner.svg',alt:'',width:64,height:64}))">` : `<img alt="" src="${V4IMG}dinner.svg" width="64" height="64">`}</div><div class="pt"><span class="lab">${esc(lab || "tonight")}</span><b>${esc(name || "No dinner planned")}</b><span>${esc(meta || "")}</span></div></div>`;
+const v4avatar = (who, size) => { size = size || 34; const k = String(who || "").toLowerCase(); const f = k === "aleenah" ? "girl1" : k === "raniyah" ? "girl2" : "";
+  return f ? `<img class="avr" alt="" src="${V4IMG}${f}.svg" width="${size}" height="${size}">` : `<span class="avr" aria-hidden="true" style="display:inline-flex;width:${size}px;height:${size}px;align-items:center;justify-content:center;background:var(--s3);font-weight:800">${esc(String(who || "?")[0].toUpperCase())}</span>`; };
+/* glass5 g8: which sky photo: clear-day | cloudy-day | rain | storm | clear-night | cloudy-night. w.c = the weather condition word (HA / sensor.lifeos_weather now.cond), w.hour optional (tests). */
+const v4skyPic = w => { w = w || {}; const c = String(w.c || "").toLowerCase(), hr = w.hour != null ? +w.hour : new Date().getHours(), night = /night/.test(c) || hr < 6 || hr >= 19;
+  return /lightning|storm|hail/.test(c) ? "storm" : /rain|pour|drizzle|shower/.test(c) || (+w.rain || 0) >= 60 ? "rain" : /cloud|fog|overcast/.test(c) ? (night ? "cloudy-night" : "cloudy-day") : night ? "clear-night" : "clear-day"; };
+const v4sky = (w, href) => { w = w || {}; const nd = w.t == null || isNaN(w.t), rain = Math.round(+w.rain || 0);
+  return `<div class="sky"${v4link(href || "/hg-now/weather")} tabindex="0" role="button" aria-label="Weather"><svg viewBox="0 0 400 64" preserveAspectRatio="none" aria-hidden="true"><image href="${V4SKYIMG}${v4skyPic(w)}.jpg" x="0" y="0" width="400" height="64" preserveAspectRatio="xMidYMid slice" opacity=".5"/><image href="${V4IMG}${rain >= 50 ? "rain" : "sun"}.svg" x="28" y="4" width="56" height="56"/><g fill="#CDBFB7" opacity=".55"><ellipse cx="150" cy="36" rx="34" ry="12"/><ellipse cx="172" cy="28" rx="22" ry="12"/><ellipse cx="130" cy="30" rx="18" ry="10"/></g><g fill="#CDBFB7" opacity=".35"><ellipse cx="300" cy="22" rx="40" ry="11"/><ellipse cx="322" cy="16" rx="20" ry="10"/></g>${rain >= 30 ? [160, 175, 190, 205].map(x => `<line x1="${x}" y1="44" x2="${x - 3}" y2="54" stroke="#8CCBFF" stroke-width="2" stroke-linecap="round"/>`).join("") : ""}</svg><div class="cap"><b>${nd ? "–" : Math.round(w.t) + "°"}</b><span>${nd ? "no weather data" : `${w.hi == null ? "–" : Math.round(w.hi)}/${w.lo == null ? "–" : Math.round(w.lo)} · ☔ ${rain}%`}</span></div></div>`; };
+/* Raef's hand-drawn floor plan, 26/10 ~22:20 (north = right): back deck + back door along the top, then Raniyah · Bath · Kitchen · Dining; hall in the middle;
+ * Bedroom · Aleenah at the bottom; Living on the right with the front door beside Aleenah. The garage is a separate building (not drawn). Never a street address. */
+const V4ROOMS = [["Back deck", 150, 2, 248, 20], ["Raniyah", 2, 30, 86, 62], ["Bath", 92, 30, 70, 62], ["Kitchen", 166, 30, 78, 62], ["Dining", 248, 30, 150, 62], ["Hall", 92, 96, 150, 30], ["Living", 248, 96, 150, 102], ["Bedroom", 2, 96, 86, 102], ["Aleenah", 92, 130, 150, 68]];
+/* rooms: [[name, tempC or null, band "cool"|"ok"|"hot", lightOn, href]] - a room not listed, or with tempC null, is drawn dashed ("no sensor") */
+const v4floorplan = rooms => { const col = s => s === "cool" ? "#8CCBFF" : s === "hot" ? "#FF6B6B" : "#5EE6A8";
+  return `<svg class="plan-map" viewBox="0 0 400 202" role="img" aria-label="Floor plan"><text x="378" y="12" style="font-size:12px;fill:var(--tx3)">N →</text>${V4ROOMS.map(([n, x, y, w, h]) => { const r = (rooms || []).find(q => q[0] === n) || [n, null, "", false, ""]; const nd = r[1] == null, c = nd ? "rgba(237,228,220,.25)" : col(r[2]);
+    return `<g class="rm${nd ? " nodata" : ""}"${v4link(r[4] || "room:" + n)} tabindex="0" role="button" aria-label="${esc(n)}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${nd ? "transparent" : c}" fill-opacity="${nd ? 1 : .28}" stroke="${c}" stroke-width="1.5"${nd ? ' stroke-dasharray="4 4"' : ""}/><text x="${x + 10}" y="${y + 18}">${esc(n)}</text>${h > 40 ? `<text x="${x + 10}" y="${y + h - 10}" style="font-size:${nd ? 12 : 14}px;fill:var(--${nd ? "tx3" : "tx"})">${nd ? "no sensor" : Math.round(r[1]) + "°"}</text>` : ""}${r[3] ? `<circle cx="${x + w - 14}" cy="${y + 14}" r="5" fill="#FFD166"/><circle cx="${x + w - 14}" cy="${y + 14}" r="10" fill="#FFD166" opacity=".18"/>` : ""}</g>`; }).join("")}</svg>`; };
+/* rows: [[icon, title, meta, rightHtml, href, colour, kind]]. h = hass: a money/house row loses its buttons for anyone who is not Raef (CLAUDE.md rule 1, 26/10). */
+const v4rows = (list, h) => `<div>${(list || []).map(([e, t, m, right, href, c, kind, red]) => { const strip = kind && (kind === "money" || kind === "house") && !(h && h.user && h.user.id === RAEF_UID);   // red (redmarks 30/10): a dot, this row is one a tab badge counts
+  return `<div class="rl${t == null ? " nodata" : ""}"${v4link(href)}${href ? ' tabindex="0" role="button"' : ""} style="--c:${v4col(c)}"${kind ? ` data-kind="${esc(kind)}"` : ""}><span class="ic" aria-hidden="true">${red ? RDOT : ""}${e || ""}</span><span><div class="t">${esc(t == null ? "no data" : t)}</div>${m ? `<div class="m">${esc(m)}</div>` : ""}</span><span class="r">${strip ? String(right || "").replace(/<button[\s\S]*?<\/button>/g, "") : (right || "")}</span></div>`; }).join("")}</div>`;
+const v4more = (n, href) => n > 0 ? `<div class="more"><button type="button" class="pill"${v4link(href)}>➕ ${n} more</button></div>` : "";
+/* fitmore3: foldable inner-page sections (headline + count; tap opens/closes; a section holding a 🔴 row starts open) */
+const v4fsec = (card, secs) => {
+  const items = (secs || []).filter(s => s && s.n > 0 && s.b); if (!items.length) return "";
+  const st = card ? (card._fsec || (card._fsec = {})) : {}, auto = card ? (card._fsecR || (card._fsecR = {})) : {};
+  return items.map(s => { const id = String(s.id || s.t);
+    if (s.red && !auto[id]) { auto[id] = true; st[id] = true; }
+    const open = id in st ? !!st[id] : !!s.red;
+    return `<section class="fsec" data-fsec-box="${esc(id)}"${s.red ? ' data-fsec-red="1"' : ""}>`
+      + `<button type="button" class="fsec-h${s.red ? " hasred" : ""}" data-fsec="${esc(id)}" aria-expanded="${open ? "true" : "false"}">`
+      + `<span class="fsec-l">${s.red ? '<span class="fsec-dot" aria-hidden="true"></span>' : ""}${esc(s.t)}</span>`
+      + `<span class="fsec-r"><span class="fsec-n">${s.n}</span><span class="fsec-c" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></span></button>`
+      + `<div class="fsec-b"${open ? "" : " hidden"}>${s.b}</div></section>`; }).join("");
+};
+/* y/n buttons for one row: key = what the card's onTap(key, yes) gets. Icons: check · cross · swap · gift · later */
+const v4yn = (key, y, n) => `<button type="button" class="tk y" data-tk="${esc(key)}" data-yes="1" aria-label="Yes">${G4[y || "check"] || G4.check}</button>${n === false ? "" : `<button type="button" class="tk n" data-tk="${esc(key)}" data-yes="0" aria-label="No">${G4[n || "cross"] || G4.cross}</button>`}`;
+/* six lights (the Hub strip): [[label, n, st, href]] */
+const v4lights = items => `<div class="lights">${(items || []).map(([l, n, st, href]) => `<button type="button" class="light" data-st="${esc(st || "off")}"${v4link(href)} aria-label="${esc(l)}: ${esc(n)}"><span class="dotx" data-st="${esc(st || "off")}"></span><span class="n">${esc(n)}</span><span class="l">${esc(l)}</span></button>`).join("")}</div>`;
+const v4hd = (t, c, right, back) => `<div class="hd" style="--c:${v4col(c)}"><span class="t">${back ? `<button type="button" data-back="${esc(back)}" aria-label="Back" class="ico">${G4.back}</button>` : ""}${esc(t)}</span><span class="s">${right || ""}</span></div>`;
+const v4seg = (name, opts, cur) => `<div class="seg" role="group" aria-label="${esc(name)}">${opts.map(([k, l]) => `<button type="button" data-seg="${esc(k)}" aria-pressed="${k === cur}">${esc(l)}</button>`).join("")}</div>`;
+/* motion: arcs fill and numbers count up the FIRST time a page shows in this session; afterwards (and with Motion off / reduced motion) everything is still */
+const V4SEEN = { has(k) { try { return (sessionStorage.getItem("hg_v4_seen") || "").split("|").includes(k); } catch (e) { return false; } },
+  add(k) { try { const a = (sessionStorage.getItem("hg_v4_seen") || "").split("|").filter(Boolean); if (!a.includes(k)) { a.push(k); sessionStorage.setItem("hg_v4_seen", a.slice(-80).join("|")); } } catch (e) { /* private mode */ } } };
+const v4count = el => { const txt = el.textContent.trim(), m = txt.match(/^(\$?)(\d[\d,]*)(\.\d+)?(°|%|h)?$/); if (!m || el.dataset.counted) return; el.dataset.counted = "1";
+  const target = parseFloat(m[2].replace(/,/g, "") + (m[3] || "")), dec = m[3] ? m[3].length - 1 : 0, t0 = performance.now();
+  const step = now => { const k = Math.min(1, (now - t0) / 700), v = target * (1 - Math.pow(1 - k, 3)); el.textContent = m[1] + (dec ? v.toFixed(dec) : Math.round(v).toLocaleString()) + (m[4] || ""); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step); };
+const v4animate = (root, key) => { if (!root) return; const still = RM(), seen = V4SEEN.has(key); root.classList.toggle("still", still); root.classList.toggle("quick", !still && seen);
+  const fill = () => { root.querySelectorAll("circle.arc[data-arc]").forEach(c => { if (c.dataset.arc) c.setAttribute("stroke-dasharray", c.dataset.arc); }); root.querySelectorAll(".fillb i[data-w]").forEach(i => { i.style.width = i.dataset.w; }); };
+  if (still || seen) { fill(); V4SEEN.add(key); return; }
+  V4SEEN.add(key); const toast = document.getElementById("hg-toast");
+  requestAnimationFrame(() => requestAnimationFrame(() => { fill();
+    root.querySelectorAll(".big,.inst .v,.light .n,.ring .in b,.bigq").forEach(el => { if (el.closest("[data-money]") && toast && toast.classList.contains("on")) return; v4count(el); }); })); };
+/* one tap with the shared 5-second undo bar: the real HA call runs only when the 5 s pass. commit() returns a promise; a failure says "Not saved". */
+const v4tap = (btn, label, commit, onUndo) => { const row = btn.closest(".rl,.tr"); btn.classList.add("done"); if (row) row.classList.add("gone"); buzz();
+  let undone = false; const t = setTimeout(async () => { if (undone) return; try { await commit(); } catch (e) { HG.toast("Not saved: " + (e.message || e)); if (row) row.classList.remove("gone"); btn.classList.remove("done"); } }, 5000);
+  HG.undoToast(label, () => { undone = true; clearTimeout(t); btn.classList.remove("done"); if (row) row.classList.remove("gone"); if (onUndo) onUndo(); }); };
+/* wire a v4 card once per draw: back buttons, pop-up keys, segments, y/n buttons. card.onPop(key), card.onSeg(key), card.onTap(key, yes, btn) are optional methods. */
+const v4wire = (card, backFallback) => { const r = card.shadowRoot; if (!r) return;
+  r.querySelectorAll("[data-back]").forEach(b => b.addEventListener("click", e => { e.stopPropagation(); HG.back(b.dataset.back || backFallback); }));
+  r.querySelectorAll("[data-pop]").forEach(b => b.addEventListener("click", () => { if (card.onPop) card.onPop(b.dataset.pop, b); }));
+  r.querySelectorAll("[data-seg]").forEach(b => b.addEventListener("click", () => { if (card.onSeg) card.onSeg(b.dataset.seg, b); }));
+  r.querySelectorAll("[data-tk]").forEach(b => b.addEventListener("click", e => { e.stopPropagation(); if (card.onTap) card.onTap(b.dataset.tk, b.dataset.yes === "1", b); }));
+  r.querySelectorAll("[data-fsec]").forEach(b => b.addEventListener("click", e => { e.stopPropagation();
+    const id = b.dataset.fsec, st = card._fsec || (card._fsec = {}), next = b.getAttribute("aria-expanded") !== "true";
+    st[id] = next; b.setAttribute("aria-expanded", String(next));
+    const sec = b.closest("[data-fsec-box]"), body = sec && sec.querySelector(".fsec-b"); if (body) body.hidden = !next; })); };
+/* the standard v4 draw: style + root + wiring + motion. body = HTML string. Every renderV4() ends with this. */
+const v4draw = (card, body, key, backFallback) => { card.shadowRoot.innerHTML = `<style>${TOK}${V4CSS}</style><div class="v4" data-v4>${body}</div>`;
+  v4wire(card, backFallback); v4animate(card.shadowRoot.querySelector(".v4"), key || location.pathname); };
+
+/* ------------------------------------------------------------------ v5.1 card kit (plan glass51 s1a, Raef 27/10). The spec is the base mock-up
+ * https://claude.ai/artifact/2NmKCeLkpZV5ckaSXXgZ1Z (source docs/projects/glass-v5-1-base/). Pure functions returning HTML strings. Text from Home Assistant goes
+ * through om51() (escapes it and turns emoji into OpenMoji pictures) or esc(); the `vis` / `ch` / `inner` slots are HTML built here. Sizes are container units so
+ * one design fits 340-430 px phones. Colours: one per tab (D5), deeper shades per card (B3), light from the top corner (E6), a glass edge, Lexend, night slate. */
+const V51COL0 = { now: ["#0369A1", "#7DD3FC"], weather: ["#0369A1", "#7DD3FC"], plan: ["#C2410C", "#FDBA74"], money: ["#0E7A6E", "#5EEAD4"], family: ["#BE185D", "#F9A8D4"],
+  house: ["#4338CA", "#A5B4FC"], me: ["#7E22CE", "#D8B4FE"], act: ["#B91C1C", "#FCA5A5"] };
+const V51COL = new Proxy(V51COL0, { get: (t, k) => isSB() && SBCOL[k] ? SBCOL[k] : t[k] });   // sbhg: the colour table follows the look (storybook tab colours, spec 6.1)
+const V51SHADE = [0, 10, 18, 26, 14, 32];   // % black mixed into a tab colour, by card position (0 = the tab colour itself)
+const V51BG = "#16181D", OM51 = "/local/glass/img/openmoji/";
+const omName51 = g => [...g].map(c => c.codePointAt(0).toString(16).toUpperCase()).filter(x => x !== "FE0F").join("-");
+const isEmo51 = g => /\p{Extended_Pictographic}/u.test(g) && !/^[©®™]$/.test(g);
+const graphemes51 = t => { try { return [...new Intl.Segmenter("en", { granularity: "grapheme" }).segment(t)].map(x => x.segment); } catch (e) { return Array.from(t); } };
+/* text -> escaped HTML with every emoji as its OpenMoji picture (falls back to the plain emoji if the file is missing) */
+const omBad51 = g => { try { return (window.hgBad51 || []).some(u => u.endsWith("/" + omName51(g) + ".svg")); } catch (e) { return false; } };   // s9: a picture that failed once stays the emoji (no reload loop)
+const om51 = s => graphemes51(String(s == null ? "" : s)).map(g => { const sb = isEmo51(g) ? sbArt51(g) : "";
+  if (sb) return `<img class="om sb" alt="${esc(g)}" src="${SB_ART}${sb}" onerror="(window.hgBadSB=window.hgBadSB||[]).push(this.src);this.classList.remove('sb');this.onerror=function(){(window.hgBad51=window.hgBad51||[]).push(this.src);this.replaceWith(this.alt)};this.src='${OM51}${omName51(g)}.svg'">`;   // sbhg: storybook picture; missing = OpenMoji, then the emoji
+  return isEmo51(g) && !omBad51(g) ? `<img class="om" alt="${esc(g)}" src="${OM51}${omName51(g)}.svg" onerror="(window.hgBad51=window.hgBad51||[]).push(this.src);this.replaceWith(this.alt)">` : esc(g); }).join("");   // hgBad51: the v5.1 gate counts pictures that fell back
+/* ------------------------------------------------------------------ sbhg 12/11: the Storybook layer (spec docs/projects/storybook-theme-spec.md, Raef's phone only first).
+ * Everything here is inert unless isSB(). Colours: SBCOL = tab colour + wash (spec 6.1) behind V51COL; SBACC = the text-safe accent of each tab on parchment; light and dark paper;
+ * fonts Patrick Hand + Fredoka injected into document.head only while on (a shadow root cannot register @font-face); pictures from art/pack/storybook (a missing one falls back to OpenMoji, then the emoji). */
+const SBCOL = { now: ["#5B86A6", "#ADC3D1"], weather: ["#5B86A6", "#ADC3D1"], plan: ["#C86E3D", "#E6A763"], money: ["#4A7E5C", "#8FBF9F"], family: ["#A04D68", "#D79BB0"],
+  house: ["#2C355E", "#8793C8"], me: ["#5D3A7F", "#B89FD6"], act: ["#B91C1C", "#FCA5A5"] };
+const SBACC = { now: "#3F6685", plan: "#A8531F", money: "#36684A", family: "#8A3A55", house: "#2C355E", me: "#5D3A7F" };   // on cream paper, all >= 5:1
+const SBFONT = "'Patrick Hand','Comic Neue',Lexend,Manrope,system-ui,sans-serif", SBNUM = "Fredoka,Lexend,Manrope,system-ui,sans-serif", SBBODY = "Lexend,Manrope,system-ui,sans-serif";   // sbfont 18/11: SBFONT (Patrick Hand) only on titles; all other text is the v5.1 font (SBBODY); SBNUM (Fredoka) only on the big decorative numbers
+const SBPAGETOK = { "--bg": "#F8F1E5", "--ink": "#FFFBF2", "--s1": "#FFFBF2", "--s2": "#F3E9D8", "--s3": "#EADBC6", "--s4": "#DDCBB0", "--line": "rgba(45,35,28,.2)", "--line2": "rgba(45,35,28,.38)",
+  "--tx": "#1C1713", "--tx2": "#352C25", "--tx3": "#54483E", "--off": "rgba(45,35,28,.25)", "--num": SBBODY, "--ok": "#2F7A4F", "--soon": "#8A5F08", "--warn": "#8A5F08", "--bad": "#B4332E", "--info": "#2F6A99" };
+const SBDARK = { "--bg": "#1B1815", "--ink": "#25201C", "--s1": "#25201C", "--s2": "#2C2621", "--s3": "#342D27", "--s4": "#403730", "--line": "rgba(244,235,225,.14)", "--line2": "rgba(244,235,225,.26)",
+  "--tx": "#F4EBE1", "--tx2": "#E8DDD0", "--tx3": "#CFC2B4", "--off": "rgba(244,235,225,.25)", "--ok": "#6BD9A6", "--soon": "#E9B84A", "--warn": "#E9B84A", "--bad": "#F27979", "--info": "#8FC3EE",
+  ...Object.fromEntries(["now", "plan", "money", "family", "house", "me"].map(t => ["--" + t, V51COL0[t][1]])) };
+const sbTok = o => Object.keys(o).map(k => k + ":" + o[k]).join(";");
+const SB_VARS = ":host{--sbpaper:#F8F1E5;--sbedge:#EADBC6;--sbink:#1C1713;--sbink2:#352C25;--sbink3:#54483E;--sbline:rgba(45,35,28,.72)}\n@media (prefers-color-scheme:dark){:host{--sbpaper:#1B1815;--sbedge:#2C2621;--sbink:#F4EBE1;--sbink2:#E8DDD0;--sbink3:#CFC2B4;--sbline:rgba(244,235,225,.42)}}\n";
+const SB_TEX = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .27 0 0 0 0 .18 0 0 0 .1 0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E\")";   // paper fibres, < 1 KB
+const SBSEL = (roots, sel) => roots.map(r => sel.split(",").map(x => r + " " + x).join(",")).join(",");
+const SB_TITLES = ".lbl,.top .hi b,.top51 .over";   // sbfont: card titles, the Home header name and the panel title only; small text, numbers, chips, rows and buttons keep the v5.1 font. 21/11: .top51 .over is the real panel title; .sh h2/.sh h3 matched nothing here
+/* full pages (drawn by v4): tokens come from v51PageVars(); here the dark paper, the fonts and the pictures */
+const SB_PAGE_CSS = `@media (prefers-color-scheme:dark){:host{${sbTok(SBDARK)}}}
+.v4 .hd .t,.v4 h1,.v4 h2,.v4 h3,.v4 .sec{font-family:${SBFONT}!important;font-synthesis:none}.v4 .big,.v4 .bigq{font-family:${SBNUM}!important}
+.v4 img.om.sb{background:none;padding:0;border-radius:50%}
+`;
+/* the six-card homes and the panel: cards (shared by both roots) */
+const SB_CSS = `${SB_VARS}
+${SBSEL([".h51", ".s51"], SB_TITLES)}{font-family:${SBFONT}!important;font-synthesis:none}   /* Patrick Hand has one face (400): no faux bold on 600/700 headings */
+.c{border:1.5px solid var(--sbline);border-radius:20px 13px 19px 12px/13px 20px 12px 19px;box-shadow:2px 3px 0 rgba(45,35,28,.3),inset 0 1px 0 rgba(255,250,235,.25);
+  background:radial-gradient(120% 60% at 20% 0%,rgba(255,250,235,.2),transparent 60%),linear-gradient(160deg,color-mix(in srgb,var(--hi) 30%,var(--t)) 0%,var(--t) 78%)}
+.grid>.c:nth-child(2n){border-radius:13px 21px 12px 20px/20px 12px 21px 13px}.grid>.c:nth-child(3n){border-radius:21px 12px 20px 14px/12px 21px 14px 20px}
+.c.nd{background:transparent;border:1.5px dashed var(--sbline);box-shadow:none}.c.nd .lbl,.c.nd .ndt{color:var(--sbink2)}
+.c .rn{box-shadow:0 0 0 2px var(--sbpaper)}
+.lbl{font-size:max(13px,min(15px,8.8cqi))}
+img.om.sb{background:none!important;padding:0!important;border-radius:50%}
+.stk.sbk{background:none;box-shadow:none}.stk img.om.sb{width:100%;height:100%}
+.pc .pv>img.om.sb{box-shadow:2px 3px 0 rgba(28,23,19,.3)}
+.b51,.list li .act{border:1.5px solid var(--sbline)}
+.list li em,.list li .vgo{overflow-wrap:break-word;min-width:3.4em}   /* a short value (Fri, Late) keeps its whole word; 'anywhere' let it shrink to one letter a line */
+`;
+const SB_HOME_CSS = `
+.h51{background-color:var(--sbpaper);background-image:${SB_TEX};color:var(--sbink);height:calc(100dvh - 98px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}   /* the raised timber pill takes ~83 px: the six cards end above it */
+.h51{--strip:38px}.top .hi .sum{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:max(12px,3.3cqi);letter-spacing:-.02em}   /* sbfix V2: one line on every tab (the status is in the dot), so the header is the same height and the tiles do not jump between tabs */
+.top .hi small{color:var(--sbink3);letter-spacing:-.025em}
+/* sbfont: the v5.1 font is wider than Patrick Hand; the 360 date line 'Wed, 18 Nov · 11:01 am' was cut by ~5 px */
+.top .hi b{color:var(--sbink)}.top .hi .sum{color:var(--sbink2)}.top .hi .sum[data-sum51]::after{color:var(--sbink3)}
+.rb{background:var(--sbedge);border:1.5px solid var(--sbline);box-shadow:1px 2px 0 rgba(45,35,28,.25)}.rb svg{stroke:var(--sbink)}
+.lights button{border:1.5px solid var(--sbline)}.lights button.am::after,.lights button.rd::after{border-color:var(--sbpaper)}
+.g51{--g51bg:#2A241F;background:#2A241F;border:1.5px solid var(--sbline);border-radius:22px 14px 20px 13px/14px 22px 13px 20px;box-shadow:2px 3px 0 rgba(45,35,28,.3)}
+.g51r{background:rgba(255,250,235,.1)}
+`;
+const SB_SHEET_CSS = `
+.sheet.sbpaper{background:var(--sbpaper);color:var(--sbink);border-top:1.5px solid var(--sbline)}.sheet.sbpaper .over{color:var(--sbink)}.sheet.sbpaper .x51{background:rgba(45,35,28,.12);color:var(--sbink);border:1.5px solid var(--sbline)}.sheet.sbpaper .pgb .pn{color:var(--sbink)}.sheet.sbpaper .pgb button{background:var(--sbedge);color:var(--sbink);border-color:var(--sbline)}
+.sheet.sbpaper .list li{background:rgba(45,35,28,.08);color:var(--sbink)}.sheet.sbpaper .list li[data-g51]::after{color:var(--sbink3)}.sheet.sbpaper .all{border:1.5px solid var(--sbline)}
+.list li{min-height:max(60px,14cqi);font-size:max(17px,4.6cqi)}   /* sbfix V12: taller, bigger rows so a short list does not sit in a mostly empty screen */
+.sheet{background:linear-gradient(170deg,color-mix(in srgb,var(--hi) 14%,#2A241F) 0%,#2A241F 55%);border-top:1.5px solid rgba(244,235,225,.35);box-shadow:inset 0 1px 0 rgba(255,250,235,.18)}
+.dim{background:rgba(28,23,19,.6)}
+`;
+const SB_NAV_CSS = `${SB_VARS}
+nav{left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));max-width:536px;margin:0 auto;padding:4px 6px;border-radius:30px;background:#221F24;border:1.5px solid #3A353F;box-shadow:2px 3px 0 rgba(28,23,19,.35),0 10px 24px -10px rgba(0,0,0,.55)}
+nav a{min-height:58px;color:#D9CBBD;font-size:14px}
+nav a em{padding:2px 12px}
+nav a .sbw img{width:34px;height:34px;display:block}nav a .sbw svg{display:none}nav a .sbw.nf svg{display:block}
+nav a.on{color:#fff}nav a.on em{background:var(--c);box-shadow:0 0 0 1.5px rgba(248,241,229,.75)}
+nav .bd{border-color:#221F24}
+`;
+const SB_OLLIE_CSS = `.bub{width:52px;height:52px}.bub img.om{width:46px;height:46px;border-radius:50%;vertical-align:0;display:block}`;   /* sbfix V3: 52 px owl, the strip under the cards is 52 px */
+/* pictures: emoji -> art file. Tab emoji first (the bottom bar and any text that draws the tab's own emoji), then the stamp for each card's emoji (art lists 1, 2, 5 and 6). */
+const SB_ART = "/local/glass/lifetree/art/pack/storybook/";
+const SBMAP = {};
+[["⚡", "tab/tab-now"], ["🗓️", "tab/tab-plan"], ["💰", "tab/tab-money"], ["👨‍👩‍👧", "tab/tab-family"], ["🙂", "tab/tab-me"],
+  ["🌤️", "stamp/stamp-weather"], ["🌧️", "stamp/stamp-weather"], ["⏰", "stamp/stamp-nextup"], ["🙋", "stamp/stamp-needs"], ["🍽️", "stamp/stamp-dinner"], ["🏠", "stamp/stamp-house"], ["💵", "stamp/stamp-spend"],
+  ["🦉", "stamp/stamp-ollie"], ["🛒", "stamp/stamp-shopping"], ["📋", "stamp/stamp-lists"], ["📌", "stamp/stamp-pushpin"], ["🧾", "stamp/stamp-receipt"], ["🎯", "stamp/stamp-target"],
+  ["💳", "stamp/stamp-creditcard"], ["🌡️", "stamp/stamp-thermometer"], ["⚠️", "stamp/stamp-warning"], ["🚗", "stamp/stamp-car"], ["🔌", "stamp/stamp-plug"], ["🧰", "stamp/stamp-toolbox"],
+  ["🪴", "stamp/stamp-potted-plant"], ["🩺", "stamp/stamp-stethoscope"], ["🔔", "stamp/stamp-bell"], ["⭐", "stamp/stamp-star-filled"], ["🎖️", "stamp/stamp-award-rosette"], ["🎁", "stamp/stamp-gift-box"],
+  ["🏫", "stamp/stamp-school-check"], ["🧹", "stamp/stamp-bush-broom"], ["🎉", "stamp/stamp-party-popper"], ["🐿️", "stamp/stamp-sugar-glider"], ["💼", "stamp/stamp-briefcase"]]
+  .forEach(([e, f]) => { SBMAP[omName51(e)] = f + ".webp"; });
+const sbBad51 = f => { try { return (window.hgBadSB || []).some(u => u.endsWith("/" + f)); } catch (e) { return false; } };
+const sbArt51 = g => { if (!isSB()) return ""; const f = SBMAP[omName51(g)]; return f && !sbBad51(f) ? f : ""; };
+/* the bottom bar picture for a tab (the line icon stays hidden behind it and shows if the picture is missing) */
+const sbTab51 = (id, svg) => { const f = "tab/tab-" + id + ".webp"; return isSB() && !sbBad51(f) ? `<span class="sbw"><img alt="" src="${SB_ART}${f}" onerror="(window.hgBadSB=window.hgBadSB||[]).push(this.src);this.parentNode.classList.add('nf');this.remove()">${svg}</span>` : svg; };
+/* the two fonts: one <style> in document.head while the storybook look is on, removed when it is off */
+const SB_FONTS = "@font-face{font-family:'Patrick Hand';src:url(/local/glass/fonts/PatrickHand-Regular.ttf) format('truetype');font-weight:400;font-style:normal;font-display:swap}@font-face{font-family:Fredoka;src:url(/local/glass/fonts/Fredoka-Variable.ttf) format('truetype');font-weight:300 700;font-style:normal;font-display:swap}";
+const sbFontSync = () => { try { const on = isSB(), e = document.getElementById("hg-sb-fonts");
+  if (on && !e) { const s = document.createElement("style"); s.id = "hg-sb-fonts"; s.textContent = SB_FONTS; document.head.appendChild(s); } else if (!on && e) e.remove(); } catch (x) { /* no document or storage: no fonts, the fallbacks draw */ } };
+sbFontSync();   // sbonly: inject Storybook fonts at load for every phone and login
+/* glass51 s9: swap the emoji in a drawn v4 page for OpenMoji pictures, text node by text node (never inside svg, form fields or style) */
+const omPage51 = root => { if (!root) return; const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), hits = []; let t;
+  while ((t = tw.nextNode())) if (/\p{Extended_Pictographic}/u.test(t.nodeValue) && !t.parentElement.closest("svg,textarea,input,select,option,style,script,[data-noom]")) hits.push(t);
+  for (const n of hits) { const h = om51(n.nodeValue); if (!/<img /.test(h)) continue; const tp = document.createElement("template"); tp.innerHTML = h; n.replaceWith(tp.content); } };
+const emoRec51 = r => r.type === "characterData" ? /\p{Extended_Pictographic}/u.test(r.target.nodeValue || "") : [...r.addedNodes].some(n => /\p{Extended_Pictographic}/u.test(n.textContent || ""));
+/* go-live 27/10: real lines can be long (school events, dinners). A card's short line is cut at a word to ~38 characters with "…"; the panel shows it in full */
+const short51 = (t, n) => { const g = graphemes51(String(t == null ? "" : t)); if (g.length <= n) return g.join(""); const c = g.slice(0, n).join(""), sp = c.lastIndexOf(" "); return (sp > n * 0.6 ? c.slice(0, sp) : c).replace(/[\s,·:;-]+$/u, "") + "…"; };
+const stk51 = e => `<span class="stk${sbArt51(String(e == null ? "" : e)) ? " sbk" : ""}">${om51(e)}</span>`;   // a picture on a white sticker disc
+const ring51 = (pct, inner, o) => { o = o || {}; const nd = pct == null || isNaN(pct), p = nd ? 0 : Math.max(0, Math.min(1, +pct));
+  return `<span class="r51${nd ? " nd" : ""}"><svg class="ring" viewBox="0 0 64 64" aria-hidden="true"><circle class="tr" cx="32" cy="32" r="26"/>${nd ? "" : `<circle class="fl" cx="32" cy="32" r="26" stroke-dasharray="${(p * 163).toFixed(0)} 164" transform="rotate(-90 32 32)"/>`}</svg><span class="in">${inner || ""}</span></span>`; };
+/* the last N days ending today: letters, and "Today" under the last point */
+const days51 = (n, tz) => { const out = []; for (let i = n - 1; i >= 0; i--) { const d = new Date(Date.now() - i * 864e5); out.push(i === 0 ? "Today" : d.toLocaleDateString("en-AU", { weekday: "narrow", timeZone: tz || "Australia/Sydney" })); } return out; };
+const spark51 = (vals, tz) => { const v = (vals || []).map(Number).filter(n => !isNaN(n));
+  if (v.length < 2) return `<div class="sp nd"><svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path d="M0 15 L100 15"/></svg></div>`;
+  const mx = Math.max(...v), mn = Math.min(...v), span = (mx - mn) || 1, xs = v.map((n, i) => [i * (100 / (v.length - 1)), 28 - ((n - mn) / span) * 24]);
+  const d = xs.map(([x, y], i) => (i ? "L" : "M") + x.toFixed(1) + " " + y.toFixed(1)).join(" "), last = xs[xs.length - 1];
+  return `<div class="sp"><svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path class="ar" d="${d} L100 30 L0 30 Z"/><path d="${d}"/></svg><i class="dot" style="top:${(last[1] / 30 * 100).toFixed(1)}%"></i></div>`
+    + `<div class="days">${days51(v.length, tz).map((x, i, a) => `<span class="${i === a.length - 1 ? "td" : ""}">${esc(x)}</span>`).join("")}</div>`; };
+/* bars: [[emoji, percent 0-100+, "soon"|"bad"|""]] (a bar over 100 is drawn full and red) */
+const bars51 = rows => `<div class="bars">${(rows || []).map(([e, p, st]) => { const n = Math.max(0, +p || 0), k = st || (n > 100 ? "bad" : "");
+  return `<div><span>${om51(e)}</span><b><i class="${k === "bad" ? "rd" : k === "soon" ? "am" : ""}" style="width:${Math.min(100, n)}%"></i></b></div>`; }).join("")}</div>`;
+const calt51 = (top, e) => `<div class="calt"><b>${esc(top)}</b><span>${om51(e)}</span></div>`;
+/* three rings with a picture and a label, for the top of a panel: [[emoji, percent, label]] */
+const rings3_51 = items => `<div class="rings3">${(items || []).map(([e, p, l, go]) => `<div${go ? ` class="r3go" role="link" tabindex="0" data-go51="${esc(go)}" aria-label="${esc(l)}"` : ""}><span class="r3">${ring51(p == null ? null : p / 100, om51(e))}</span><b>${esc(l)}</b></div>`).join("")}</div>`;
+/* 01/11 afford-cut: a money answer ("−$1,030", "−$99,999") shrinks to fit its box. --u = the text width in em (Lexend digits ~0.6 em, comma/dot 0.3 em); the .fit rules take min(normal size, 92cqi / --u), so a normal "$1,528" keeps its size and only a long one gets smaller (never cut, never "…"). */
+/* 01/11 house gate: a wide word answer on a picture card ("None due", "Overdue") was cut 4.3 px at 412. fitw51 gives plain text its width in em
+ * (bold Lexend, generous: upper 0.78, lower 0.64, digit 0.62, space 0.3, other 0.45) and .pc .ans.w.fitw takes min(normal size, 92cqi / width) but never under 28 px (the go-live gate's answer floor): normal answers keep their size. */
+const fitw51 = a => { const x = String(a == null ? "" : a); return x && x.length <= 16 && /^[\p{L}\d\s.,:'’-]+$/u.test(x) ? ` style="--u:${[...x].reduce((n, c) => n + (/\p{Lu}/u.test(c) ? 0.78 : /\p{Ll}/u.test(c) ? 0.64 : /\d/.test(c) ? 0.62 : /\s/.test(c) ? 0.3 : 0.45), 0).toFixed(2)}"` : ""; };
+const fit51 = a => { const x = String(a == null ? "" : a); return /^[\u2212-]?\$[\d,.]+$/.test(x) ? ` style="--u:${[...x].reduce((n, c) => n + (/[,.]/.test(c) ? 0.3 : 0.6), 0).toFixed(2)}"` : ""; };
+/* a card. d = what the card's read() gave (null = no data yet: the dashed "not linked yet" look, never a made-up number).
+ * c = the card's definition: {id, kind: pic|chart|full|photo, title, tab}. i = its place on the home (picks the shade). */
+const card51 = (c, d, i) => { const col = c.col || c.tab || "now", sh = V51SHADE[i % V51SHADE.length] + (isSB() ? 24 : 0), k = esc(c.id);   // sbhg: storybook washes are lighter, so a deeper mix keeps white text >= 4.5:1
+  if (d && d.sub) d = Object.assign({}, d, { sub: short51(d.sub, 38) });   // go-live 27/10: a long real line never overflows a card
+  const style = `style="--base:${V51COL[col][0]};--hi:${V51COL[col][1]};--t:color-mix(in srgb,${V51COL[col][0]} ${100 - sh}%,#000)"`;
+  const rn = c.rn > 0 ? `<span class="rn" role="status" aria-label="${c.rn} to deal with">${c.rn > 99 ? "99+" : c.rn}</span>` : "";   // redmarks 30/10: the tab badge's number on the card that owns it
+  if (!d) return `<button type="button" class="c nd" data-c51="${k}" ${style} aria-label="${esc(c.title)}: not linked yet">${rn}<span class="lbl">${om51(c.title)}</span><span class="ndt">not linked yet</span></button>`;
+  const btn = d.btn ? `<span class="b51" role="button" tabindex="0" data-b51="${k}">${esc(d.btn)}</span>` : "", fit = fit51(d.ans), fitw = !fit && d.w && (!c.kind || c.kind === "pic") && !/^(next|nextup|dinner|week)$/.test(c.id) ? fitw51(d.ans) : "", ans = `<span class="ans${d.w ? " w" : ""}${fit ? " fit" : ""}${fitw ? " fitw" : ""}${d.red ? " rd51" : d.amber ? " am51" : ""}"${fit || fitw}>${om51(d.ans)}</span>`;
+  const lbl = `<span class="lbl">${om51(d.title || c.title)}</span>`, aria = `aria-label="${esc((d.title || c.title) + ": " + d.ans + " " + (d.sub || ""))}"`;
+  if (c.kind === "photo") return `<button type="button" class="c photo" data-c51="${k}" ${style} ${aria}>${rn}<span class="bg ${d.bg === "sky" ? "skybg" : "foodbg"}">${d.bg === "food" && !d.img ? '<span class="plate">' + om51("🍽️") + "</span>" : ""}${d.img ? `<img class="bgimg" alt="" src="${esc(d.img)}" onerror="this.remove()">` : ""}</span><span class="tag">${om51(d.title || c.title)}</span><span class="ov">${ans}<span class="sub">${om51(d.sub)}</span></span></button>`;
+  if (c.kind === "chart") return `<button type="button" class="c" data-c51="${k}" ${style} ${aria}>${rn}${lbl}<span class="txt">${ans}<span class="sub">${om51(d.sub)}</span></span><span class="chart">${d.ch || ""}</span></button>`;
+  if (c.kind === "full") return `<button type="button" class="c" data-c51="${k}" ${style} ${aria}>${rn}${lbl}<span class="body">${d.inner || ""}</span></button>`;
+  return `<button type="button" class="c pc" data-c51="${k}" ${style} ${aria}>${rn}${lbl}<span class="pv">${d.vis || ""}</span><span class="bot">${ans}${btn ? `<span class="brow"><span class="sub">${om51(d.sub)}</span>${btn}</span>` : `<span class="sub">${om51(d.sub)}</span>`}</span></button>`; };
+/* the big graphic at the top of a card's panel (the card's own graphic, big). hero = custom HTML (the timeline, the floor plan, three rings) wins. */
+const hero51 = (c, d) => { if (!d) return `<div class="hero"><div class="ht"><b>${om51(c.title)}</b><span>not linked yet</span></div></div>`;
+  if (d.hero) return `<div class="hero-wide">${d.hero}</div>`;
+  if (c.kind === "photo") return `<div class="hero-photo ${d.bg === "sky" ? "skybg" : "foodbg"}">${d.bg === "food" && !d.img ? '<span class="plate">' + om51("🍽️") + "</span>" : ""}${d.img ? `<img class="bgimg" alt="" src="${esc(d.img)}" onerror="this.remove()">` : ""}<div class="ov"><b>${om51(d.ans)}</b><span>${om51(d.sub)}</span></div></div>`;
+  if (c.kind === "pic") return `<div class="hero"><div class="hv">${d.vis || ""}</div><div class="ht"><b>${om51(d.ans)}</b><span>${om51(d.sub)}</span></div></div>`;
+  if (c.kind === "full") return `<div class="hero"><div class="hbox">${d.inner || ""}</div><div class="ht"><b>${om51(d.ans)}</b><span>${om51(d.sub)}</span></div></div>`;
+  return `<div class="hero col"><div class="ht"><b>${om51(d.ans)}</b><span>${om51(d.sub)}</span></div>${d.ch && d.ch.includes("spark") ? `<div class="hchart">${d.ch}</div>` : ""}</div>`; };
+/* panel rows: {t: text, v: value text, act: button word (a white button, data-a51 = index), pct: 0-100 bar, kind: "money"|"house" (no button unless Raef)} */
+const btn51 = (h, r) => !!r && (r.vgo || (r.act && !((r.kind === "money" || r.kind === "house") && !isRaef(h))));   // a row that holds its own button
+const navName51 = p => { const q = String(p || "").split(/[?#]/)[0]; for (const k in VIEWS) { const v = VIEWS[k].find(x => x[2] === q); if (v) return v[1]; } const l = q.split("/").pop() || "page"; return l.charAt(0).toUpperCase() + l.slice(1).replace(/-/g, " "); };
+const rows51 = (rows, h) => `<ul class="list">${(rows || []).map((r, i) => { const strip = (r.kind === "money" || r.kind === "house") && !isRaef(h), dot = r.red ? RDOT : "";   // red (redmarks 30/10): a dot, the tab badge counts this row
+  const v = r.act && !strip ? `<button type="button" class="act" data-a51="${i}">${esc(r.act)}</button>` : r.v != null ? (r.vgo ? `<button type="button" class="vgo" data-vgo51="${i}">${om51(r.v)}</button>` : `<em>${om51(r.v)}</em>`) : "";
+  const nav = btn51(h, r) && (r.go || r.pop) ? `<button type="button" class="rgo" data-rgo51="${i}" aria-label="Open ${esc(r.pop ? "details" : navName51(r.go))}">›</button>` : "";
+  return r.pct != null ? `<li data-r51="${i}">${dot}<span class="rbar"><span>${om51(r.t)}</span><b><i style="width:${Math.max(0, Math.min(100, +r.pct || 0))}%"></i></b></span>${v}${nav}</li>` : `<li data-r51="${i}">${dot}<span class="rt">${om51(r.t)}</span>${v}${nav}</li>`; }).join("")}</ul>`;   // fixc: keep original rows[] index on <li> across redFirst DOM moves
+const V51CSS_BODY = `
+.h51,.s51{font-family:Lexend,Manrope,system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
+.h51 *,.s51 *{box-sizing:border-box}
+:where(.h51,.s51) button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;text-align:left}
+img.om{width:1.2em;height:1.2em;vertical-align:-.26em;display:inline-block}
+.stk{display:inline-grid;place-items:center;width:100%;height:100%;border-radius:50%;background:rgba(255,255,255,.92);box-shadow:0 2cqi 5cqi rgba(0,0,0,.25)}
+.stk img.om{width:74%;height:74%;vertical-align:0}
+.c{position:relative;border-radius:5cqi;padding:3cqi;display:flex;flex-direction:column;gap:1.4cqi;min-width:0;min-height:0;overflow:hidden;container-type:inline-size;color:#fff;
+  background:radial-gradient(120% 60% at 20% 0%,rgba(255,255,255,.14),transparent 60%),linear-gradient(160deg,color-mix(in srgb,var(--hi) 22%,var(--t)) 0%,var(--t) 72%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 0 0 1px rgba(255,255,255,.06)}
+.c:active{filter:brightness(1.12)}
+.c .rn{position:absolute;top:2cqi;right:2cqi;z-index:2;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--bad,#F87171);color:#16181D;font-size:13px;font-weight:800;line-height:20px;text-align:center;box-shadow:0 0 0 2px ${V51BG}}   /* redmarks 30/10: same red as the tab badge */
+.c.nd{background:transparent;border:2px dashed color-mix(in srgb,var(--hi) 45%,transparent);box-shadow:none}
+.c.nd .ndt{margin-top:auto;font-size:max(12px,min(15px,9cqi));color:rgba(255,255,255,.6)}
+.lbl{font-size:max(12px,min(14px,8.4cqi));font-weight:500;color:rgba(255,255,255,.72);letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.ans{font-size:min(34px,19cqi);font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.ans.w{font-size:min(28px,15.5cqi)}
+.sub{font-size:min(17px,10cqi);color:rgba(255,255,255,.86);overflow-wrap:anywhere;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}   /* go-live 27/10: a long real line wraps (2 lines), see short51 */
+.body{flex:1;min-height:0;display:flex;align-items:center;gap:3cqi;min-width:0}
+.txt{display:flex;flex-direction:column;gap:.6cqi;min-width:0}
+.chart{flex:1;min-height:0;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-end;width:100%;padding-top:2cqi}
+.brow{display:flex;align-items:center;justify-content:space-between;gap:2cqi;min-width:0}
+.b51{flex:none;min-height:44px;min-width:44px;justify-content:center;padding:0 6cqi;border-radius:999px;background:#fff;color:#111;font:600 max(12px,min(14px,8.5cqi)) Lexend,Manrope,sans-serif;display:inline-flex;align-items:center}   /* apfeedback 18/11: the gate's Storybook pass (text >= 12 px) read 11.94 px on the Now 'Yes' button at 360 */
+.pc .lbl{max-width:52cqi;white-space:normal;line-height:1.2}
+.pc .pv{position:absolute;right:3cqi;top:3cqi;width:44cqi;height:44cqi;display:grid;place-items:center}
+.pc .pv>img.om{width:100%;height:100%;background:rgba(255,255,255,.92);border-radius:50%;padding:13%;box-shadow:0 2cqi 5cqi rgba(0,0,0,.25)}
+.pc .bot{margin-top:auto;display:flex;flex-direction:column;gap:.8cqi;min-width:0}
+.pc .ans{font-size:min(50px,27cqi)}.pc .ans.w{font-size:min(40px,21cqi)}
+.ans.rd51{color:#FCA5A5}.ans.am51{color:#FCD34D}   /* money1 12/11 MON-09 / MON-27: short money = red answer, an old bank balance = amber */
+.c .txt .ans{font-size:min(42px,23cqi)}.c .txt .ans.w{font-size:min(32px,17cqi)}
+.r51{position:relative;display:block;width:100%;height:100%}
+svg.ring{width:100%;height:100%;display:block}
+svg.ring circle{fill:none;stroke-width:5}svg.ring .tr{stroke:rgba(255,255,255,.2)}svg.ring .fl{stroke:#fff;stroke-linecap:round}
+.r51.nd svg.ring .tr{stroke-dasharray:4 5}
+.r51 .in{position:absolute;inset:0;display:grid;place-items:center;font-size:15cqi;font-weight:700}
+.r51 .in img.om{width:72%;height:72%;background:rgba(255,255,255,.92);border-radius:50%;padding:9%;vertical-align:0}
+.r51 .in img:not(.om){width:62%;height:62%}
+.sp{position:relative;width:100%;height:100%;max-height:40cqi;flex:1;min-height:0}
+.sp .spark{width:100%;height:100%;display:block}
+.spark path{fill:none;stroke
