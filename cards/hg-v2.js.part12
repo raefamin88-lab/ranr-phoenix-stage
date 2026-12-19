@@ -1,0 +1,705 @@
+ataset.pm; this.touch(); }));
+    r.querySelectorAll("[data-pz]").forEach(b => b.addEventListener("click", () => { this._pm = null; call("crew_pause", Object.assign({ target: b.dataset.pz }, PZ[+b.dataset.k]), "Paused"); this.touch(); }));
+    r.querySelectorAll("[data-res]").forEach(b => b.addEventListener("click", () => call("crew_resume", { target: b.dataset.res }, "Resumed")));
+    const sa = r.querySelector("[data-stopall]"); if (sa) sa.addEventListener("click", () => { if (!this._sa) { this._sa = true; this.touch(); setTimeout(() => { this._sa = false; this.touch(); }, 4000); return; } this._sa = false; call("crew_pause", { target: "all" }, "Everything paused · tap resume all to undo"); });
+    const ra = r.querySelector("[data-resall]"); if (ra) ra.addEventListener("click", () => call("crew_resume", { target: "all" }, "Resumed"));
+  }
+  onPop(k) { if (k === "more") { this._all = true; this.touch(); } }
+  watch() { return ["sensor.crew_status", "sensor.crew_needs", "input_text.crew_wake", "sensor.ranr_room", "sensor.ranr_agent_memory", "sensor.claude_credits", "sensor.ranr_hub"]; }
+  config() { this._busy = null; this._pm = null; }
+  render() {
+    return this.renderV4();
+  }
+}
+
+class HgHub extends HgEl {
+  renderV4() {   // glass5 g6: the strip, every unfinished plan bar, and the where / commands / decisions pills; same sensor as v3. Raef only.
+    const h = this._hass; if (!isRaef(h)) return v4me(this, v4calm("This page is private to Raef"), "hubpage");
+    const A = hubA(h), P = (A && A.plans) || [], old = A ? agoMin(h, A.updated) : null, url = (A && A.hub_url) || HUB_URL;
+    // fitmore3: fold Hub plans into headline + count sections; blocked 🔴 plans start open
+    const blocked = P.filter(p => p.s === "blocked"), wait = P.filter(p => p.s !== "blocked" && p.s !== "done" && (p.s === "tap" || p.s === "you" || !p.go)),
+      doing = P.filter(p => p.s === "doing" && p.go), other = P.filter(p => !blocked.includes(p) && !wait.includes(p) && !doing.includes(p));
+    const planSecs = P.length ? v4fsec(this, [
+      { id: "blocked", t: "Blocked plans", n: blocked.length, b: planBars4(blocked, blocked.length), red: true },
+      { id: "wait", t: "Waiting for you", n: wait.length, b: planBars4(wait, wait.length), red: false },
+      { id: "doing", t: "Active plans", n: doing.length, b: planBars4(doing, doing.length), red: false },
+      { id: "other", t: "Done & queued", n: other.length, b: planBars4(other, other.length), red: false }
+    ]) : "";
+    v4me(this, v4hd("🧭 Hub", "me", `<span>${A && A.updated ? esc(String(A.updated).split(" ")[1] || "") : ""}${old != null && old > 45 ? " · older than 45 min" : ""}</span>`, ME_PATH)
+      + (A ? v4lights(hubLights(h)) + planSecs : v4calm("The feed has not arrived yet. It refreshes every 15 minutes.")) + creditsBar4(h)
+      + `<div class="pills" style="justify-content:center"><button type="button" class="pill" data-pop="hub:where">📍 where</button><button type="button" class="pill" data-pop="hub:commands">⌨️ commands</button><button type="button" class="pill" data-pop="hub:decisions">📝 decisions</button><a class="pill" href="${esc(url)}" target="_blank" rel="noopener noreferrer">↗ open the full page</a><a class="pill" href="https://claude.ai/artifact/GQ8yvmpHpKkqeks3B27ruL" target="_blank" rel="noopener noreferrer">📌 Open the noticeboard</a></div>`, "hubpage");   // oneboard ob6: the one button to the living noticeboard; this page is Raef only (the isRaef gate above returns early for anyone else)
+  }
+  onPop(k) { pop4(this, k); }
+  watch() { return ["sensor.ranr_hub"]; }
+  render() {
+    return this.renderV4();
+  }
+}
+
+class HgRoom extends HgEl {
+  renderV4() {   // glass5 g6: group buttons + the last messages as bubbles + the send box (script.room_post, as v3). Raef only.
+    const h = this._hass; if (!isRaef(h)) return v4me(this, v4calm("This page is private to Raef"), "room");
+    if (ollieOn(h)) return v4me(this, v4hd("🍽️ Kitchen Table", "me", `<span>moved</span>`, ME_PATH) + `<div class="calm"><i aria-hidden="true">🦉</i>The Kitchen Table moved into 🦉 Ollie</div><div class="pills" style="justify-content:center"><button type="button" class="pill" data-pop="ollie">🦉 Open Ollie</button></div>`, "room");   // plan ollie part C
+    const S = h.states["sensor.ranr_room"], A = (S && S.attributes) || {}, M = A.members || [], G = A.groups || [], msgs = A.msgs || [], tz = tzOf(h);
+    const mem = id => M.find(m => m.id === id) || { id, name: id, emoji: "", g: "" }, gOf = m => m.group || mem(m.who).g || "";
+    const shown = msgs.filter(m => !this._g || gOf(m) === this._g), cut = shown.slice(-(this._n || 12));
+    const COL = { r: "bad", y: "soon", b: "info", g: "ok" }, when = iso => { const d = new Date(iso); return isNaN(d) ? "" : wd(ymd(d, tz)) + " " + hm(d, tz); };
+    const bub = m => { const mine = m.who === "raef", sys = m.who === "system", who = mem(m.who), nm = mine ? "You" : (who.label || ((who.emoji ? who.emoji + " " : "") + who.name));
+      return `<div class="msg" style="--c:var(--${COL[m.colour] || (mine ? "now" : "house")})"><span class="av" aria-hidden="true">${esc(mine ? "R" : who.emoji || String(who.name || "?")[0])}</span><div class="bub">${esc(m.text)}<small>${sys ? "" : esc(nm) + " · "}${esc(when(m.at))}</small></div></div>`; };
+    const seg = `<div class="seg" role="group" aria-label="Group"><button type="button" data-seg="" aria-pressed="${!this._g}">All</button>${G.map(g => `<button type="button" data-seg="${esc(g.id)}" aria-pressed="${this._g === g.id}" aria-label="${esc(g.name)}">${esc(g.icon || String(g.name)[0])}</button>`).join("")}</div>`;
+    v4me(this, v4hd("🍽️ " + (A.title || "Kitchen Table").replace(/^🍽️\s*/, ""), "me", `<span>you only</span>`, ME_PATH) + (S ? seg + `<div class="msgs">${cut.length ? cut.map(bub).join("") : v4calm(msgs.length ? "Nothing in this group yet" : "The table is empty. Say hello.")}</div>` + v4more(shown.length - cut.length, "older")
+      + `<div class="cmp"><textarea id="tx" rows="1" aria-label="Say something to the crew" placeholder="Say something… @claude to get an answer">${esc(this._txt || "")}</textarea><button type="button" class="pill" id="send" aria-label="Send">➤</button></div>` : v4calm("The Kitchen Table is not set up yet")), "room");
+    const r = this.shadowRoot, tx = r.getElementById("tx"); if (!tx) return;
+    tx.addEventListener("input", () => { this._txt = tx.value; });
+    r.getElementById("send").addEventListener("click", () => { const v = tx.value.trim(); if (!v) return; this._txt = ""; tx.value = ""; h.callService("script", "room_post", { text: v }).then(() => HG.toast("Sent")).catch(e => { this._txt = v; HG.toast("Not sent: " + (e.message || e)); this.touch(); }); });
+  }
+  onSeg(k) { this._g = k; this._n = 12; this.touch(); }
+  onPop(k) { if (k === "ollie") ollieOpen(); else if (k === "older") { this._n = (this._n || 12) + 12; this.touch(); } }
+  watch() { return ["sensor.ranr_room", OLLIE_ENT]; }
+  config() { this._g = ""; this._txt = ""; this._stick = true; }
+  render() {
+    return this.renderV4();
+  }
+}
+
+class HgMoreLink extends HgEl {   // Plan page: one row that opens a deeper page (keeps Plan to about one screen)
+  render() {
+    const c = this._c, h = this._hass, mp = AT(h, "sensor.lifeos_mealplan", "dinners");
+    this.shadowRoot.innerHTML = `<style>${TOK}a{border-radius:22px;padding:16px;background:var(--s1);display:flex;align-items:center;gap:12px;min-height:64px}.t{display:flex;flex-direction:column;flex:1;min-width:0}b{font-size:17px;font-weight:800}.s{font-size:14px;font-weight:600;color:var(--tx2)}</style>
+      <a href="${esc(c.href || "")}" data-go="${esc(c.href || "")}"><span style="font-size:28px" aria-hidden="true">${esc(c.icon || "➕")}</span><span class="t"><b>${esc(c.title || "More")}</b><span class="s">${esc(c.sub || "")}</span></span><span class="s" aria-hidden="true">›</span></a>`;
+    this.wireLinks();
+  }
+}
+/* ------------------------------------------------------------------ hg-redirect: old /home-glass/... links (pushes, taps) jump to the new page (26/10) */
+class HgRedirect extends HgEl {
+  render() {
+    const to = this._c.to || "/hg-now/now";
+    this.shadowRoot.innerHTML = `<style>:host{display:block;padding:24px;color:#cbd5e1;font:16px system-ui}</style>Opening…`;
+    if (location.pathname !== to) { history.replaceState(null, "", to); window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: true } })); }
+  }
+  getCardSize() { return 1; }
+}
+/* ------------------------------------------------------------------ hg-chips: Mushroom round status chips (scout S7, 25/10). Real states only; draws nothing if Mushroom is not loaded. */
+class HgChips extends HgEl {
+  watch() { return ["binary_sensor.garage_roller_door_contact", "sensor.bins_next_days", "sensor.bins_next_types", "input_boolean.bins_out", "sensor.hg_badge_money", "binary_sensor.hg_badge_plan", "sensor.hg_badge_family", "sensor.hg_badge_house", "sensor.life_raef_admin", "sensor.life_nusrat_admin"]; }   // glass5 g1: + the tab badges for the v4 traffic row; g6d: + the renewals for the amber Money light
+  render() {
+    const h = this._hass, r = this.shadowRoot, chips = [];
+    if (!customElements.get("mushroom-chips-card")) { r.innerHTML = ""; return; }
+    const g = ST(h, "binary_sensor.garage_roller_door_contact"), go = { action: "navigate", navigation_path: "/hg-house/security" }, bo = { action: "navigate", navigation_path: "/hg-plan/plan" };
+    if (g === "on") chips.push({ type: "template", icon: "mdi:garage-open", icon_color: "amber", content: "\u{1F7E1} Garage open", tap_action: go });
+    else if (g === "off") chips.push({ type: "template", icon: "mdi:garage", icon_color: "green", content: "\u{1F7E2} Garage shut", tap_action: go });
+    const bd = num(ST(h, "sensor.bins_next_days"), 99), out = ST(h, "input_boolean.bins_out") === "on";
+    if (out) chips.push({ type: "template", icon: "mdi:trash-can", icon_color: "green", content: "\u{1F7E2} Bins are out", tap_action: bo });
+    else if (bd <= 1) chips.push({ type: "template", icon: "mdi:trash-can", icon_color: "amber", content: bd === 0 ? "\u{1F7E1} Bins today" : "\u{1F7E1} Bins tonight", tap_action: bo });
+    if (!chips.length) { r.innerHTML = ""; this._m = null; return; }
+    if (!this._m) { this._m = document.createElement("mushroom-chips-card"); r.innerHTML = `<style>:host{display:block}</style>`; r.appendChild(this._m); }
+    this._m.setConfig({ type: "custom:mushroom-chips-card", alignment: "start", chips }); this._m.hass = h;
+  }
+  getCardSize() { return 1; }
+}
+/* ------------------------------------------------------------------ hg-radar: BoM rain radar (scout3 q1, 01/11). Wraps the HACS card AshtonAU/bom-radar-card. It centres on Home Assistant's own home
+   (no coordinates here). Draws nothing while the card is missing; HACS loads it after our first draw, so we draw again once customElements.whenDefined resolves. */
+class HgRadar extends HgEl {
+  render() {
+    const r = this.shadowRoot;
+    if (!customElements.get("bom-radar-card")) {
+      r.innerHTML = ""; this._m = null;
+      if (!this._rw) { this._rw = 1; customElements.whenDefined("bom-radar-card").then(() => { this._rw = 0; this.touch(); }); }
+      return;
+    }
+    if (!this._m) {
+      let m; try { m = document.createElement("bom-radar-card"); m.setConfig({ type: "custom:bom-radar-card", zoom_level: 8, frame_count: 6 }); } catch (e) { r.innerHTML = ""; return; }   // 6 frames of 10 minutes = the last hour
+      this._m = m; r.innerHTML = `<style>${TOK}${V4CSS}</style><div class="v4" data-v4><span class="lab">🌧️ Rain radar</span><div class="rdr" style="border-radius:18px;overflow:hidden"></div></div>`;
+      r.querySelector(".rdr").appendChild(m);
+    }
+    this._m.hass = this._hass;
+  }
+  set hass(h) { h = tabletUser(h) ? tabletLocked(h) : h; this._hass = h; if (this._m) this._m.hass = h; this._maybe(false); }   // familytablet ft2 (see HgPopup)
+  get hass() { return this._hass; }
+  getCardSize() { return 5; }
+}
+
+const DEFS = { "hg-radar": HgRadar, "hg-home51": HgHome51, "hg-redirect": HgRedirect, "hg-chips": HgChips, "hg-shell": HgShell, "hg-header": HgHeader, "hg-needs": HgNeeds, "hg-timeline": HgTimeline, "hg-stat": HgStat, "hg-ring": HgRing, "hg-weather": HgWeather, "hg-page": HgPage,
+  "hg-morelink": HgMoreLink, "hg-crew": HgCrew, "hg-hub": HgHub, "hg-room": HgRoom, "hg-photos": HgPhotos, "hg-board": HgBoard, "hg-boardcard": HgBoardCard, "hg-todocard": HgTodoCard, "hg-weekstrip": HgWeekStrip, "hg-dinners": HgDinners, "hg-foodday": HgFoodDay, "hg-counts": HgCounts, "hg-comingup": HgComingUp, "hg-calendar": HgCalendar, "hg-meals": HgMeals, "hg-recipe": HgRecipe, "hg-cooking": HgCooking, "hg-lists": HgLists, "hg-ideas": HgIdeas, "hg-money": HgMoney, "hg-payments": HgPayments, "hg-pantry": HgPantry, "hg-weekahead": HgWeekAhead, "hg-alerts": HgAlerts, "hg-afford": HgAfford, "hg-bills": HgBills, "hg-spending": HgSpending, "hg-family": HgFamily, "hg-girl": HgGirl, "hg-rewards": HgRewards, "hg-people": HgPeople, "hg-house": HgHouse, "hg-lights": HgLights, "hg-climate": HgClimate, "hg-security": HgSecurity, "hg-energy": HgEnergy, "hg-controls": HgControls, "hg-devices": HgDevices, "hg-me": HgMe, "hg-vault": HgVault, "hg-settings": HgSettings, "hg-myalerts": HgMyAlerts, "hg-help": HgHelp, "hg-admin": HgAdmin, "hg-weatherpage": HgWeatherPage, "hg-nowtile": HgNowTile, "hg-kid": HgKid };
+const lifeItems = (h, ent) => { const s = h.states[ent]; return s && s.state !== "unavailable" && s.state !== "unknown" && Array.isArray((s.attributes || {}).items) ? s.attributes.items : null; };   // null = no data, [] = known empty
+const lifeDays = (h, iso) => /^\d{4}-\d\d-\d\d$/.test(iso || "") ? Math.round((Date.parse(iso + "T12:00:00Z") - Date.parse(ymd(new Date(), tzOf(h)) + "T12:00:00Z")) / 864e5) : null;
+const lifeIn = d => d == null ? "" : d < 0 ? -d + (d === -1 ? " day" : " days") + " ago" : d === 0 ? "today" : d === 1 ? "tomorrow" : "in " + d + " days";
+const lifeD = s => /^\d{4}-\d\d-\d\d$/.test(s || "") ? dShort(s) : "";
+const LIFE_RANK = ["ok", "info", "soon", "bad"], lifeWorst = list => list.reduce((a, s) => LIFE_RANK.indexOf(s) > LIFE_RANK.indexOf(a) ? s : a, "ok");
+const lifeHook = (h, name) => !!(h && h.services && h.services.script && h.services.script[name]);   // a tap that needs a script shows only when HA lists that script
+/* status of a renewal: past = bad; inside 14 days and not on the calendar = bad (the 🔴 rule in life); inside its lead time = soon; no date = info */
+const lifeSt = (d, lead, onCal) => d == null ? "info" : d < 0 ? "bad" : d <= 14 && !onCal ? "bad" : d <= lead ? "soon" : "ok";
+/* a strip for days instead of hours: marks = [[dayOffset, emoji]], span = days across, ticks = three labels. Alternate heights so close marks do not overlap. */
+const lifeStrip = (marks, span, ticks, nodata) => `<div class="strip" style="height:38px${nodata ? ";outline:1px dashed var(--off);outline-offset:-1px" : ""}">${(marks || []).map(([d, e], i) => `<span class="mk" style="left:${Math.max(3, Math.min(97, Math.max(0, d) / span * 100)).toFixed(1)}%;top:${i % 2 ? 16 : 4}px">${esc(e)}</span>`).join("")}${nodata ? "" : `<span class="nowl" style="left:1%"></span>`}</div><div class="ticks">${ticks.map(t => `<span>${esc(t)}</span>`).join("")}</div>`;
+
+const LIFE_REN = { rego: ["🚗", "Rego", 28], insurance: ["🛡️", "Insurance", 21], licence: ["🪪", "Licence", 21], warranty: ["🧾", "Warranty", 30], subscription: ["📺", "Subs", 21] };
+const lifeRenRows = h => { const me = alWho(h), oth = me === "raef" ? "nusrat" : "raef", mine = lifeItems(h, "sensor.life_" + me + "_admin"), his = isParent(h) ? lifeItems(h, "sensor.life_" + oth + "_admin") : null; if (!mine && !his) return null;   // 31/10 ~20:55: renewals (money) are shared between the two parents; the other parent's rows carry their name
+  const all = (mine || []).filter(x => planMine(h, x)).concat((his || []).filter(x => !(mine || []).filter(m => planMine(h, m)).some(m => String(m.title || "").trim().toLowerCase() === String(x.title || "").trim().toLowerCase() && String(m.due || "") === String(x.due || ""))).map((x, i) => Object.assign({}, x, { id: oth + ":" + (x.id != null ? x.id : i), title: (oth === "raef" ? "Raef" : "Nusrat") + ": " + String(x.title || "Renewal") })));
+  return all.map((x, i) => { const k = LIFE_REN[x.kind] || ["📄", "Other", 21], d = lifeDays(h, x.due);
+    return { x, k, d, id: String(x.id != null ? x.id : i), st: x.kind === "subscription" ? (x.rise && (d == null || d > 0) ? "soon" : "ok") : lifeSt(d, num(x.lead, k[2]), x.on_cal) }; })   // 28/10: a subscription is paid by the bank by itself, never 🔴 (the 14-day rule is for rego, insurance, licence)
+    .sort((a, b) => (a.d == null) - (b.d == null) || a.d - b.d); };
+const lifeRenewSt = h => { const r = lifeRenRows(h); return !r ? "off" : lifeWorst(r.map(q => q.st)); };   // for the Money home's traffic row (see Follow-up for the foreman)
+const lifeUpRows = h => { const all = lifeItems(h, "sensor.life_family_upkeep"); if (!all) return null;   // calm schedule: never red, an overdue job is amber
+  return all.filter(x => planMine(h, x)).map((x, i) => { const d = lifeDays(h, x.due); return { x, d, id: String(x.id != null ? x.id : i), st: d == null ? "info" : d <= num(x.lead, 7) ? "soon" : "ok" }; })
+    .sort((a, b) => (a.d == null) - (b.d == null) || a.d - b.d); };
+const lifeUpkeepSt = h => { const r = lifeUpRows(h); return !r ? "off" : lifeWorst(r.map(q => q.st)); };   // for the House home's traffic row
+const LIFE_MOM = { birthday: "🎂", term: "🏫", holiday: "🎄", leave: "🏖️", milestone: "🎓" };
+const lifeMomRows = h => { const all = lifeItems(h, "sensor.life_family_moments"); if (!all) return null;
+  return all.filter(x => planMine(h, x)).map((x, i) => ({ x, d: lifeDays(h, x.date), id: String(x.id != null ? x.id : i) })).filter(q => q.d != null && q.d >= 0 && q.d <= 365).sort((a, b) => a.d - b.d); };
+const lifeMomentsN = h => { const r = lifeMomRows(h); return r ? r.filter(q => q.d <= 30).length : 0; };   // for the Family home's 🎉 pill
+
+/* ---- Renewals (Money): tracked ring, one light per kind, 90-day strip, rows (kind money) */
+class HgRenewals extends HgEl {
+  watch() { return ["sensor.life_raef_admin", "sensor.life_nusrat_admin"]; }
+  render() { return this.renderV4(); }
+  onPop(k) { if (k === "more") this._more = true; else if (k.startsWith("k:")) { const v = k.slice(2); this._kf = this._kf === v ? null : v; this._more = false; } else if (k.startsWith("cmp:")) { const v = k.slice(4); this._cmp = this._cmp === v ? null : v; } this.touch(); }
+  renderV4() {   // reads sensor.life_<who>_admin only; the compare pill opens the note on the row, the leaks pill goes to Spending
+    const h = this._hass, rows = lifeRenRows(h), ticks = ["today", "45 d", "90 d"];
+    if (!rows) return v4draw(this, `<div class="ringrow">${v4ring(null, "money", 84, "", "tracked")}<div style="flex:1;min-width:0">${v4traffic(Object.values(LIFE_REN).map(k => [k[1], "off", ""]))}</div></div><span class="lab">next 90 days</span>${lifeStrip([], 90, ticks, true)}${v4rows([["🔁", null, "", "", "", "", "money"]], h)}<div class="note">No renewals data yet. It arrives with the life sync.</div>`, "life:renewals");
+    if (!rows.length) return v4draw(this, v4calm("Nothing to renew or watch right now"), "life:renewals");
+    const onCal = rows.filter(r => r.x.on_cal).length, shown = this._kf ? rows.filter(r => r.x.kind === this._kf) : rows;
+    const lights = Object.entries(LIFE_REN).map(([key, k]) => { const m = rows.filter(r => r.x.kind === key); return [k[1], m.length ? lifeWorst(m.map(r => r.st)) : "off", "k:" + key]; });
+    const marks = rows.filter(r => r.d != null && r.d <= 90).map(r => [r.d, r.x.icon || r.k[0]]);
+    const mkRow = r => { const x = r.x, open = this._cmp === r.id;
+      const title = String(x.title || "Renewal") + (x.amount != null ? " · " + $0(num(x.amount)) : "") + (r.d != null ? " · " + lifeIn(r.d) : "");
+      const meta = [x.note, x.last != null && x.quote != null ? "last year " + $0(num(x.last)) + " → quote now " + $0(num(x.quote)) : "", open ? (x.compare_note || "compare before renewing") : ""].filter(Boolean).join(" · ");
+      const pills = (x.compare ? `<button type="button" class="pill" data-pop="cmp:${esc(r.id)}">compare</button>` : "") + (x.leak ? `<button type="button" class="pill" data-hgo="/hg-money/spending">leaks</button>` : "");
+      return [x.icon || r.k[0], title, meta, (isRaef(h) && pills) || v4dot(r.st), "", r.st, "money"]; };   // Nusrat gets the status dot instead of the pills (money row)
+    // fitmore3: fold renewals into sections; any section holding a 🔴 row starts open
+    const bad = shown.filter(r => r.st === "bad"), soon = shown.filter(r => r.st === "soon"), ok = shown.filter(r => r.st !== "bad" && r.st !== "soon");
+    const secs = v4fsec(this, [
+      { id: "bad", t: "Needs action", n: bad.length, b: v4rows(bad.map(mkRow), h), red: true },
+      { id: "soon", t: "Due soon", n: soon.length, b: v4rows(soon.map(mkRow), h), red: false },
+      { id: "ok", t: "Tracked & other", n: ok.length, b: v4rows(ok.map(mkRow), h), red: false }
+    ]);
+    v4draw(this, `<div class="ringrow">${v4ring(onCal / rows.length * 100, "money", 84, String(rows.length), "tracked")}<div style="flex:1;min-width:0">${v4traffic(lights)}<div class="note" style="margin-top:8px;text-align:left">🔴 at once when due inside 14 days and not on the calendar${this._kf ? " · showing " + esc(this._kf) + " (tap it again for all)" : ""}</div></div></div>
+      <span class="lab">next 90 days</span>${lifeStrip(marks, 90, ticks)}${secs || v4calm("No renewals in this group")}`, "life:renewals");
+  }
+}
+
+/* ---- debts: sbonly: Money > Debts (sensor.lifeos_debts) — total owing, overdue-first rows, one-at-a-time folded instalments (fitmore3:) */
+const DEBT_KIND = { card: ["💳", "Cards"], bnpl: ["🛍️", "Pay later"], loan: ["🏦", "Loans"] };
+const DEBT4CSS = `.dbt-wrap{display:flex;flex-direction:column;gap:10px}
+.dbt-tot{flex:1;min-width:0}
+.dbt-num{font-size:clamp(24px,8vw,34px);line-height:1.1;margin:2px 0;color:var(--tx);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.dbt-meta{font-size:12.5px;line-height:1.35;color:var(--tx2);overflow-wrap:anywhere}
+.dbt-tr .traffic{flex-wrap:wrap}.dbt-tr .tl{min-height:44px;font-size:13px}
+.dbt-list{display:flex;flex-direction:column;gap:8px}
+.dbt-row{align-items:center;gap:10px;min-height:54px;padding:10px 12px}
+.dbt-row.bad{border-color:color-mix(in srgb,var(--bad) 65%,var(--line));background:color-mix(in srgb,var(--bad) 12%,var(--ink))}
+.dbt-ic{font-size:20px;line-height:1;flex:none;display:inline-flex;align-items:center;justify-content:center}
+.dbt-mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.dbt-name{font:700 14px/1.25 var(--num);color:var(--tx);overflow-wrap:anywhere}
+.dbt-sub{font:500 12.5px/1.3 var(--num);color:var(--tx2);overflow-wrap:anywhere}
+.dbt-row.bad .dbt-sub{color:var(--bad);font-weight:700}
+.dbt-r{flex:none;display:flex;align-items:center;gap:6px}
+.dbt-amt{font:800 14px/1.2 var(--num);color:var(--tx);font-variant-numeric:tabular-nums;white-space:nowrap}
+.dbt-inst-amt{font:700 13px/1.2 var(--num);color:var(--tx);font-variant-numeric:tabular-nums;white-space:nowrap}`;
+class HgDebts extends HgEl {
+  watch() { return ["sensor.lifeos_debts"]; }
+  onPop(k) { if (k.startsWith("k:")) { const v = k.slice(2); this._kf = this._kf === v ? null : v; this.touch(); } }
+  render() { return this.renderV4(); }
+  renderV4() {   // debts: single source sensor.lifeos_debts; read-only for both Raef and Nusrat
+    const h = this._hass, ent = h && h.states && h.states["sensor.lifeos_debts"], st = ent && ent.state, a = (ent && ent.attributes) || {};
+    const hasArr = Array.isArray(a.debts);
+    const stStr = st == null ? "" : String(st).trim();   // debtfix: normalise sensor state before checks
+    const isNumSt = stStr !== "" && Number.isFinite(Number(stStr));   // debtfix: treat only non-empty finite numbers as numeric state
+    const raw = hasArr ? a.debts : [];   // debtfix: inspect real debts array before checking unknown state
+    const missing = !ent || stStr === "" || stStr === "unavailable" || (!raw.length && !isNumSt);   // debtfix: keep rows when state is "unknown" with debts; keep empty+unknown as missing
+    if (missing) return v4draw(this, v4calm("No debt data yet"), "life:debts");
+    if (!hasArr || (!raw.length && isNumSt && Number(stStr) !== 0)) return v4draw(this, v4calm("Debt details are loading"), "life:debts");   // debtfix: never show numeric total with "Nothing owing right now" when debts list is missing or empty
+    const aud = v => { const n = num(v, 0); return (n < 0 ? "-" : "") + $2(n); };
+    const dm = s => /^\d{4}-\d{2}-\d{2}/.test(String(s || "")) ? String(s).slice(8, 10) + "/" + String(s).slice(5, 7) : "";
+    const dayDm = s => { const d = String(s || "").slice(0, 10), m = dm(d); return m ? wd(d) + " " + m : ""; };
+    const today = ymd(new Date(), tzOf(h));   // debtfix: today in HA timezone to guard against future overdue_since
+    const total = isNumSt ? Number(stStr) : raw.reduce((s, d) => s + num(d && d.owing, 0), 0);   // debtfix: sum owing when state is "unknown"
+    const usedIds = new Set(raw.filter(d => d && d.id != null && String(d.id).trim() !== "").map(d => String(d.id)));   // debtfix: track explicit ids so fallback keys never collide
+    const list = raw.map((d, idx) => {   // debtfix: assign stable pre-sort, pre-filter key from index when id is missing
+      let key = d && d.id != null && String(d.id).trim() !== "" ? String(d.id) : "row-" + idx;   // debtfix: stable key for missing id
+      if (!(d && d.id != null && String(d.id).trim() !== "")) {   // debtfix: avoid colliding with any explicit id
+        while (usedIds.has(key)) key = "_" + key;   // debtfix: prefix until unique
+        usedIds.add(key);   // debtfix: reserve generated key
+      }   // debtfix: end missing-id key assignment
+      return { d, key };   // debtfix: pair debt object with its stable key
+    }).sort((a, b) => {   // debtfix: sort paired rows while preserving stable keys
+      const x = a.d, y = b.d;   // debtfix: unwrap debt objects for sorting
+      const xo = x && x.overdue ? 1 : 0, yo = y && y.overdue ? 1 : 0;
+      if (yo !== xo) return yo - xo;   // debts: overdue sorts first
+      const xd = String(x && x.next_date || "9999-99-99"), yd = String(y && y.next_date || "9999-99-99");
+      if (xd !== yd) return xd < yd ? -1 : 1;
+      return num(y && y.owing, 0) - num(x && x.owing, 0);
+    });
+    const badN = list.filter(x => x.d && x.d.overdue).length;   // debtfix: unwrap d for overdue count
+    const asOf = dm(a.as_of);
+    const nxt = a.next && a.next.name ? `next ${aud(a.next.amount)} (${a.next.name})${dayDm(a.next.date) ? " on " + dayDm(a.next.date) : ""}` : "";
+    const meta = [asOf ? "as of " + asOf : "", nxt].filter(Boolean).join(" · ");
+    const shown = this._kf ? list.filter(x => x.d && x.d.kind === this._kf) : list;   // debtfix: filter paired rows so stable key survives filtering
+    const lights = Object.entries(DEBT_KIND).map(([k, info]) => {
+      const m = list.filter(x => x.d && x.d.kind === k);   // debtfix: unwrap d for group lights
+      return [info[1], !m.length ? "off" : m.some(x => x.d.overdue) ? "bad" : "ok", "k:" + k];   // debtfix: unwrap d for overdue check
+    });
+    const rowsHtml = shown.map(({ d, key: id }) => {   // debtfix: use pre-filter stable key instead of shown index
+      const open = this._open === id;
+      const kInfo = DEBT_KIND[d && d.kind] || ["💳", "Debt"];
+      const inst = Array.isArray(d && d.instalments) ? d.instalments : [];
+      const sinceRaw = d && d.overdue_since ? String(d.overdue_since).trim() : "";   // debtfix: only use overdue_since, never next_date or instalments[0].date
+      const sinceIso = /^\d{4}-\d{2}-\d{2}/.test(sinceRaw) ? sinceRaw.slice(0, 10) : "";   // debtfix: extract ISO date for overdue_since
+      const since = sinceIso && sinceIso <= today ? sinceIso : "";   // debtfix: ignore future dates for overdue_since
+      let sub = "";
+      if (d && d.overdue) {
+        const sd = dm(since);
+        sub = (sd ? "overdue since " + sd : "overdue") + (d.overdue_amount != null ? " · " + aud(d.overdue_amount) + " overdue" : "");
+      } else if (d && d.next_amount != null && d.next_date) {
+        sub = "next " + aud(d.next_amount) + " on " + dayDm(d.next_date);
+      } else if (d && d.next_date) {
+        sub = "next on " + dayDm(d.next_date);
+      } else if (d && d.next_amount != null) {
+        sub = "next " + aud(d.next_amount);
+      } else {
+        sub = "no upcoming payment";
+      }
+      const instHtml = inst.length
+        ? v4rows(inst.map(x => [om51("📅"), String((x && x.what) || "Payment"), dayDm(x && x.date) || "", `<span class="dbt-inst-amt">${esc(aud(x && x.amount))}</span>`, "", d && d.overdue ? "bad" : "money", "money"]), h)
+        : `<div class="note" style="text-align:left;padding:8px 12px">No upcoming instalments listed</div>`;
+      return `<section class="fsec" data-debt-box="${esc(id)}">`
+        + `<button type="button" class="fsec-h dbt-row${d && d.overdue ? " hasred bad" : ""}" data-debt="${esc(id)}" aria-expanded="${open ? "true" : "false"}">`
+        + `<span class="dbt-ic" aria-hidden="true">${om51(d && d.overdue ? "🔴" : kInfo[0])}</span>`
+        + `<span class="dbt-mid"><span class="dbt-name">${esc((d && d.name) || "Debt")}</span><span class="dbt-sub">${esc(sub)}</span></span>`
+        + `<span class="dbt-r"><span class="dbt-amt">${esc(aud(d && d.owing))}</span><span class="fsec-c" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></span>`
+        + `</button>`
+        + `<div class="fsec-b"${open ? "" : " hidden"}>${instHtml}</div></section>`;
+    }).join("");
+    const ringPct = list.length ? ((list.length - badN) / list.length) * 100 : 100;
+    const body = `<style>${DEBT4CSS}</style><div class="dbt-wrap">`
+      + `<div class="ringrow">${v4ring(ringPct, badN ? "bad" : "money", 84, String(list.length), list.length === 1 ? "debt" : "debts")}`
+      + `<div class="dbt-tot"><div class="lab" style="margin:0">total owing</div>`
+      + `<div class="big dbt-num" data-counted="1">${esc(aud(total))}</div>`
+      + `${meta ? `<div class="dbt-meta">${esc(meta)}</div>` : ""}`
+      + `${this._kf ? `<div class="dbt-meta">showing ${(DEBT_KIND[this._kf] || ["", this._kf])[1]} · tap again for all</div>` : ""}</div></div>`
+      + (list.length ? `<div class="dbt-tr">${v4traffic(lights)}</div>` : "")
+      + (list.length ? `<div class="dbt-list">${rowsHtml || v4calm("No debts in this group")}</div>` : v4calm("Nothing owing right now"))
+      + `</div>`;
+    v4draw(this, body, "life:debts");
+    const r = this.shadowRoot;
+    if (r) r.querySelectorAll("[data-debt]").forEach(b => b.addEventListener("click", ev => {   // fitmore3: fold instalments, one open at a time
+      ev.stopPropagation();
+      const id = b.dataset.debt;
+      this._open = this._open === id ? null : id;
+      r.querySelectorAll("[data-debt-box]").forEach(sec => {
+        const isOpen = sec.dataset.debtBox === this._open;
+        const btn = sec.querySelector("[data-debt]"), box = sec.querySelector(".fsec-b");
+        if (btn) btn.setAttribute("aria-expanded", String(isOpen));
+        if (box) box.hidden = !isOpen;
+      });
+    }));
+  }
+}
+
+/* ---- Upkeep (House): season ring, one light per group, rows (kind house). The ✓ shows only when script.life_upkeep_tick exists. */
+class HgUpkeep extends HgEl {
+  watch() { return ["sensor.life_family_upkeep"]; }
+  render() { return this.renderV4(); }
+  onPop(k) { if (k === "more") { this._more = true; this.touch(); } }
+  onTap(k, yes, btn) { if (!k.startsWith("tick:")) return; const id = k.slice(5), r = (lifeUpRows(this._hass) || []).find(q => q.id === id);   // writes the done date through the L5 hook; the 5-s undo comes first
+    v4tap(btn, "Ticked: " + (r ? r.x.title : "job"), () => this._hass.callService("script", "life_upkeep_tick", { id })); }
+  renderV4() {   // reads sensor.life_family_upkeep only
+    const h = this._hass, rows = lifeUpRows(h), hook = lifeHook(h, "life_upkeep_tick");
+    if (!rows) return v4draw(this, `<div class="ringrow">${v4ring(null, "house", 84, "", "fine now")}<div style="flex:1;min-width:0">${v4traffic(["Alarms", "Filters", "Gutters", "Car", "Lawn"].map(g => [g, "off", ""]))}</div></div>${v4rows([["🧰", null, "", "", "", "", "house"]], h)}<div class="note">No upkeep data yet. It arrives with the life sync.</div>`, "life:upkeep");
+    if (!rows.length) return v4draw(this, v4calm("No home jobs are due"), "life:upkeep");
+    const fine = rows.filter(r => r.st !== "soon" && r.st !== "bad").length, groups = {};
+    rows.forEach(r => { const g = r.x.group || "Other"; groups[g] = groups[g] ? lifeWorst([groups[g], r.st]) : r.st; });
+    const lights = Object.entries(groups).sort((a, b) => LIFE_RANK.indexOf(b[1]) - LIFE_RANK.indexOf(a[1])).slice(0, 5).map(([g, st]) => [g, st, ""]);
+    const mkRow = r => { const x = r.x, due = lifeD(x.due), last = lifeD(x.last);
+      const meta = [x.every, due ? (r.d != null && r.d < 0 ? "overdue since " : "due ") + due : "", last ? "last " + last : ""].filter(Boolean).join(" · ");
+      return [x.icon || "🧰", String(x.title || "Job"), meta, (r.st === "soon" || r.st === "bad") && hook ? v4yn("tick:" + r.id, "check", false) : v4dot(r.st), "", r.st, "house"]; };
+    // fitmore3: fold upkeep into sections; any section holding a 🔴 row starts open
+    const isBad = r => r.st === "bad" || !!(r.x && r.x.red), bad = rows.filter(isBad), soon = rows.filter(r => !isBad(r) && r.st === "soon"), ok = rows.filter(r => !isBad(r) && r.st !== "soon");
+    const secs = v4fsec(this, [
+      { id: "bad", t: "Needs action", n: bad.length, b: v4rows(bad.map(mkRow), h), red: true },
+      { id: "soon", t: "Due soon", n: soon.length, b: v4rows(soon.map(mkRow), h), red: false },
+      { id: "ok", t: "On schedule", n: ok.length, b: v4rows(ok.map(mkRow), h), red: false }
+    ]);
+    v4draw(this, `<div class="ringrow">${v4ring(fine / rows.length * 100, "house", 84, fine + "/" + rows.length, "fine now")}<div style="flex:1;min-width:0">${v4traffic(lights)}</div></div>${secs}
+      <div class="note">${hook ? "ticking writes the date to the life repo and sets the next due date" : "tick comes with life L5"}</div>`, "life:upkeep");
+  }
+}
+
+/* ---- Moments (Family): 12-month strip, rows (kind family: Nusrat sees them all). The 🎁 pill opens the gift ideas on the row; the plan pill opens that day on the calendar. */
+class HgMoments extends HgEl {
+  watch() { return ["sensor.life_family_moments"]; }
+  render() { return this.renderV4(); }
+  onPop(k) { if (k === "more") this._more = true; else if (k.startsWith("idea:")) { const v = k.slice(5); this._idea = this._idea === v ? null : v; } this.touch(); }
+  renderV4() {   // reads sensor.life_family_moments only
+    const h = this._hass, rows = lifeMomRows(h), today = ymd(new Date(), tzOf(h));
+    const ticks = [mon3(today), mon3(addD(today, 182)), mon3(addD(today, 364))];
+    if (!rows) return v4draw(this, `<span class="lab">the year ahead</span>${lifeStrip([], 365, ticks, true)}${v4rows([["🎉", null, "", "", "", "", "family"]], h)}<div class="note">No moments data yet. They arrive with the life sync.</div>`, "life:moments");
+    if (!rows.length) return v4draw(this, v4calm("Nothing coming up in the next 12 months"), "life:moments");
+    const marks = rows.map(r => [r.d, r.x.icon || LIFE_MOM[r.x.kind] || "📌"]);
+    const mkRow = r => { const x = r.x, ideas = Array.isArray(x.ideas) ? x.ideas : null, open = this._idea === r.id;
+      const meta = [lifeD(x.date) + (lifeD(x.end) ? " – " + lifeD(x.end) : ""), x.note, ideas && !open ? "gift list: " + ideas.length + (ideas.length === 1 ? " idea" : " ideas") : "", open ? (ideas && ideas.length ? "Ideas: " + ideas.join(", ") : "No ideas yet (add some to the Gifts list)") : ""].filter(Boolean).join(" · ");
+      const st = x.red || x.st === "bad" ? "bad" : x.kind === "birthday" ? (r.d <= 7 ? "soon" : "ok") : x.kind === "milestone" ? "ok" : "info";
+      const right = x.kind === "birthday" && ideas ? `<button type="button" class="pill" data-pop="idea:${esc(r.id)}">🎁 ideas</button>` : x.kind === "leave" ? `<button type="button" class="pill" data-hgo="/hg-plan/calendar?d=${esc(x.date)}">plan</button>` : v4dot(st);
+      return [x.icon || LIFE_MOM[x.kind] || "📌", String(x.title || "Moment") + " · " + lifeIn(r.d), meta, right, "", x.red || x.st === "bad" ? "bad" : x.kind === "birthday" ? "family" : "info", "family"]; };
+    // fitmore3: fold moments into sections; any section holding a 🔴 row starts open
+    const isBad = r => !!(r.x && (r.x.red || r.x.st === "bad")), bad = rows.filter(isBad), soon = rows.filter(r => !isBad(r) && r.d <= 30), later = rows.filter(r => !isBad(r) && r.d > 30);
+    const secs = v4fsec(this, [
+      { id: "bad", t: "Urgent", n: bad.length, b: v4rows(bad.map(mkRow), h), red: true },
+      { id: "soon", t: "Next 30 days", n: soon.length, b: v4rows(soon.map(mkRow), h), red: false },
+      { id: "later", t: "Later this year", n: later.length, b: v4rows(later.map(mkRow), h), red: false }
+    ]);
+    v4draw(this, `<span class="lab">the year ahead</span>${lifeStrip(marks, 365, ticks)}${secs}
+      <div class="note">from Contacts, both calendars, NSW school terms and the roster</div>`, "life:moments");
+  }
+}
+/* ---- Life Tree (Me > Life Tree): one family oak, each plan a branch (plan lifetree, step T3-card, Raef 31/10; replaces Lifeline and its three.js, no 3D in v1).
+/* ---- Life Tree (Me > Life Tree): the picture page (lifetree/lt-page.js, loaded only here) hosted by <hg-tree>. The old oak drawing is gone (plan lifetree, P9, Raef 01/11).
+ * Reads ONLY the viewer's own sensor: sensor.life_tree_raef for Raef, sensor.life_tree_nusrat for anyone else (never Raef's for anyone else). Contract: docs/projects/life-tree/contract.md
+ * Changes go out as hass.callService("script", "ranr_tree_action", { op, id, step, plan, steps, who, ts }). They show at once (optimistic), wait in localStorage as pending ops until the sensor's
+ * last_applied catches up, and are re-sent by the rules in _chk (rejected: again after 60 s, 3 tries; unconfirmed 30 min: once more; 20 h: once more; dropped after 6 days). The data helpers below (trModel, trNext, ...) are
+ * shared with the Now-page Next card and handed to lt-page.js through KIT. No sensor = a calm note, never an example plan. Every sensor text goes through esc(). */
+const TRW = { raef: ["🧔", "Raef", "#a07bff"], nusrat: ["🧕", "Nusrat", "#4fb3ff"], aleenah: ["👧", "Aleenah", "#ff8fb1"], raniyah: ["👧", "Raniyah", "#ffcf5a"], fam: ["👨‍👩‍👧", "Together", "#ef6a8f"] };
+const TRT = { money: ["💰", "Money"], house: ["🏠", "House"], life: ["🌱", "Life"] };
+const TR_STALE = 30 * 60e3, TR_LONG = 20 * 36e5, TR_DROP = 6 * 864e5;
+const trEnt = h => isRaef(h) ? "sensor.life_tree_raef" : "sensor.life_tree_nusrat";
+const trWho = h => isRaef(h) ? "raef" : "nusrat";
+const trDay = s => Date.parse(s + "T00:00:00Z") / 864e5, trDD = (a, b) => Math.round(trDay(b) - trDay(a)), trIso = n => new Date(n * 864e5).toISOString().slice(0, 10), trOk = s => /^\d{4}-\d\d-\d\d$/.test(s || "");
+const trFmt = s => new Date(s + "T00:00:00Z").toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+const trMonY = s => new Date(s + "T00:00:00Z").toLocaleDateString("en-AU", { month: "short", year: "numeric", timeZone: "UTC" });
+const trDays = d => d < 0 ? -d + (d === -1 ? " day late" : " days late") : d === 0 ? "today" : d === 1 ? "1 day" : d + " days";
+/* pending ops: memory + localStorage (try/catch: a private window just keeps them until the page closes) */
+const TRC = {};
+const trOps = w => { if (!TRC[w]) { let a = []; try { a = JSON.parse(localStorage.getItem("hg_tree_ops_" + w) || "[]"); } catch (e) { a = []; } TRC[w] = Array.isArray(a) ? a.filter(o => o && o.op && o.ts) : []; } return TRC[w]; };
+const trSave = w => { try { localStorage.setItem("hg_tree_ops_" + w, JSON.stringify(trOps(w))); } catch (e) { /* no storage: memory only */ } };
+const trPlan = p => {
+  if (!p || p.id == null || !p.t || !trOk(p.from) || !trOk(p.to) || !TRW[p.who]) return null;   // a bad row is dropped, never guessed
+  const auto = p.auto === "roster" || p.auto === "payday" ? p.auto : null, steps = Array.isArray(p.steps) ? p.steps.map(String) : [], n = Math.max(0, Math.min(400, Math.floor(num(p.n, steps.length))));
+  const d = auto ? Math.max(0, Math.min(n, Math.floor(num(p.d)))) : Array.from({ length: n }, (_, i) => Array.isArray(p.d) && p.d[i] ? 1 : 0);
+  return { id: String(p.id), t: String(p.t), s: String(p.s || p.t).slice(0, 14), type: TRT[p.type] ? p.type : "life", who: p.who, from: p.from, to: p.to, n, d, steps, auto, surprise: !!p.surprise, mine: !!p.mine, ongoing: !!p.ongoing,
+    note: p.note ? String(p.note) : "", clash: p.clash ? String(p.clash) : null, storm: p.storm ? String(p.storm).slice(0, 12) : null, status: p.status === "roots" ? "roots" : "live", finished_at: trOk(p.finished_at) ? p.finished_at : null };
+};
+const trSug = s => s && s.id != null && s.t && TRW[s.who] ? { id: String(s.id), t: String(s.t), s: String(s.s || s.t).slice(0, 14), type: TRT[s.type] ? s.type : "life", who: s.who, kind: s.kind === "steps" ? "steps" : "plan", to: trOk(s.to) ? s.to : null, steps: Array.isArray(s.steps) ? s.steps.map(String) : [], why: s.why ? String(s.why) : "" } : null;
+const trDone = p => p.auto ? p.d : p.d.reduce((a, b) => a + b, 0), trFin = p => p.n > 0 && trDone(p) >= p.n;
+/* the viewer's sensor + the pending ops on top -> one model; null = no sensor (the dashed look) */
+const trModel = (h, today) => {
+  const w = trWho(h), s = h.states[trEnt(h)], A = s && s.attributes; if (!A || !Array.isArray(A.plans) || s.state === "unavailable") return null;
+  const ops = trOps(w), last = Date.parse(A.last_applied || ""), lastS = isFinite(last) ? Math.floor(last / 1000) : -1;
+  const pruned = (Array.isArray(A.pruned) ? A.pruned : []).slice(0, 60).map(x => x && x.id != null && x.t && TRW[x.who] ? { id: String(x.id), t: String(x.t), s: String(x.s || x.t).slice(0, 14), type: TRT[x.type] ? x.type : "life", who: x.who, at: trOk(x.at) ? x.at : null } : null).filter(Boolean);   // P6: the PC lists them per viewer (another person's surprise never)
+  const plans = A.plans.slice(0, 80).map(trPlan).filter(Boolean), sug = (Array.isArray(A.suggestions) ? A.suggestions : []).slice(0, 40).map(trSug).filter(Boolean), byId = id => plans.find(p => p.id === id);
+  /* each op is confirmed by the sensor itself; ops on one target (a step, a plan) go together: the newest decides, and a pair needs last_applied (whole seconds) to have reached it */
+  const gk = o => o.op === "tick" || o.op === "untick" ? "t:" + o.id + ":" + o.step : o.op === "prune" || o.op === "unprune" ? "pr:" + o.id : o.op + ":" + o.id, top = {}, cnt = {};
+  for (const o of ops) { const k = gk(o); cnt[k] = (cnt[k] || 0) + 1; if (!top[k] || o.ts >= top[k].ts) top[k] = o; }
+  const seen = o => { const p = byId(o.id);
+    if (o.op === "tick" || o.op === "untick") return !!p && !p.auto && p.d[o.step] === (o.op === "tick" ? 1 : 0);
+    if (o.op === "plant" || o.op === "yes" || o.op === "unprune") return !!p; if (o.op === "no") return !sug.some(x => x.id === o.id); if (o.op === "move") return !!p && p.to === o.to; if (o.op === "prune") return !p; return !!p && p.n > 0; };
+  const done = new Set(Object.keys(top).filter(k => seen(top[k]) && (cnt[k] === 1 || lastS >= Math.floor(top[k].ts / 1000))));
+  const keep = ops.filter(o => !done.has(gk(o)) && Date.now() - o.ts < TR_DROP);   // confirmed (or 6 days old) ops are forgotten
+  if (keep.length !== ops.length) { ops.splice(0, ops.length, ...keep); trSave(w); }
+  for (const o of keep.slice().sort((a, b) => a.ts - b.ts)) {
+    if (o.op === "tick" || o.op === "untick") { const p = byId(o.id); if (p && !p.auto && p.d[o.step] != null) p.d[o.step] = o.op === "tick" ? 1 : 0; }
+    else if (o.op === "plant" && o.plan && !byId(o.id)) { const q = trPlan(Object.assign({ id: o.id, n: (o.plan.steps || []).length, d: [], mine: true, status: "live" }, o.plan)); if (q) { q.planted = true; plans.push(q); } }
+    else if (o.op === "yes") { const i = sug.findIndex(x => x.id === o.id); if (i >= 0) { const x = sug.splice(i, 1)[0]; if (!byId(x.id)) { const q = trPlan({ id: x.id, t: x.t, s: x.s, type: x.type, who: x.who, from: today, to: x.to || trIso(trDay(today) + 90), n: x.steps.length, d: [], steps: x.steps, mine: true }); if (q) { q.planted = true; plans.push(q); } } } }
+    else if (o.op === "no") { const i = sug.findIndex(x => x.id === o.id); if (i >= 0) sug.splice(i, 1); }
+    else if (o.op === "move") { const p = byId(o.id); if (p && !p.auto && trOk(o.to)) p.to = o.to; }   // P6: the newest move shows at once
+    else if (o.op === "prune" && top["pr:" + o.id] === o) { const i = plans.findIndex(x => x.id === o.id); if (i >= 0) { const p = plans.splice(i, 1)[0]; if (!pruned.some(x => x.id === p.id)) pruned.unshift({ id: p.id, t: p.t, s: p.s, type: p.type, who: p.who, at: null }); } }   // the newest of a prune / unprune pair decides
+    else if (o.op === "ok_steps") { const p = byId(o.id), ss = Array.isArray(o.steps) ? o.steps.map(String) : []; if (p && !p.auto && !p.n && ss.length) { p.steps = ss; p.n = ss.length; p.d = ss.map((_, i) => p.d[i] || 0); } const i = sug.findIndex(x => x.id === o.id); if (i >= 0) sug.splice(i, 1); }
+  }
+  return { plans, sug, pruned, pending: keep, stale: keep.filter(o => o.bad || Date.now() - o.ts > TR_STALE), last: isFinite(last) ? last : 0 };
+};
+/* the thing to do next: not auto, not ongoing, not a hidden surprise, started and not finished; soonest due first */
+const trHidden = p => p.surprise && (!p.mine || !p.steps.length);
+const trNext = (plans, today) => plans.filter(p => p.status === "live" && !p.auto && !p.ongoing && !trHidden(p) && p.n > 0 && p.from <= today && !trFin(p)).sort((a, b) => a.to < b.to ? -1 : a.to > b.to ? 1 : 0);
+let trTS = 0; const trStamp = () => (trTS = Math.max(Date.now(), trTS + 1));
+/* the picture page always shows (P9: the switch flag and the oak are gone). If lt-page.js cannot load, the calm "still loading" card stays and the next render tries again after 60 s. */
+let LT_V = ""; const LT_API = 1, LT_BASE = "/local/glass/lifetree/";
+const ltKit = host => ({ village: !!(host._c && host._c.village === true), act: o => { host._td = host._today(); return host._do(o); }, chk: m => { host._td = host._today(); host._chk(m); }, resend: m => m.stale.forEach(o => host._send(o)), esc, isRaef, trWho, trEnt, trModel, trNext, trHidden, trDays, trDD, trFin, tzOf, ymd, RM, canGo51, viewsOf, VIEWS, PT, TRW, toast: m => HG.toast(m), go: p => HG.go(p), base: LT_BASE, v: LT_V });
+class HgTree extends HgEl {
+  watch() { const h = this._hass; return h ? [trEnt(h), "sun.sun", "weather.holsworthy", "weather.forecast_home", "sensor.crew_status", "sensor.ranr_hub"] : ["sensor.life_tree_nusrat"]; }   // the viewer's own two, never Raef's for anyone else
+  _ltOff() { if (this._lt) { try { this._lt.destroy(); } catch (e) { /* gone */ } this._lt = null; } this._ltm = 0; }
+  _ltRender(h) {
+    if (this._lt) { this._lt.update(h); return; } if (this._ltp || Date.now() < (this._ltf || 0)) return;
+    if (!this._ltm) { this._ltm = 1; this.shadowRoot.innerHTML = `<style>:host{display:block;height:var(--h51h,calc(100dvh - 88px));min-height:420px;color:#f3f4f8;font:600 18px/1.4 Lexend,Manrope,system-ui,sans-serif}div{display:grid;place-items:center;height:100%;padding:24px;text-align:center}</style><div>🌳 The Life Tree is still loading · pull down to refresh</div>`; }
+    this._ltp = import(LT_BASE + "lt-version.js?t=" + Math.floor(Date.now() / 6e4)).then(x => { LT_V = String(x.V || ""); if (!/^[0-9a-f]{10}$/.test(LT_V)) throw 0; return import(LT_BASE + "lt-page.js?v=" + LT_V); }).then(m => { this._ltp = 0; if (!m || m.API !== LT_API) throw 0; if (!this.isConnected) return; this._lt = m.mount(this, ltKit(this)); this._lt.update(this._hass); }).catch(() => { this._ltp = 0; this._ltf = Date.now() + 60e3; });
+  }
+  config() { this._td = ""; if (this._c && this._c.village === true) this.style.setProperty("--h51h", "100dvh"); }   // villagehome: the village page has no tab bar under it
+  connectedCallback() { if (this._hass && this._c) this.touch(); }
+  disconnectedCallback() { this._ltOff(); }
+  _today() { return ymd(new Date(), tzOf(this._hass)); }
+  render() { const h = this._hass; if (h) this._ltRender(h); }
+  _chk(m) {   // rejected: again after 60 s (3 tries); unconfirmed 30 min: once more; 20 h: once more (same key, so the PC applies it once)
+    if (!m) return; const now = Date.now(); let sent = 0;
+    for (const o of m.pending) { const n = o.tries == null ? 1 : o.tries, age = now - o.ts, due = o.bad ? n < 3 && now - (o.lt || 0) >= 60e3 : age > TR_STALE && (n < 2 || (n < 3 && age > TR_LONG)); if (due) { this._send(o); sent = 1; } }
+    if (sent) trSave(trWho(this._hass));
+  }
+  _send(o) {
+    const d = { op: o.op, id: o.id, who: o.who, ts: o.ts }; if (o.step != null) d.step = o.step; if (o.plan) d.plan = o.plan; if (o.steps) d.steps = o.steps; if (o.to) d.to = o.to;
+    const w = trWho(this._hass), bad = () => { o.bad = 1; trSave(w); if (this.isConnected && this._hass && this._lt) this._lt.update(this._hass); };   // refused: stale at once
+    o.tries = (o.tries == null ? 1 : o.tries) + 1; o.lt = Date.now();
+    try { const p = this._hass.callService("script", "ranr_tree_action", d); if (p && p.then) p.then(() => { if (o.bad) { o.bad = 0; trSave(w); } }, bad); } catch (e) { bad(); }
+  }
+  _do(o) {   // a change: keep it pending until the sensor's last_applied catches up, and send it (lt-page.js redraws itself)
+    const w = trWho(this._hass), op = Object.assign({}, o, { who: w, ts: trStamp(), tries: 0 }); trOps(w).push(op); trSave(w); this._send(op); return op;
+  }
+}
+/* Now page: a small "🌳 Next: <short> · N days" card that opens the Life Tree; hidden while there is no data (read: the viewer's own sensor only) */
+CARDS51.now.push({ id: "tree", kind: "pic", title: "🌳 Next", col: "me", watch: h => [trEnt(h)], hide: h => { const m = safe51(() => trModel(h, ymd(new Date(), tzOf(h))), null); return !m || !m.plans.length; },
+  read: h => { const td = ymd(new Date(), tzOf(h)), m = trModel(h, td); if (!m || !m.plans.length) return null; const n = trNext(m.plans, td)[0];
+    if (!n) return { ans: "Clear", sub: "nothing due", vis: ring51(1, om51("🌳")) };
+    const d = trDD(td, n.to); return { ans: trDays(d), w: trDays(d).length > 5, sub: n.t || n.s, vis: ring51(n.n ? trDone(n) / n.n : null, om51(TRT[n.type][0])) }; },
+  panel: h => { const td = ymd(new Date(), tzOf(h)), m = trModel(h, td), list = m ? trNext(m.plans, td).slice(0, 4) : [];
+    return { rows: list.map(p => ({ t: TRT[p.type][0] + " " + p.t, v: trDays(trDD(td, p.to)), go: "/hg-me/tree" })), all: { label: "Open the Life Tree", go: "/hg-me/tree" } }; } });
+Object.assign(DEFS, { "hg-renewals": HgRenewals, "hg-debts": HgDebts, "hg-upkeep": HgUpkeep, "hg-moments": HgMoments, "hg-tree": HgTree });   // debts: register custom:hg-debts
+HG.life = { renewSt: lifeRenewSt, upkeepSt: lifeUpkeepSt, momentsN: lifeMomentsN };   // glass5 g6b: the home cards and the tests read the same three numbers
+/* ------------------------------------------------------------------ plan ollie part C (31/10): the 🦉 bubble + chat panel, on every page, Raef's login only.
+ * sensor.ollie_chat is the on switch: no sensor = nothing is drawn and the Kitchen Table stays. Contract: docs/projects/ollie-contract.md sections 3 + 6.
+ * state = awake | thinking | asleep | capped; attributes msgs[] (last 40, a partial one has partial:true), bots[], note, unread, status_text.
+ * Sends script.ollie_ask {text, page, page_text}; opening the panel calls script.ollie_seen. Answers go through marked + DOMPurify from /local/glass/vendor/
+ * (loaded on first use; if they cannot load the answer is shown as plain escaped text). The bubble lives on document.body (#hg-ollie, one shadow root) so a card re-draw never closes it.
+ * Look toggle (Settings): localStorage hg_ollie = "off" hides the round button on this phone; the panel can still be opened from the old Kitchen Table page. */
+const OLLIE_ENT = "sensor.ollie_chat", OLLIE_LIVE = "sensor.ollie_status_live", OLLIE_VENDOR = "/local/glass/vendor/";
+const ollieOn = h => !!(h && h.states && h.states[OLLIE_ENT]);
+/* 11/11 plan ollie-nusrat: one thread per person. Raef reads sensor.ollie_chat, Nusrat reads sensor.ollie_chat_nusrat ONLY (never Raef's), and her bubble
+ * is drawn only while her sensor says enabled:true + who:"nusrat" (the PC publishes enabled = her switch in fleet/ollie/mode.json). Anyone else: nothing. */
+const OLLIE_ENT_N = "sensor.ollie_chat_nusrat";
+const ollieWho = h => isRaef(h) ? "raef" : (h && h.user && h.user.id === NUSRAT_UID ? "nusrat" : "");
+const ollieEnt = h => ({ raef: OLLIE_ENT, nusrat: OLLIE_ENT_N })[ollieWho(h)] || "";
+const ollieMine = h => { const w = ollieWho(h), s = w && h.states ? h.states[ollieEnt(h)] : null; if (!s) return false;
+  return w === "raef" || (!!s.attributes && s.attributes.enabled === true && s.attributes.who === "nusrat"); };
+const ollieLook = () => { try { return localStorage.getItem("hg_ollie") !== "off"; } catch (e) { return true; } };
+const OL = { host: null, root: null, open: false, tab: "chat", hass: null, stick: true, snap: true, pend: [], sigPrev: "", lastSeen: 0, mdP: null, mdOk: false, mdTry: 0, hooked: false, closeT: 0 };
+const OL_COL = { r: "#F87171", y: "#FBBF24", b: "#9DB4F0", g: "#7BE08A" };
+const ollieScript = src => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.async = true; s.onload = res; s.onerror = () => rej(new Error("could not load " + src)); document.head.appendChild(s); });
+function ollieLoadMd() {   // marked + DOMPurify, lazily and once; a failed load is retried after a minute
+  if (OL.mdP) return OL.mdP; if (Date.now() - OL.mdTry < 60000) return Promise.resolve(false); OL.mdTry = Date.now();
+  OL.mdP = Promise.all([window.marked ? 0 : ollieScript(OLLIE_VENDOR + "marked.umd.js"), window.DOMPurify ? 0 : ollieScript(OLLIE_VENDOR + "purify.min.js")]).then(() => {
+    if (!window.marked || !window.DOMPurify || !window.DOMPurify.sanitize) throw new Error("markdown libraries missing");
+    if (!OL.hooked) { OL.hooked = true; window.DOMPurify.addHook("afterSanitizeAttributes", n => { if (n.tagName === "A") { const hr = n.getAttribute("href") || "";
+      if (/^https?:/i.test(hr)) { n.setAttribute("target", "_blank"); n.setAttribute("rel", "noopener noreferrer"); } else if (hr.charAt(0) !== "/" || hr.charAt(1) === "/") n.removeAttribute("href"); } }); }
+    OL.mdOk = true; return true; }).catch(() => { OL.mdP = null; return false; });
+  return OL.mdP;
+}
+const ollieFallback = t => esc(t).replace(/\n/g, "<br>");   // no libraries: plain text, every character escaped
+function ollieMd(text) {
+  const t = String(text == null ? "" : text);
+  if (OL.mdOk) { try { return window.DOMPurify.sanitize(window.marked.parse(t, { async: false, gfm: true, breaks: true }), { FORBID_TAGS: ["img", "style", "form", "input", "button", "iframe", "textarea", "select"], FORBID_ATTR: ["style", "srcset"] }); } catch (e) { /* fall through to plain text */ } }
+  else ollieLoadMd().then(ok => { if (ok) { OL.sigPrev = ""; ollieDraw(); window.dispatchEvent(new CustomEvent("hg-ollie-chat")); } });
+  return ollieFallback(t);
+}
+function ollieWhere() {   // the name of the page Raef is on, for the chip
+  let p = ""; try { p = location.pathname || ""; } catch (e) { /* none */ }
+  for (const t of Object.keys(VIEWS)) { const v = VIEWS[t].find(x => x[2] === p); if (v) return v[0] + " " + v[1]; }
+  const hit = PT[p]; if (hit) return hit[1] + " " + hit[0];
+  const m = p.match(/^\/hg-([a-z]+)\//), tab = m && TABS.find(x => x.id === m[1]); return tab ? (tab.emoji ? tab.emoji + " " : "") + tab.label : (p || "Home Glass");
+}
+function ollieText() {   // the visible text of the current Home Glass page (every shadow root inside <hg-page>), max 4000 chars
+  const out = [], LIM = 4000, SKIP = new Set(["STYLE", "SCRIPT", "SVG", "NAV", "NOSCRIPT", "TEXTAREA", "INPUT", "TEMPLATE"]); let n = 0;
+  const walk = (node, inPage) => { if (n >= LIM) return;
+    if (node.nodeType === 3) { if (!inPage) return; const t = node.nodeValue.replace(/\s+/g, " ").trim(); if (t) { out.push(t); n += t.length + 3; } return; }
+    if (node.nodeType !== 1 && node.nodeType !== 11) return;
+    if (node.nodeType === 1) { const tg = String(node.tagName).toUpperCase(); if (SKIP.has(tg) || node.id === "hg-ollie" || node.id === "hg-sheet51" || node.hidden || node.getAttribute("aria-hidden") === "true") return;
+      if (tg === "HG-PAGE") inPage = true; if (node.shadowRoot) walk(node.shadowRoot, inPage); }
+    for (let c = node.firstChild; c && n < LIM; c = c.nextSibling) walk(c, inPage); };
+  try { walk(document.body, false); } catch (e) { /* a page we cannot read: send what we have */ }
+  return out.join(" · ").slice(0, LIM);
+}
+const OLLIE_CSS = `
+:host{all:initial}
+*{box-sizing:border-box}
+.root{position:fixed;inset:0;z-index:90;pointer-events:none;font-family:Lexend,Manrope,system-ui,sans-serif;color:var(--tx);-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible,textarea:focus-visible{outline:3px solid #9DB4F0;outline-offset:2px}
+.bub{position:fixed;right:16px;bottom:calc(var(--bb,84px) + env(safe-area-inset-bottom));width:64px;height:64px;border-radius:50%;background:#2B3550;box-shadow:0 6px 20px rgba(0,0,0,.45);display:grid;place-items:center;font-size:32px;line-height:1;pointer-events:auto;border:1px solid rgba(255,255,255,.14)}
+.bub[hidden]{display:none}
+.dot{position:absolute;top:2px;right:2px;width:18px;height:18px;border-radius:50%;background:#FBBF24;border:3px solid #16181D}
+.dot[hidden]{display:none}
+.ov{position:fixed;inset:0;pointer-events:none;visibility:hidden}
+.ov.vis{visibility:visible;pointer-events:auto}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.5);opacity:0;transition:opacity .15s}
+.ov.on .scrim{opacity:1}
+#pn{position:absolute;left:0;right:0;bottom:0;margin:0 auto;max-width:560px;height:88vh;height:min(88dvh,760px);background:#16181D;border:1px solid var(--line);border-bottom:0;border-radius:24px 24px 0 0;display:flex;flex-direction:column;transform:translateY(100%);transition:transform .16s ease-out;overflow:hidden}
+.ov.on #pn{transform:none}
+@media (prefers-reduced-motion:reduce){#pn,.scrim{transition:none}.typing::after{animation:none}}
+.hd{display:flex;align-items:center;gap:12px;padding:14px 12px 10px 16px;flex:none}
+.hd .ow{font-size:34px;line-height:1}
+.hd .tt{flex:1;min-width:0}
+.hd h2{margin:0;font-size:22px;font-weight:700;line-height:1.2}
+.hd .st{display:flex;align-items:center;gap:8px;font-size:16px;color:var(--tx2);line-height:1.3}
+.hd .st i{flex:none;width:10px;height:10px;border-radius:50%;background:#7BE08A}
+.x{flex:none;width:44px;height:44px;border-radius:50%;background:#242832;font-size:22px;display:grid;place-items:center}
+.tabs{display:flex;gap:8px;padding:0 16px 10px;flex:none}
+.tabs button{flex:1;min-height:44px;border-radius:999px;background:#242832;color:var(--tx2);font-size:16px;font-weight:600}
+.tabs button[aria-selected=true]{background:#2F4A7A;color:#fff}
+.chip{margin:0 16px 8px;align-self:flex-start;min-height:32px;padding:4px 14px;border-radius:999px;background:#242832;border:1px solid var(--line);font-size:16px;color:var(--tx2);flex:none;max-width:calc(100% - 32px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:4px 16px 12px;display:flex;flex-direction:column;gap:10px}
+.m{max-width:88%;padding:12px 14px;border-radius:18px;font-size:16px;line-height:1.5;overflow-wrap:anywhere;border-left:4px solid transparent}
+.m.o{align-self:flex-start;background:#242832;border-bottom-left-radius:6px;border-left-color:var(--mc,transparent)}
+.m.r{align-self:flex-end;background:#2F4A7A;border-bottom-right-radius:6px}
+.m p{margin:0 0 8px}.m p:last-child{margin-bottom:0}
+.m ul,.m ol{margin:4px 0 8px;padding-left:22px}.m li{margin:2px 0}
+.m h1,.m h2,.m h3,.m h4{margin:6px 0;font-size:17px;font-weight:700}
+.m a{color:#9DB4F0;text-decoration:underline}
+.m code{font-family:ui-monospace,Consolas,monospace;font-size:15px;background:rgba(255,255,255,.1);padding:1px 5px;border-radius:6px}
+.m pre{margin:6px 0;padding:10px;border-radius:10px;background:#16181D;white-space:pre-wrap;overflow-wrap:anywhere}.m pre code{background:none;padding:0}
+.m blockquote{margin:6px 0;padding-left:10px;border-left:3px solid var(--line2);color:var(--tx2)}
+.m table{border-collapse:collapse;table-layout:fixed;width:100%;overflow-wrap:anywhere}.m td,.m th{border:1px solid var(--line);padding:4px 8px}
+.who{font-size:16px;font-weight:700;margin-bottom:4px}
+.meta{font-size:16px;color:var(--tx3);margin-top:4px}
+.typing::after{content:"\\258D";display:inline-block;margin-left:2px;animation:bl 1s steps(2) infinite}
+@keyframes bl{50%{opacity:0}}
+.note{align-self:stretch;padding:12px 14px;border-radius:16px;background:#242832;border:1px solid var(--line2);border-left:6px solid var(--mc,#FBBF24);font-size:16px;line-height:1.5}
+.empty{margin:auto;text-align:center;color:var(--tx2);font-size:16px;line-height:1.5;padding:24px}
+.hint{margin:0 16px 8px;padding:8px 12px;border-radius:12px;background:#242832;border:1px solid var(--line);font-size:16px;color:var(--tx2);line-height:1.4;flex:none}
+.hint[hidden]{display:none}
+.in{display:flex;align-items:flex-end;gap:10px;padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:#1E2129;flex:none}
+.in[hidden]{display:none}
+.in textarea{flex:1;min-height:48px;max-height:132px;resize:none;padding:11px 14px;border-radius:24px;border:1px solid var(--line2);background:#16181D;color:var(--tx);font:inherit;font-size:16px;line-height:1.4}
+.in textarea::placeholder{color:var(--tx3)}
+.snd{flex:none;width:48px;height:48px;border-radius:50%;background:#5B8DEF;display:grid;place-items:center}
+.snd[disabled]{opacity:.45;cursor:default}
+.snd svg{width:24px;height:24px;stroke:#fff;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+`;
+function ollieBuild() {
+  if (OL.host) return;
+  const host = document.createElement("div"); host.id = "hg-ollie"; const root = host.attachShadow({ mode: "open" }); OL.host = host; OL.root = root;
+  const vars = Object.entries(V51PAGETOK).map(([k, v]) => k + ":" + v).join(";");
+  root.innerHTML = `<style>${OLLIE_CSS}${isSB() ? SB_OLLIE_CSS : ""}</style><div class="root" style="${vars}">
+    <button type="button" class="bub" id="bub" aria-label="Open Ollie, your house helper" aria-haspopup="dialog"><span aria-hidden="true">${isSB() ? om51("🦉") : "🦉"}</span><i class="dot" id="dot" hidden></i></button>
+    <div class="ov" id="ov"><div class="scrim" id="scrim"></div>
+      <section class="pn" id="pn" role="dialog" aria-modal="true" aria-labelledby="ttl" tabindex="-1">
+        <div class="hd"><span class="ow" aria-hidden="true">🦉</span><div class="tt"><h2 id="ttl">Ollie</h2><div class="st" id="st" role="status"><i id="sti"></i><span id="stx"></span></div></div><button type="button" class="x" id="cl" aria-label="Close Ollie">✕</button></div>
+        <div class="tabs" role="tablist" aria-label="Ollie"><button type="button" role="tab" id="tb-chat" aria-selected="true" data-tab="chat">Chat</button><button type="button" role="tab" id="tb-bots" aria-selected="false" data-tab="bots">Bots</button></div>
+        <div class="chip" id="chip"></div>
+        <div class="list" id="list" role="log" aria-live="polite" aria-label="Conversation"></div>
+        <p class="hint" id="hint" hidden></p>
+        <form class="in" id="in" autocomplete="off"><textarea id="tx" rows="1" maxlength="2000" placeholder="Ask Ollie anything…" aria-label="Ask Ollie anything" enterkeyhint="send"></textarea><button type="submit" class="snd" id="snd" aria-label="Send" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>
+      </section></div></div>`;
+  document.body.appendChild(host);
+  const $ = id => root.getElementById(id), tx = $("tx"), list = $("list");
+  $("bub").addEventListener("click", () => ollieOpen());
+  $("cl").addEventListener("click", () => ollieClose()); $("scrim").addEventListener("click", () => ollieClose());
+  root.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => { OL.tab = b.dataset.tab; OL.stick = true; OL.snap = true; OL.sigPrev = ""; ollieDraw(); }));
+  const grow = () => { tx.style.height = "auto"; tx.style.height = Math.min(tx.scrollHeight + 2, 132) + "px"; $("snd").disabled = !tx.value.trim(); };
+  tx.addEventListener("input", grow);
+  tx.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(pointer:fine)").matches) { e.preventDefault(); ollieSend(); } });
+  $("in").addEventListener("submit", e => { e.preventDefault(); ollieSend(); });
+  list.addEventListener("scroll", () => { if (!OL.open || OL.tab !== "chat" || !list.clientHeight) return; OL.stick = list.scrollHeight - list.scrollTop - list.clientHeight < 80; });
+  list.addEventListener("click", e => { const a = e.target && e.target.closest ? e.target.closest("a[href]") : null; if (!a) return; const hr = a.getAttribute("href") || "";
+    if (hr.charAt(0) === "/" && hr.charAt(1) !== "/") { e.preventDefault(); ollieClose(); HG.go(hr); } });
+  root.addEventListener("keydown", e => { if (!OL.open) return; if (e.key === "Escape") { e.stopPropagation(); ollieClose(); return; }
+    if (e.key === "Tab") { const f = [...root.querySelectorAll("#pn button:not([disabled]),#pn textarea,#pn a[href]")].filter(x => x.offsetParent !== null || x === tx);
+      if (!f.length) return; const first = f[0], last = f[f.length - 1], cur = root.activeElement;
+      if (e.shiftKey && (cur === first || cur === $("pn"))) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && cur === last) { e.preventDefault(); first.focus(); } } });
+  window.addEventListener("location-changed", () => { if (OL.host) ollieDraw(); });
+  OL.grow = grow;
+}
+function ollieUnmount() { if (OL.host) { OL.host.remove(); OL.host = null; OL.root = null; OL.open = false; OL.sigPrev = ""; }
+  OL.pend = []; OL.lastS = OL.lastLv = undefined; OL.lastSeen = 0; OL.tab = "chat"; OL.stick = true; OL.snap = true; }   // 11/11 review: one person's unsent line ("sending...") must never show in the next login's panel
+function ollieData() { const h = OL.hass, e = ollieEnt(h), s = e && h.states ? h.states[e] : null, A = (s && s.attributes) || {};
+  const lv = h && h.states && h.states[OLLIE_LIVE], ls = lv && ["awake", "thinking", "asleep", "capped"].includes(lv.state) ? lv.state : "";   // part A: sensor.ollie_status_live says asleep when the chat sensor is missing or older than 3 min; falls back to the chat sensor state
+  return { state: ls || (s ? s.state : ""), msgs: Array.isArray(A.msgs) ? A.msgs : [], bots: Array.isArray(A.bots) ? A.bots : [], note: A.note && A.note.text ? A.note : null, unread: Math.max(0, +A.unread || 0), text: String(A.status_text || ""), s }; }
+function ollieChatHtml(D) {   // the chat bubbles as HTML, oldest at top and newest at bottom (shared by the round-button panel and the Ollie page)
+  const me = ollieWho(OL.hass) || "raef"; let html = ""; const msgs = D.msgs, hasNote = D.note && !msgs.some(m => m.who === "ollie" && m.text === D.note.text);
+  for (const m of msgs) { const mine = m.who === me, c = OL_COL[m.colour];
+    html += mine ? `<div class="m r">${ollieFallback(String(m.text || ""))}<div class="meta">${esc(m.at || "")}</div></div>`
+      : `<div class="m o${m.partial ? " typing" : ""}"${c ? ` style="--mc:${c}"` : ""}>${ollieMd(m.text)}${m.src ? `<div class="meta">from: ${esc(m.src)}</div>` : ""}${m.partial ? "" : `<div class="meta">${esc(m.at || "")}</div>`}</div>`; }
+  if (hasNote) html += `<div class="note" style="--mc:${OL_COL[D.note.colour] || "#FBBF24"}"><div class="who">🦉 Ollie spoke up</div>${ollieMd(D.note.text)}</div>`;
+  for (const p of OL.pend) html += `<div class="m r">${ollieFallback(p.text)}<div class="meta">sending…</div></div>`;
+  const last = msgs[msgs.length - 1];
+  if (D.state === "thinking" && !(last && last.who === "ollie" && last.partial)) html += `<div class="m o typing" role="status">thinking</div>`;
+  if (!msgs.length && !OL.pend.length && !hasNote) html = me === "nusrat" ? `<div class="empty">🦉<br>Hi Nusrat. Ask me about the house, the family or your day.</div>`
+    : `<div class="empty">🦉<br>Hi Raef. Ask me about the house, your day or what the bots are doing.</div>`;
+  return html;
+}
+function ollieDraw() {
+  if (!OL.host || !OL.root) return; const root = OL.root, $ = id => root.getElementById(id), D = ollieData(), where = ollieWhere();
+  const me = ollieWho(OL.hass) || "raef", raefN = t => D.msgs.filter(m => m.who === me && m.text === t).length;
+  OL.pend = OL.pend.filter(p => Date.now() - p.t < 45000 && raefN(p.text) <= p.base);   // a line I just sent shows at once; the sensor's own copy replaces it
+  const bubOn = ollieLook(); $("bub").hidden = !bubOn || OL.open;
+  const dot = $("dot"), nc = D.note && OL_COL[D.note.colour] ? OL_COL[D.note.colour] : "#FBBF24"; dot.hidden = !(D.unread > 0); dot.style.background = nc;
+  $("bub").setAttribute("aria-label", "Open Ollie, your house helper" + (D.unread > 0 ? ", " + D.unread + " new" : ""));
+  $("bub").style.setProperty("--bb", "84px");
+  if (!OL.open) return;   // the panel is only kept up to date while it is open
+  const stc = { awake: "#7BE08A", thinking: "#9DB4F0", asleep: "#FBBF24", capped: "#F87171" }[D.state] || "#AAB0BB";
+  $("sti").style.background = stc; $("stx").textContent = D.state === "asleep" ? "PC asleep · your message is kept" : D.text || ({ awake: "awake on the PC", thinking: "thinking…", asleep: "PC asleep · your message is kept", capped: "limit reached · red only" }[D.state] || D.state);
+  $("tb-chat").setAttribute("aria-selected", String(OL.tab === "chat")); $("tb-bots").setAttribute("aria-selected", String(OL.tab === "bots")); $("tb-bots").textContent = "Bots · " + D.bots.length;
+  $("chip").textContent = "You're on: " + where;
+  $("hint").hidden = D.state !== "asleep"; $("hint").textContent = "Ollie is asleep. Your message is kept and answered when the PC wakes up.";
+  $("in").hidden = OL.tab !== "chat";
+  const sig = JSON.stringify([OL.tab, D.state, D.msgs, D.bots, D.note, OL.pend.map(p => p.text), OL.mdOk]); if (sig === OL.sigPrev) return; OL.sigPrev = sig;
+  const list = $("list"), keepTop = list.scrollTop;
+  const near = OL.tab === "chat" && (OL.snap || (!list.clientHeight ? OL.stick : list.scrollHeight - list.scrollTop - list.clientHeight < 80));
+  let html = "";
+  if (OL.tab === "chat") {
+    html = ollieChatHtml(D);
+  } else {
+    html = D.bots.length ? D.bots.map(b => { const c = OL_COL[b.colour]; return `<div class="m o"${c ? ` style="--mc:${c}"` : ""}><div class="who">${esc(b.who || "")}</div>${ollieMd(b.text)}<div class="meta">${esc(b.at || "")}</div></div>`; }).join("")
+      : `<div class="empty">No bot notes yet.<br>When a bot has news it shows up here.</div>`;
+  }
+  list.innerHTML = html;
+  const snap = OL.snap; OL.snap = false;
+  if (OL.tab === "chat") {
+    if (near) { OL.stick = true; list.scrollTop = list.scrollHeight; requestAnimationFrame(() => { if (OL.open && OL.tab === "chat" && OL.stick && OL.root) list.scrollTop = list.scrollHeight; }); }
+    else { OL.stick = false; list.scrollTop = keepTop; }
+  } else list.scrollTop = snap ? 0 : keepTop;
+  if (D.unread > 0 && Date.now() - OL.lastSeen > 3000) ollieSeen();
+}
+function ollieSeen() { OL.lastSeen = Date.now(); const h = OL.hass; if (h) h.callService("script", "ollie_seen", {}).catch(() => { /* the dot stays until the next open */ }); }
+function ollieOpen() {
+  if (!OL.hass || !ollieMine(OL.hass)) return false; ollieBuild(); clearTimeout(OL.closeT);
+  OL.open = true; OL.tab = "chat"; OL.stick = true; OL.snap = true; OL.sigPrev = ""; const ov = OL.root.getElementById("ov"); ov.classList.add("vis"); ollieDraw(); ollieSeen();
+  requestAnimationFrame(() => ov.classList.add("on"));
+  const tx = OL.root.getElementById("tx"); let fine = false; try { fine = matchMedia("(pointer:fine)").matches; } catch (e) { /* no matchMedia */ }
+  try { (fine ? tx : OL.root.getElementById("pn")).focus({ preventScroll: true }); } catch (e) { /* not focusable yet */ }
+  return true;
+}
+function ollieClose() {
+  if (!OL.host || !OL.open) return; OL.open = false; const ov = OL.root.getElementById("ov"); ov.classList.remove("on");
+  OL.closeT = setTimeout(() => { if (OL.root && !OL.open) ov.classList.remove("vis"); }, 260);
+  ollieDraw(); try { OL.root.getElementById("bub").focus({ preventScroll: true }); } catch (e) { /* gone */ }
+}
+function ollieSend() {
+  if (!OL.root || !OL.hass) return; const tx = OL.root.getElementById("tx"), v = tx.value.trim(); if (!v) return;
+  const text = v.slice(0, 2000); tx.value = ""; OL.grow(); OL.stick = true; OL.snap = true; OL.tab = "chat"; OL.sigPrev = "";
+  ollieSendText(text, () => { if (OL.root && !tx.value) { tx.value = text; OL.grow(); } });
+}
+function ollieSendText(text, onFail) {   // 10/11 ollie-page: one send path for the panel and the Ollie page (a line shows at once as "sending…", the sensor's copy replaces it)
+  const D = ollieData(), me = ollieWho(OL.hass) || "raef", page = (() => { try { return location.pathname || ""; } catch (e) { return ""; } })();
+  OL.pend.push({ text, t: Date.now(), base: D.msgs.filter(m => m.who === me && m.text === text).length }); ollieDraw(); window.dispatchEvent(new CustomEvent("hg-ollie-chat"));
+  return OL.hass.callService("script", "ollie_ask", { text, page, page_text: ollieText() }).catch(e => {
+    OL.pend = OL.pend.filter(p => p.text !== text); if (onFail) onFail(); OL.sigPrev = ""; ollieDraw(); window.dispatchEvent(new CustomEvent("hg-ollie-chat")); HG.toast("Not sent: " + ((e && e.message) || e)); });
+}
+function ollieSync(h) {   // called from every hg-page when HA hands it new data
+  OL.hass = h;
+  if (!ollieMine(h)) { ollieUnmount(); return; }   // no own sensor, Nusrat while her switch is off, or anyone else: nothing is drawn
+  if (OL.who && OL.who !== ollieWho(h)) ollieUnmount(); OL.who = ollieWho(h);   // a different login on this phone: never keep the last person's panel
+  if (!document.body) return; ollieBuild();
+  const s = h.states[ollieEnt(h)], lv = h.states[OLLIE_LIVE]; if (s === OL.lastS && lv === OL.lastLv && !OL.pend.length) return; OL.lastS = s; OL.lastLv = lv; ollieDraw();
+}
+window.addEventListener("hg-pref", () => { if (OL.host) ollieDraw(); });
+/* ------------------------------------------------------------------ plan ollie-page (10/11/2026): Me > 🦉 Ollie (/hg-me/ollie), Raef only.
+ * Owl header with a mood (sensor.ollie_status_live / sensor.ollie_chat: awake, thinking, asleep, capped), the chat on the page (same messages and the same
+ * script.ollie_ask as the round button), and three sheets: Doing (sensor.ollie_doing), Allowance (sensor.ollie_allowance), Memory (sensor.ollie_memory; "coming soon" until it exists).
+ * While the page is open it calls script.ollie_page_open every 15 s (the PC timer refreshes the two sensors only while that heartbeat is fresh). Real data only: a missing sensor is a dashed "not linked yet". */
+const OLP = { PATH: "/hg-me/ollie", PING_MS: 15000 };
+const OLP_MOOD = { awake: ["🟢", "Awake", "ok", "#7BE08A"], thinking: ["🔵", "Thinking", "info", "#9DB4F0"], asleep: ["🟡", "Asleep", "soon", "#FBBF24"], capped: ["🔴", "Limit reached", "bad", "#F87171"] };
+const olpSensor = (h, e) => { const s = h && h.states && h.states[e]; return s && !/^(unknown|unavailable)$/.test(s.state) ? s : null; };
+const olpAgo = (h, s) => { const t = s && Date.parse(s.last_updated); return t ? Math.max(0, Math.round((Date.now() - t) / 1000)) : null; };
+const olpOld = (h, s) => { const a = olpAgo(h, s); return a == null ? "" : a > 120 ? `<p>🟡 Last updated ${a >= 3600 ? Math.round(a / 3600) + " h" : Math.round(a / 60) + " min"} ago. It refreshes every 15 s while this page is open.</p>` : ""; };
+const olpNot = t => `<div class="dash" role="status">${esc(t)}</div>`;
+SHEETS4.odoing = h => { const s = olpSensor(h, "sensor.ollie_doing"), A = (s && s.attributes) || {};
+  if (!s) return { t: "🦉 Doing", c: "me", b: olpNot("Not linked yet: the PC has not sent what Ollie is doing") };
+  const run = Array.isArray(A.running) ? A.running : [], wait = Array.isArray(A.first3) ? A.first3 : [], nw = num(A.waiting, wait.length);
+  return { t: "🦉 Doing", c: "me", b: `<p><b>${esc(String(A.next_step || (run.length ? "Working" : "Nothing running")))}</b></p>` + olpOld(h, s)
+    + `<div class="gh">🟢 Running · ${run.length}</div>` + (run.length ? run.map(n => row4("🟢", n, "running now", "", "ok")).join("") : `<p>Nothing is running.</p>`)
+    + `<div class="gh">🟡 Waiting on you · ${nw}</div>` + (wait.length ? wait.map(n => row4("🟡", n, "", "", "soon")).join("") + (nw > wait.length ? `<p>and ${nw - wait.length} more in Needs you</p>` : "") : `<p>Nothing is waiting on you.</p>`)
+    + (num(A.queued) ? `<p>🔵 ${num(A.queued)} lined up</p>` : "") + `<p>Updated ${esc(String(A.updated || ""))}</p>` }; };
+SHEETS4.oallow = h => { const s = olpSensor(h, "sensor.ollie_allowance"), A = (s && s.attributes) || {};
+  if (!s) return { t: "🦉 Allowance", c: "me", b: olpNot("Not linked yet: the PC has not sent the allowance numbers") };
+  const m = [["5-hour", A.five_hour_pct], ["Weekly", A.weekly_pct], ["Fable", A.fable_pct]].filter(x => x[1] != null && !isNaN(+x[1])), ok = A.opus_allowed === true;
+  return { t: "🦉 Allowance", c: "me", b: olpOld(h, s) + (m.length ? v4meter(m) : olpNot("No usage numbers read yet"))
+    + `<p><b>${ok ? "🟢 Opus is allowed" : "🔴 Opus is off"}</b></p><p>${esc(String(A.opus_why || ""))}. Opus runs only while weekly AND 5-hour use are under 70%.</p>`
+    + `<p>5-hour resets ${esc(String(A.five_hour_resets || "?"))} · weekly resets ${esc(String(A.weekly_resets || "?"))}</p>` }; };
+/* plan ollieone o5 (12/11/2026): the Memory sheet is Raef's Hub card for the shared Ollie memory. Raef only (a Nusrat login gets no sheet at all).
+ * Each fact has a Forget tap = script.ollie_forget (hides it at once; the PC sync job removes it from the memory file, the bundle and its transcripts).
+ * The switch (input_boolean.ollie_memory_switch) is Raef's own tap: off = nothing is captured. Real data only (sensor.ollie_memory over restart-safe helpers). */
+SHEETS4.omem = h => { if (!isRaef(h)) return null; const s = olpSensor(h, "sensor.ollie_memory"), A = (s && s.attributes) || {};
+  if (!s) return { t: "🦉 Memory", c: "me", b: `<div class="calm"><i aria-hidden="true">🔵</i>Not linked yet: the memory sensor is not in Home Assistant<
