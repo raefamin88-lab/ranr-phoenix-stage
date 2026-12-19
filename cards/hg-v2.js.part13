@@ -1,0 +1,481 @@
+/div>` };
+  let f = Array.isArray(A.facts) ? A.facts.slice() : Array.isArray(A.newest) ? A.newest.slice() : [];
+  const txt = x => String(x && typeof x === "object" ? (x.text || x.fact || "") : x || ""), at = x => String(x && typeof x === "object" ? (x.at || x.ts || x.date || x.day || "") : "");
+  const fid = x => x && typeof x === "object" && /^m-[0-9a-f]{4,8}$/.test(String(x.id)) ? String(x.id) : "";
+  if (f.some(x => /^\d{4}-/.test(at(x)))) f.sort((a, b) => at(b).localeCompare(at(a)));   // ISO dates: newest first (the PC already sends newest first)
+  const on = A.switch === "on";
+  const sw = on ? `<p>🟢 Memory is on. Ollie keeps what you say on the phone and to the foreman, with passwords, bank numbers, home position and patient details blanked first.</p><button type="button" class="tk" data-memsw="off" aria-label="Switch memory off">⏸ Switch off</button>`
+    : `<p>🔵 Memory is off. Nothing is kept until you tap it on.</p><button type="button" class="tk" data-memsw="on" aria-label="Switch memory on">▶ Switch on</button>`;
+  return { t: "🦉 Memory", c: "me", b: sw + `<p>${esc(String(num(A.count, f.length)))} things Ollie remembers. Tap 🗑️ to forget one.</p>` + olpOld(h, s)
+    + (f.length ? f.slice(0, 40).map(x => row4("🧠", txt(x).slice(0, 160), at(x).slice(0, 16), "", "me", fid(x) ? `<button type="button" class="tk" data-forget="${esc(fid(x))}" aria-label="Forget this">🗑️</button>` : "")).join("") : olpNot("Nothing remembered yet")),
+    w: r => {
+      r.querySelectorAll("[data-forget]").forEach(b => b.addEventListener("click", async () => { const id = b.dataset.forget; b.disabled = true;
+        try { await h.callService("script", "ollie_forget", { id }); const row = b.closest(".rl"); if (row) row.remove(); HG.toast("Forgotten"); } catch (e) { b.disabled = false; HG.toast("Could not forget that one"); } }));
+      r.querySelectorAll("[data-memsw]").forEach(b => b.addEventListener("click", async () => { b.disabled = true;
+        try { await h.callService("input_boolean", b.dataset.memsw === "on" ? "turn_on" : "turn_off", { entity_id: "input_boolean.ollie_memory_switch" }); HG.toast(b.dataset.memsw === "on" ? "Memory on" : "Memory off"); v4sheetClose(); } catch (e) { b.disabled = false; HG.toast("Could not change the switch"); } })); } }; };
+class HgOllie extends HgEl {
+  connectedCallback() {
+    this._pingAt = 0; this._chatEv = () => this._chat(); window.addEventListener("hg-ollie-chat", this._chatEv);
+    const ping = () => { const h = this._hass; if (!h || !isRaef(h) || document.hidden) return; try { if (!/\/hg-me\/ollie\/?$/.test(location.pathname)) return; } catch (e) { /* no location */ }
+      this._pingAt = Date.now(); h.callService("script", "ollie_page_open", {}).catch(() => { /* the numbers just get older */ }); };
+    this._ping = ping; this._pt = setInterval(ping, OLP.PING_MS); setTimeout(ping, 400);
+    const list = this.shadowRoot && this.shadowRoot.getElementById("olist");
+    this._watchList(list);
+    if (list && this._shown) {
+      if (this._stick) this._snap(list);
+      else if (this._scY != null) { const wantY = this._scY; list.scrollTop = wantY;
+        requestAnimationFrame(() => { if (this.isConnected && !this._stick && this._scY === wantY && list.scrollTop !== wantY) list.scrollTop = wantY; }); }
+    }
+  }
+  disconnectedCallback() { clearInterval(this._pt); this._pt = 0; window.removeEventListener("hg-ollie-chat", this._chatEv); if (this._ro) { this._ro.disconnect(); this._ro = null; } }   // page closed = no more pings = the PC timer stops its 15 s refresh
+  watch() { return [OLLIE_ENT, OLLIE_LIVE, "sensor.ollie_doing", "sensor.ollie_allowance", "sensor.ollie_memory"]; }
+  onPop(k) { pop4(this, k); }
+  _snap(list) {   // sbgap: pin #olist to bottom and keep late Storybook nav/font sizing from clearing _stick
+    this._stick = true; list.scrollTop = list.scrollHeight; this._pinY = this.isConnected ? list.scrollTop : null;
+    requestAnimationFrame(() => { this._pinY = null; if (this.isConnected && this._stick) list.scrollTop = list.scrollHeight; });
+  }
+  _watchList(list) {
+    if (!list || !this.isConnected || !window.ResizeObserver || this._ro) return;
+    this._ro = new ResizeObserver(() => { if (this.isConnected && this._shown && this._stick) this._snap(list); });
+    this._ro.observe(list);
+  }
+  _chat() { const r = this.shadowRoot, list = r && r.getElementById("olist"); if (!list || !this._hass) return; OL.hass = this._hass; const D = ollieData();
+    OL.pend = OL.pend.filter(p => Date.now() - p.t < 45000 && D.msgs.filter(m => m.who === "raef" && m.text === p.text).length <= p.base);
+    const sig = JSON.stringify([D.state, D.msgs, D.note, OL.pend.map(p => p.text), OL.mdOk]); if (sig === this._sig) return; this._sig = sig;
+    const keepTop = this.isConnected ? list.scrollTop : (this._scY != null ? this._scY : list.scrollTop);
+    const near = !this._shown || (!list.clientHeight || !this.isConnected ? this._stick : list.scrollHeight - list.scrollTop - list.clientHeight < 80);
+    this._shown = true; list.innerHTML = ollieChatHtml(D);
+    if (near) this._snap(list);
+    else { this._stick = false; this._scY = keepTop; list.scrollTop = keepTop; } }
+  _send() { const r = this.shadowRoot, tx = r.getElementById("otx"), v = tx.value.trim(); if (!v || !this._hass) return; OL.hass = this._hass;
+    const text = v.slice(0, 2000); tx.value = ""; r.getElementById("osnd").disabled = true; this._sig = ""; this._shown = false; this._stick = true;
+    ollieSendText(text, () => { if (!tx.value) { tx.value = text; r.getElementById("osnd").disabled = false; } }); }
+  render() {
+    const h = this._hass; if (!isRaef(h)) { if (this._ro) { this._ro.disconnect(); this._ro = null; } return v4me(this, v4calm("This page is private to Raef"), "ollie"); }
+    OL.hass = h; const r = this.shadowRoot;
+    if (!r.getElementById("olist")) {   // build once; later updates patch the parts so typing is never interrupted
+      v4me(this, `<style>${OLPCSS}</style>` + v4hd("🦉 Ollie", "me", `<span id="ohd"></span>`, ME_PATH)
+        + `<section class="oh" id="oh" aria-label="Ollie"></section>`
+        + `<div class="olist" id="olist" role="log" aria-live="polite" aria-label="Conversation with Ollie"></div>`
+        + `<form class="oin" id="oin" autocomplete="off"><textarea id="otx" rows="1" maxlength="2000" placeholder="Ask Ollie anything…" aria-label="Ask Ollie anything" enterkeyhint="send"></textarea><button type="submit" class="osnd" id="osnd" aria-label="Send" disabled>➤</button></form>`
+        + `<div class="obt" role="group" aria-label="More about Ollie"><button type="button" class="pill" data-pop="odoing">🛠️ Doing</button><button type="button" class="pill" data-pop="oallow">⛽ Allowance</button><button type="button" class="pill" data-pop="omem">🧠 Memory</button></div>`, "ollie");
+      const tx = r.getElementById("otx"), snd = r.getElementById("osnd"), list = r.getElementById("olist");
+      tx.addEventListener("input", () => { tx.style.height = "auto"; tx.style.height = Math.min(tx.scrollHeight + 2, 132) + "px"; snd.disabled = !tx.value.trim(); });
+      tx.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(pointer:fine)").matches) { e.preventDefault(); this._send(); } });
+      r.getElementById("oin").addEventListener("submit", e => { e.preventDefault(); this._send(); });
+      this._sig = ""; this._shown = false; this._stick = true; this._mk = ""; this._scY = null; this._pinY = null;
+      keepSc(list, y => { this._scY = y; if (this._pinY != null && y === this._pinY) return; this._pinY = null; if (this.isConnected && list.clientHeight) this._stick = list.scrollHeight - y - list.clientHeight < 80; });
+      this._watchList(list);
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (this.isConnected && this._shown && this._stick) this._snap(list); });
+    }
+    const D = ollieData(), st = OLP_MOOD[D.state] ? D.state : "asleep", M = OLP_MOOD[st], dn = olpSensor(h, "sensor.ollie_doing"), run = dn ? num(dn.state) : null;
+    const mk = st + "|" + D.text + "|" + (dn ? dn.state : "") + "|" + (D.unread || 0);
+    if (mk !== this._mk) { this._mk = mk;
+      r.getElementById("ohd").textContent = M[0] + " " + M[1];
+      r.getElementById("oh").innerHTML = `<div class="owl ${st}" style="--mc:${M[3]}" aria-hidden="true">🦉${st === "asleep" ? '<i class="zz">z z</i>' : ""}</div><div class="otx"><b>${M[0]} ${M[1]}</b><span>${esc(st === "asleep" ? "PC asleep · your message is kept" : D.text || ({ awake: "awake on the PC", thinking: "thinking…", capped: "limit reached · red only" }[st]))}</span>${run != null ? `<span>${run ? "🟢 " + run + " running" : "🔵 nothing running"}</span>` : ""}</div>`; }
+    this._chat();
+  }
+}
+const OLPCSS = `
+:host([data-page-scroll]){display:flex;flex-direction:column;min-height:0}
+:host([data-page-scroll]) .v4{flex:1 1 auto;min-height:0}
+:host([data-page-scroll]) .v4>.hd,:host([data-page-scroll]) .oh,:host([data-page-scroll]) .oin,:host([data-page-scroll]) .obt{flex:none}
+:host([data-page-scroll]) .olist{flex:1 1 auto;height:auto;min-height:0}
+.oh{display:flex;align-items:center;gap:14px;padding:6px 4px}
+.owl{position:relative;flex:none;width:76px;height:76px;border-radius:50%;display:grid;place-items:center;font-size:44px;line-height:1;background:color-mix(in srgb,var(--mc) 18%,var(--s2));border:3px solid var(--mc)}
+.owl.awake{animation:olpb 3.2s ease-in-out infinite}.owl.thinking{animation:olpp 1.4s ease-in-out infinite}.owl.asleep{opacity:.65;filter:grayscale(.4)}.owl.capped{box-shadow:0 0 0 4px color-mix(in srgb,var(--mc) 35%,transparent)}
+.zz{position:absolute;top:-8px;right:-6px;font:800 14px var(--num);font-style:normal;color:var(--mc);animation:olpz 2.6s ease-in-out infinite}
+@keyframes olpb{50%{transform:translateY(-4px)}}@keyframes olpp{50%{box-shadow:0 0 0 7px color-mix(in srgb,var(--mc) 30%,transparent)}}@keyframes olpz{50%{transform:translateY(-5px);opacity:.4}}
+@media (prefers-reduced-motion:reduce){.owl,.zz{animation:none}}
+.otx{display:flex;flex-direction:column;gap:2px;min-width:0}.otx b{font:600 20px var(--num)}.otx span{font-size:15px;color:var(--tx2);line-height:1.35}
+.olist{height:clamp(200px,40dvh,480px);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:10px;padding:10px;border:1px solid var(--line);border-radius:16px;background:var(--ink)}
+.olist .m{max-width:90%;padding:11px 13px;border-radius:16px;font-size:16px;line-height:1.5;overflow-wrap:anywhere;border-left:4px solid transparent}
+.olist .m.o{align-self:flex-start;background:var(--s2);border-left-color:var(--mc,transparent)}.olist .m.r{align-self:flex-end;background:#2F4A7A}
+.olist .m p{margin:0 0 8px}.olist .m p:last-child{margin-bottom:0}.olist .m ul,.olist .m ol{margin:4px 0 8px;padding-left:22px}
+.olist .m pre{margin:6px 0;padding:10px;border-radius:10px;background:var(--bg);white-space:pre-wrap;overflow-wrap:anywhere}.olist .m a{color:#9DB4F0;text-decoration:underline}
+.olist .who{font-size:16px;font-weight:700;margin-bottom:4px}.olist .meta{font-size:16px;color:var(--tx3);margin-top:4px}
+.olist .note{align-self:stretch;padding:11px 13px;border-radius:14px;background:var(--s2);border-left:6px solid var(--mc,#FBBF24);font-size:16px;line-height:1.5}
+.olist .empty{margin:auto;text-align:center;color:var(--tx2);font-size:16px;line-height:1.5;padding:16px}
+.olist .typing::after{content:"\\258D";margin-left:2px;animation:olpt 1s steps(2) infinite}@keyframes olpt{50%{opacity:0}}
+.oin{display:flex;gap:8px;align-items:flex-end}
+.oin textarea{flex:1;min-width:0;min-height:48px;max-height:132px;resize:none;border-radius:24px;border:1px solid var(--line2);background:var(--ink);color:var(--tx);padding:12px 14px;font:600 16px Manrope,system-ui,sans-serif;line-height:1.4;outline:none}
+.oin textarea:focus{border-color:var(--me)}
+.osnd{flex:none;width:48px;height:48px;border-radius:50%;background:#5B8DEF;color:#fff;font-size:20px;display:grid;place-items:center}.osnd[disabled]{opacity:.45}
+.obt{display:flex;gap:8px}.obt .pill{flex:1;min-height:48px;justify-content:center;padding:0 6px;font-size:16px}
+`;
+/* ------------------------------------------------------------------ plan aioffice ao2 (17/11/2026): Me > 🏢 AI Office (/hg-me/office), Raef only.
+ * Draws sensor.ranr_office attribute `office` (contract v1, built by office_feed.py). Watch only: this page never approves, types, writes or calls a service;
+ * a character that waits for Raef has an "Open the card" link to Needs you. Missing / empty / old sensor = an honest "No data yet" line, never a mock. */
+const OFP = { PATH: "/hg-me/office", NEEDS: "/hg-now/needs", STALE_MIN: 25,
+  ROOMS: ["foreman", "builders", "review", "gemini", "village", "doc", "front", "lounge"],
+  ST: { working: ["🟢", "working"], reading: ["🟢", "reading"], testing: ["🟢", "testing"], waiting: ["🔴", "waiting for you"], parked: ["🟡", "parked"], idle: ["🟡", "idle"], asleep: ["⚪", "asleep"] } };
+const ofTxt = (x, n) => Array.from(String(x == null ? "" : x).replace(/\s+/g, " ").trim()).slice(0, n || 60).join("");   // by code points: an emoji is never cut in half
+const ofNum = (x, lo, hi) => { const n = typeof x === "number" || (typeof x === "string" && x.trim() !== "") ? +x : NaN; return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : null; };   // every number that reaches a style= goes through here
+const ofRead = h => { const S = h && h.states && h.states["sensor.ranr_office"]; let o = S && S.attributes && S.attributes.office; if (typeof o === "string") { try { o = JSON.parse(o); } catch (e) { o = null; } }
+  return o && typeof o === "object" && o.v === 1 && Array.isArray(o.rooms) ? o : null; };
+const ofBar = (label, pct, line, pace) => { const n = ofNum(pct, 0, 100) == null ? null : Math.round(ofNum(pct, 0, 100)); line = ofNum(line, 0, 100) > 0 ? Math.round(ofNum(line, 0, 100)) : null; pace = ofNum(pace, 0, 100);
+  const col = n == null ? "tx3" : line && n >= line ? "bad" : line && n >= line - 15 ? "warn" : "ok";
+  return `<div class="ub" role="img" aria-label="${esc(label + ": " + (n == null ? "no reading" : n + " percent") + (line ? ", stop line " + line : ""))}"><span class="uk">${esc(label)}</span><span class="ut"><i style="width:${n == null ? 0 : n}%;background:var(--${col})"></i>${line ? `<b class="ul" style="left:${line}%"></b>` : ""}${pace != null ? `<b class="up" style="left:${pace}%"></b>` : ""}</span><span class="uv">${n == null ? "–" : n + "%"}</span></div>`; };
+const ofChars = r => (Array.isArray(r && r.chars) ? r.chars : []).map((c, i) => [c, i]).filter(x => x[0] && typeof x[0] === "object").slice(0, 24);   // null / non-object entries are skipped, never a blank page
+const ofKey = (rid, c, i) => JSON.stringify([String(rid), c && c.id != null && c.id !== "" ? "id:" + String(c.id) : "ix:" + i]);   // by character id (a reordered feed keeps the open sheet); the pair cannot clash on ":"
+const ofSince = m => m == null || isNaN(+m) ? "" : +m < 1 ? "just now" : +m < 60 ? Math.round(+m) + " min" : +m < 1440 ? Math.round(+m / 60) + " h" : Math.round(+m / 1440) + " d";
+const ofAud = a => a == null || isNaN(+a) ? "" : "A$" + (+a).toFixed(2);
+const ofEng = e => e === "gemini" ? ["Gemini", "g"] : e === "claude" ? ["Claude", "c"] : null;   // officemix 19/11: Claude and Gemini helpers share the office by job; each shows which engine it runs on
+const ofBadge = e => { const g = ofEng(e); return g ? `<span class="eg ${g[1]}">${g[0]}</span>` : ""; };
+/* plan aioffice ao5 (07/12/2026): pixel-art v2. Twelve critters have a picture per pose; any other character keeps its emoji. A missing picture falls back to the emoji (onerror), never a blank.
+ * Pose by state: working / reading / testing = working, waiting = waiting, idle = idle (a cup of tea), asleep / parked = asleep. Rooms get a day or night picture (sun.sun, else the Sydney clock). */
+const OFART = "/local/glass/img/office/", OFC = ["argo", "doc", "felix", "fiona", "harry", "max", "nox", "ollie", "penny", "remy", "sunny", "willow"];
+const OFPOSE = { working: "working", reading: "working", testing: "working", waiting: "waiting", idle: "idle", asleep: "asleep", parked: "asleep" };
+const ofWho = c => { const w = String(c && c.name || "").trim().split(/\s+/)[0].toLowerCase(); return OFC.includes(w) ? w : null; };
+const ofPic = c => { const w = ofWho(c), p = c && typeof c.state === "string" && Object.hasOwn(OFPOSE, c.state) ? OFPOSE[c.state] : "asleep"; return w ? OFART + w + "-" + p + ".webp" : null; };
+const ofNight = h => { const sn = h && h.states && h.states["sun.sun"] && h.states["sun.sun"].state; if (sn === "below_horizon") return true; if (sn === "above_horizon") return false;
+  try { const hr = +new Intl.DateTimeFormat("en-AU", { hour: "numeric", hour12: false, timeZone: "Australia/Sydney" }).format(new Date()) % 24; return hr < 6 || hr >= 19; } catch (e) { return false; } };
+const ofRoomPic = (r, night) => r && typeof r.id === "string" && OFP.ROOMS.includes(r.id) ? OFART + "room-" + r.id + (night ? "-night" : "-day") + ".webp" : null;
+const ofImgErr = "(window.hgBad51=window.hgBad51||[]).push(this.src);";
+class HgOffice extends HgEl {
+  watch() { return ["sensor.ranr_office", "sun.sun"]; }
+  config() { this._sel = null; }
+  connectedCallback() { clearInterval(this._iv); this._iv = setInterval(() => this.touch(), 60000); }   // the stale line is worked out at draw time: redraw each minute so a dead feed shows it
+  disconnectedCallback() { clearInterval(this._iv); }
+  render() {
+    const h = this._hass; if (!isRaef(h)) { this.shadowRoot.innerHTML = `<style>${TOK}${MECSS}</style><div class="wrap"><section class="c"><span class="s" style="font-size:16px">Not found</span></section></div>`; return; }   // Raef only: Nusrat gets the same plain line as for Crew and nothing about what the page holds
+    const O = ofRead(h), mo = RM(), night = ofNight(h);
+    const css = `.wrap{display:flex;flex-direction:column;gap:12px}.bk{display:inline-flex;align-items:center;min-height:44px;color:var(--tx2);font-weight:700}.s{font-size:14px;font-weight:600;color:var(--tx2)}
+.top{border-radius:20px;background:var(--s1);padding:12px;display:flex;flex-direction:column;gap:8px}.ub{display:grid;grid-template-columns:minmax(0,5.5em) minmax(0,1fr) 3em;gap:8px;align-items:center;font-size:14px;font-weight:700}.uk{overflow-wrap:anywhere}
+.ut{position:relative;height:12px;border-radius:99px;background:var(--s3);overflow:visible}.ut i{display:block;height:100%;border-radius:99px}.ul,.up{position:absolute;top:-3px;width:2px;height:18px;background:var(--tx)}.up{background:var(--info);width:3px}.uv{text-align:right}
+.pill{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:99px;font-weight:800;font-size:15px;background:var(--s3);align-self:flex-start}.pill.w{background:color-mix(in srgb,var(--bad) 22%,var(--s3))}
+.rm{border-radius:20px;background:var(--s1);padding:12px;display:flex;flex-direction:column;gap:8px}.rm h2{font-size:18px;font-weight:700}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+.ch{min-height:96px;min-width:0;border-radius:16px;background:var(--s2);padding:8px 6px;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center;border:1px solid var(--line)}
+.ch .em{font-size:30px;line-height:1.1;position:relative}.ch .em img.px{display:block;width:72px;height:72px;object-fit:contain}.rb{display:block;width:100%;aspect-ratio:3/2;max-height:112px;object-fit:cover;border-radius:14px}.ch .desk{width:70%;height:6px;border-radius:4px;background:var(--s4)}.ch .nm{font-weight:800;font-size:14px;overflow-wrap:anywhere}.ch .jb{font-size:12px;font-weight:600;color:var(--tx2);overflow-wrap:anywhere}.ch .wh{font-size:12px;color:var(--tx3);overflow-wrap:anywhere}
+.ch .dt{font-size:12px;font-weight:700}.zz{font-size:12px;font-weight:800;color:var(--tx3);margin-left:2px}
+.eg{display:inline-block;vertical-align:middle;font-size:12px;font-weight:800;line-height:18px;padding:0 8px;border-radius:99px;border:1px solid var(--line);background:var(--s3);color:var(--tx2);white-space:nowrap}.eg.g{border-color:var(--grape);background:color-mix(in srgb,var(--grape) 20%,var(--s3));color:var(--tx)}.eg.c{border-color:var(--info)}
+.sheet{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;background:var(--s1)}.sheet .card{width:100%;flex:1;min-height:0;max-width:none;max-height:none;overflow:hidden;box-sizing:border-box;background:var(--s1);border-radius:0;padding:calc(18px + env(safe-area-inset-top)) 18px calc(8px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
+.sheet h2{font-size:22px;font-weight:700;overflow-wrap:anywhere}.sheet .row{display:block;font-size:15px;line-height:1.4;overflow-wrap:anywhere;margin-bottom:8px}.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 18px;border-radius:99px;background:var(--s3);font-weight:800;font-size:16px;text-align:center}.btn.go{display:flex;width:100%;margin-top:4px;background:var(--bad);color:#fff}
+.calm{border-radius:20px;background:var(--s1);padding:16px;font-size:16px;font-weight:700}
+` + (mo ? "" : `@keyframes ofbob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}@keyframes ofpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+@keyframes ofbreathe{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}@keyframes ofsip{0%,80%,100%{transform:rotate(0)}90%{transform:rotate(-4deg)}}
+.ch.working .em,.ch.reading .em,.ch.testing .em{animation:ofbob 2.4s ease-in-out infinite}.ch.asleep .em,.ch.parked .em{animation:ofbreathe 4s ease-in-out infinite}.ch.idle .em{animation:ofsip 6s ease-in-out infinite}.ch.waiting .dt{animation:ofpulse 1.6s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.ch .em,.ch .dt{animation:none!important}}`);
+    const stale = O ? (() => { const d = O.at ? new Date(O.at) : null; return !d || isNaN(d) ? Infinity : Math.round((Date.now() - d) / 6e4); })() : null;   // a missing or unreadable time counts as old
+    let body;
+    if (!O) body = `<div class="calm">No data yet. The office feed has not arrived. It fills in by itself.</div>`;
+    else {
+      const b = O.bars || {}, c5 = b.claude_5h || {}, cw = b.claude_week || {}, ge = b.gemini || {}, W = (O.waiting && O.waiting.items) || [], wn = O.waiting && Number.isFinite(+O.waiting.count) && +O.waiting.count >= 0 && O.waiting.count !== null && O.waiting.count !== "" ? +O.waiting.count : W.length;
+      const byId = {}; (O.rooms || []).forEach(r => { if (r && typeof r === "object" && r.id) byId[r.id] = r; });
+      const order = OFP.ROOMS.map(i => byId[i]).filter(Boolean).concat((O.rooms || []).filter(r => r && typeof r === "object" && !OFP.ROOMS.includes(r.id)));
+      const ch = (r, c, i) => { const known = typeof c.state === "string" && Object.hasOwn(OFP.ST, c.state), st = known ? OFP.ST[c.state] : ["⚪", ofTxt(c.state, 20) || "asleep"], k = ofKey(r.id, c, i), pic = ofPic(c);
+        return `<button type="button" class="ch ${known ? esc(c.state) : "asleep"}" data-ch="${esc(k)}" aria-label="${esc(ofTxt(c.emoji, 8) + " " + ofTxt(c.name, 30) + ", " + ofTxt(c.job, 40) + ", " + st[1] + (ofEng(c.engine) ? ", " + ofEng(c.engine)[0] : "") + (c.what ? ", " + ofTxt(c.what) : ""))}"><span class="em" aria-hidden="true">${pic ? `<img class="px" alt="" src="${esc(pic)}" width="72" height="72" loading="lazy" onerror="${ofImgErr}this.replaceWith(document.createTextNode(this.dataset.e))" data-e="${esc(ofTxt(c.emoji, 8) || "🤖")}">` : esc(ofTxt(c.emoji, 8) || "🤖")}${c.state === "asleep" || c.state === "parked" ? '<span class="zz">Zz</span>' : ""}</span><span class="desk" aria-hidden="true"></span><span class="nm">${esc(ofTxt(c.name, 30))}</span><span class="jb">${esc(ofTxt(c.job, 40))}</span>${ofBadge(c.engine)}<span class="dt"><span aria-hidden="true">${st[0]}</span> ${esc(st[1])}</span>${c.what ? `<span class="wh">${esc(ofTxt(c.what))}</span>` : ""}</button>`; };
+      body = `<div class="top">${ofBar("Claude 5 h", c5.pct, c5.line == null ? 70 : c5.line)}${ofBar("Claude week", cw.pct, cw.line == null ? 90 : cw.line, cw.pace)}${ge && ge.pct != null ? ofBar("Gemini", ge.pct, null) : ""}
+        <span class="pill${wn > 0 ? " w" : ""}"><span aria-hidden="true">${wn > 0 ? "🔴" : "🟢"}</span> ${wn > 0 ? wn + " waiting for you" : "Nothing waiting for you"}</span>${stale != null && stale > OFP.STALE_MIN ? `<span class="s">🟡 Older than ${OFP.STALE_MIN} min${Number.isFinite(stale) ? " (updated " + esc(ofSince(stale)) + " ago)" : " (no time on the feed)"}</span>` : ""}</div>`
+        + order.map(r => { const cs = ofChars(r); return `<section class="rm" aria-label="${esc(ofTxt(r.name, 40))}"><h2 class="o">${esc(ofTxt(r.name, 40))}</h2>${ofRoomPic(r, night) ? `<img class="rb" alt="" src="${esc(ofRoomPic(r, night))}" loading="lazy" onerror="${ofImgErr}this.remove()">` : ""}${cs.length ? `<div class="g">${cs.map(([c, i]) => ch(r, c, i)).join("")}</div>` : `<span class="s">Nobody here right now</span>`}</section>`; }).join("");
+    }
+    let sheet = "";
+    if (O && this._sel) { let hit = null; (O.rooms || []).forEach(r => { if (r && typeof r === "object" && !hit) ofChars(r).forEach(([c, i]) => { if (!hit && ofKey(r.id, c, i) === this._sel) hit = c; }); }); const c = hit;
+      if (c) { const st = typeof c.state === "string" && Object.hasOwn(OFP.ST, c.state) ? OFP.ST[c.state] : ["⚪", ofTxt(c.state, 20)], ask = c.state === "waiting" && c.ask_id ? ofTxt(c.ask_id, 80) : "";
+        sheet = `<div class="sheet" data-x="1"><div class="card" role="dialog" aria-label="${esc(ofTxt(c.name, 30))}"><h2 class="o">${esc(ofTxt(c.emoji, 8))} ${esc(ofTxt(c.name, 30))} · ${esc(ofTxt(c.job, 40))} · ${esc(ofTxt(c.team, 12))} ${ofBadge(c.engine)}</h2>
+          <span class="row"><b>State:</b> ${st[0]} ${esc(st[1])}</span>${c.what ? `<span class="row"><b>Doing:</b> ${esc(ofTxt(c.what))}</span>` : ""}<span class="row"><b>Since:</b> ${esc(ofSince(c.since_min) || "not known")}</span><span class="row"><b>Today:</b> ${esc(ofAud(c.aud_today) || "not known")}</span>
+          ${ask ? `<a class="btn go" href="${OFP.NEEDS}" data-open="${esc(ask)}">Open the card</a>` : ""}<button type="button" class="btn" data-close="1">Close</button></div></div>`; } }
+    this.shadowRoot.innerHTML = `<style>${TOK}${css}</style><div class="wrap">${mHead("🏢 AI Office", O ? "Everyone who works for you, right now" : "")}${body}</div>${sheet}`;
+    const r = this.shadowRoot;
+    this.wireLinks();
+    r.querySelectorAll("[data-ch]").forEach(b => b.addEventListener("click", () => { this._sel = b.dataset.ch; this.touch(); }));
+    r.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => { this._sel = null; this.touch(); }));
+    const sh = r.querySelector(".sheet"); if (sh) sh.addEventListener("click", e => { if (e.target === sh) { this._sel = null; this.touch(); } });
+    r.querySelectorAll("[data-open]").forEach(a => a.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); this._sel = null; HG.go(OFP.NEEDS + "?ask=" + encodeURIComponent(a.dataset.open)); }));   // navigate only: the Needs-you card does the approving
+  }
+}
+Object.assign(DEFS, { "hg-office": HgOffice });
+Object.assign(DEFS, { "hg-ollie": HgOllie });
+/* ------------------------------------------------------------------ plan one-crew (builder ollieline, 21/11/2026): Me > 🦉 Talk to Ollie (/hg-me/line), RAEF ONLY.
+ * One chat box to "the Ollie line": a message goes to script.ollie_line_say {text}; sensor.ollie_line (state live | off | asleep, attributes msgs[], status_text, waiting, enabled, updated)
+ * holds the last 30 lines, oldest first, each saying who answered (via Claude, Codex, Gemini...). Real data only: an empty list says "No messages yet"; off says "The Ollie line is off" and the box is disabled.
+ * Nusrat (or anyone who is not Raef): no tile, no page content, and the sensor is never read (lineSt checks isRaef before it touches h.states; watch() lists nothing for her).
+ * Look and structure reuse the Ollie page (OLPCSS: .olist .m .oin .osnd, the same sanctioned chat scroll box), built once and patched so typing is never interrupted. */
+const LINE = { ENT: "sensor.ollie_line", SAY: "ollie_line_say", PATH: "/hg-me/line", MAX: 2000, ASLEEP_MS: 180000, PEND_MS: 600000, CONFIRM_MS: 120000 };   // CONFIRM_MS (review ollieline finding 13): a sent message the sensor has not shown after 2 min says "not confirmed" instead of waiting for ever
+const lineSt = h => (isRaef(h) && h.states && h.states[LINE.ENT]) || null;   // Raef only: nobody else's phone ever reads the entity
+const lineRead = h => { const s = lineSt(h); if (!s) return null; const A = s.attributes || {};
+  const msgs = (Array.isArray(A.msgs) ? A.msgs : []).filter(m => m && typeof m === "object" && (m.who === "raef" || m.who === "ollie") && String(m.text == null ? "" : m.text).trim()).slice(-30);
+  const t = Date.parse(s.last_updated || s.last_changed || ""); let st = s.state === "live" || s.state === "off" ? s.state : "asleep";
+  if (A.enabled === false) st = "off"; else if (st === "live" && t && Date.now() - t > LINE.ASLEEP_MS) st = "asleep";   // no update for 3 min = the PC is asleep
+  return { state: st, msgs, text: String(A.status_text || ""), waiting: Math.max(0, Math.floor(+A.waiting || 0)) }; };
+const LINE_WORD = { live: ["🟢", "Live"], asleep: ["🟡", "PC asleep"], off: ["⚪", "Off"] };
+const lineWho = m => m.who === "raef" ? "🙋 You" : "🦉 Ollie" + (String(m.via || "").trim() && String(m.via).trim() !== "Claude" ? " via " + String(m.via).trim() : "");
+const lineMsg = (m, note, lab) => `<div class="m ${m.who === "raef" ? "r" : "o"}"><div class="who">${esc(lineWho(m))}</div><div class="lnb">${esc(m.text)}</div><div class="meta">${esc(note != null ? note : [m.day, m.at].filter(Boolean).join(" ") + (m.held ? " · ⏳ held" : ""))}${lab && m.who === "ollie" && lab(m) ? " · " + esc(lab(m)) : ""}</div></div>`;   // vapp7: Ask Ollie passes lab (what Ollie did itself / asked you to tap)
+const LINECSS = `.lnst{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:16px;line-height:1.35;color:var(--tx2)}.lnst b{color:var(--tx)}
+.lnp{display:inline-flex;align-items:center;min-height:32px;padding:0 12px;border-radius:999px;background:var(--s2);border:1px solid var(--line2);font-weight:800;color:var(--tx)}
+.lnb{white-space:pre-wrap;overflow-wrap:anywhere}.oin textarea:disabled{opacity:.55}
+.olist .m.r,.olist .m.r .who,.olist .m.r .meta{color:#fff}.olist .m.r{background:#2F4A7A}`;   /* white on blue in light and dark (the Ollie page paints the same blue but its text follows the theme: 2:1 in light) */
+class HgLine extends HgEl {
+  constructor() { super(); this._pend = []; this._txt = ""; this._busy = false; this._stick = true; }
+  connectedCallback() { this._iv = setInterval(() => { if (this._hass) this.touch(); }, 30000); }   // "PC asleep" appears by itself when nothing has updated for 3 min
+  disconnectedCallback() { clearInterval(this._iv); this._iv = 0; if (this._ro) { this._ro.disconnect(); this._ro = null; } }
+  watch() { return isRaef(this._hass) ? [LINE.ENT] : []; }
+  config() { this._mk = ""; }
+  _grow() { const tx = this.shadowRoot.getElementById("lntx"); if (tx) { tx.style.height = "auto"; tx.style.height = Math.min(tx.scrollHeight + 2, 132) + "px"; } }
+  _lock(D) { const r = this.shadowRoot, tx = r.getElementById("lntx"), sb = r.getElementById("lnsnd"); if (!tx || !sb) return; const off = !D || D.state === "off"; tx.disabled = off; sb.disabled = off || this._busy || !tx.value.trim(); }
+  _send() { const h = this._hass, r = this.shadowRoot, tx = r.getElementById("lntx"), D = lineRead(h); if (!tx || !D || D.state === "off" || this._busy || tx.disabled) return;
+    const text = tx.value.trim().slice(0, LINE.MAX); if (!text) return;
+    tx.value = ""; this._grow(); const p = { text, t: Date.now(), sent: false, base: D.msgs.filter(m => m.who === "raef" && String(m.text).trim() === text).length };
+    this._pend.push(p); this._busy = true; this._stick = true; this._sig = ""; this._draw();
+    let pr; try { pr = Promise.resolve(h.callService("script", LINE.SAY, { text })); } catch (e) { pr = Promise.reject(e); }
+    pr.then(() => { p.sent = true; this._busy = false; this._sig = ""; this._draw(); }, e => {
+      this._pend = this._pend.filter(x => x !== p); this._busy = false; const t2 = this.shadowRoot.getElementById("lntx"); if (t2 && !t2.value) { t2.value = text; this._grow(); }
+      this._sig = ""; this._draw(); HG.toast("Not sent: " + ((e && e.message) || e)); }); }
+  _draw() { const h = this._hass, r = this.shadowRoot, list = r.getElementById("lnlist"), D = lineRead(h); if (!list || !D) return;
+    this._pend = this._pend.filter(p => Date.now() - p.t < LINE.PEND_MS && D.msgs.filter(m => m.who === "raef" && String(m.text).trim() === p.text).length <= p.base);   // the sensor's own copy replaces the local echo
+    const W = LINE_WORD[D.state], bits = [`<b>${W[0]} ${esc(D.state === "asleep" ? "PC asleep · your message is kept" : D.state === "off" ? "The Ollie line is off" : "Live")}</b>`];
+    if (D.text && D.state === "live") bits.push(`<span>${esc(D.text)}</span>`);
+    if (D.waiting > 0) bits.push(`<span class="lnp">⏳ ${D.waiting} waiting for Claude</span>`);
+    const st = r.getElementById("lnst"), hd = r.getElementById("lnhd"), sh = bits.join(""); if (st.innerHTML !== sh) st.innerHTML = sh; if (hd) hd.textContent = W[0] + " " + W[1];
+    const late = p => p.sent && Date.now() - p.t > LINE.CONFIRM_MS, sig = JSON.stringify([D.msgs, this._pend.map(p => [p.text, p.sent, late(p)])]);
+    if (sig !== this._sig) { this._sig = sig;
+      const keep = list.scrollTop, near = !this._shown || this._stick || list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+      list.innerHTML = D.msgs.length || this._pend.length ? D.msgs.map(m => lineMsg(m, undefined, this._lab)).join("") + this._pend.map(p => lineMsg({ who: "raef", text: p.text }, p.sent ? (late(p) ? "⚠ not confirmed · no word from the PC yet" : "✓ sent · waiting for the PC") : "⏳ sending…")).join("") : `<div class="empty">No messages yet</div>`;
+      this._shown = true; if (near) { this._stick = true; list.scrollTop = list.scrollHeight; (window.requestAnimationFrame || setTimeout)(() => { if (this.isConnected && this._stick) list.scrollTop = list.scrollHeight; }); } else list.scrollTop = keep; }
+    this._lock(D); }
+  render() {
+    const h = this._hass, r = this.shadowRoot, D = lineRead(h);
+    if (!D) { this._mk = "none"; return v4me(this, v4calm("Not available"), "line"); }   // Nusrat, anyone else, or no sensor: nothing private is drawn
+    if (this._mk !== "page" || !r.getElementById("lnlist")) { this._mk = "page"; this._shown = false; this._sig = "";
+      v4me(this, `<style>${OLPCSS}${LINECSS}</style>` + v4hd(...(this._hd ? [this._hd[0], this._hd[1], `<span id="lnhd"></span>`, this._hd[2]] : ["🦉 Talk to Ollie", "me", `<span id="lnhd"></span>`, ME_PATH]))
+        + `<section class="lnst" id="lnst" role="status" aria-live="polite"></section>`
+        + `<div class="olist" id="lnlist" role="log" aria-live="polite" aria-label="Messages with Ollie"></div>`
+        + `<form class="oin" id="lnin" autocomplete="off"><textarea id="lntx" rows="1" maxlength="${LINE.MAX}" placeholder="Message Ollie…" aria-label="Message Ollie" enterkeyhint="send"></textarea><button type="submit" class="osnd" id="lnsnd" aria-label="Send" disabled>➤</button></form>`, "line");
+      const tx = r.getElementById("lntx"), list = r.getElementById("lnlist");
+      tx.addEventListener("input", () => { this._grow(); this._lock(lineRead(this._hass)); });
+      tx.addEventListener("keydown", e => { let fine = false; try { fine = matchMedia("(pointer:fine)").matches; } catch (x) { /* no matchMedia */ } if (e.key === "Enter" && !e.shiftKey && !e.isComposing && fine) { e.preventDefault(); this._send(); } });
+      r.getElementById("lnin").addEventListener("submit", e => { e.preventDefault(); this._send(); });
+      list.addEventListener("scroll", () => { this._stick = list.scrollHeight - list.scrollTop - list.clientHeight < 80; }, { passive: true });
+      if (this._ro) this._ro.disconnect(); this._ro = null;
+      if (window.ResizeObserver) { this._ro = new ResizeObserver(() => { if (this.isConnected && this._shown && this._stick) list.scrollTop = list.scrollHeight; }); this._ro.observe(list); } }   // late layout or fonts: stay at the newest line
+    this._draw();
+  }
+}
+Object.assign(DEFS, { "hg-line": HgLine });
+/* the one small tile on Raef's Me home: drawn only for Raef AND only when sensor.ollie_line exists (hide), and its watch list is empty for everyone else. A tap opens a panel with the last lines and "Open Talk to Ollie". */
+CARDS51.me.push({ id: "me-line", kind: "pic", title: "🦉 Talk to Ollie", who: "raef", watch: h => isRaef(h) ? [LINE.ENT] : [], hide: h => !lineSt(h),
+  read: h => { const D = lineRead(h); if (!D) return null; const W = LINE_WORD[D.state];
+    return { ans: W[1], sub: D.waiting > 0 ? D.waiting + " waiting for Claude" : "say it here", w: 1, vis: om51("🦉") }; },
+  panel: h => { const D = lineRead(h); if (!D) return { rows: [] };
+    const rows = D.state === "off" ? [{ t: "⚪ The Ollie line is off" }] : D.state === "asleep" ? [{ t: "🟡 PC asleep · your message is kept" }] : [];
+    D.msgs.slice(-3).forEach(m => rows.push({ t: (m.who === "raef" ? "🙋 " : "🦉 ") + short51(m.text, 30), v: String(m.at || ""), go: LINE.PATH }));
+    if (!D.msgs.length) rows.push({ t: "💬 No messages yet" });
+    if (D.waiting > 0) rows.push({ t: "⏳ " + D.waiting + " waiting for Claude" });
+    return { rows, all: { label: "Open Talk to Ollie", go: LINE.PATH } }; } });
+HG.ollie = { on: ollieOn, mine: ollieMine, ent: ollieEnt, sync: ollieSync, open: ollieOpen, close: ollieClose, text: ollieText, md: ollieMd, where: ollieWhere };
+Object.assign(DEFS, { "hg-gauge": HgGauge }); HG.plantsCard = plantsCard; HG.gauge = { math: gauge51Math, data: gauge51Data, head: gauge51Head, svg: gauge51Svg };   // moneygauge 12/11 (HG.gauge: for hg_v51_gauge_test.mjs)
+/* ------------------------------------------------------------------ vapp2 27/11 (Gum Creek Village 2.0, app 2): the Bank Wagon page /hg-money/wagon (Money tab, one view, read only).
+ * Shared view: the bills gauge (gauge51Data / gauge51Svg, not copied), the jars (sensor.vapp2_wagon), bills due this pay, the last 7 days of exact-match auto-ticks.
+ * Raef's own block ("Mine"): his login only. The viewer comes from the HA user id (isRaef), never from the address; Nusrat's watch list and draw path never touch sensor.life_raef_wagon.
+ * NOTHING here pays, transfers or splits money: no callService, no callApi, no fetch. The logic + HTML live in lifetree/vg-wagon.js (loaded like the Life Tree page); spec docs/projects/vapp2-plan.md. */
+class HgWagon extends HgEl {
+  watch() { const h = this._hass; return ["sensor.lifeos_afford", "sensor.lifeos_money", "sensor.lifeos_billcal", "sensor.vapp2_wagon"].concat(isRaef(h) ? ["sensor.life_raef_wagon"] : []); }
+  config() { this._tab = "jars"; }
+  _wgLoad() {
+    if (this._wg || this._wgp || Date.now() < (this._wgf || 0)) return;
+    this._wgp = import(LT_BASE + "lt-version.js?t=" + Math.floor(Date.now() * (1 / 6e4))).then(x => { LT_V = String(x.V || ""); if (!/^[0-9a-f]{10}$/.test(LT_V)) throw 0; return import(LT_BASE + "lt-page.js?v=" + LT_V); })
+      .then(m => { this._wgp = 0; const w = m && m.wagon; if (!w || w.WAGON_API !== 1) throw 0; this._wg = w; if (this.isConnected) this.touch(); }).catch(() => { this._wgp = 0; this._wgf = Date.now() + 60e3; });
+  }
+  render() {
+    const h = this._hass; if (!h) return;
+    const W = this._wg || HG.wagonLib; if (!W) { this._wgLoad(); v4draw(this, v4calm("The Bank Wagon is still loading · pull down to refresh"), "wagon", "/hg-money/money"); return; }
+    const raef = isRaef(h), at = k => { const e = h.states[k]; return e && e.attributes ? e.attributes : null; };
+    const m0 = safe51(() => gauge51Data(h), { noWord: true }), P = AT(h, "sensor.lifeos_money", "pay") || {};
+    const nowLocal = new Intl.DateTimeFormat("sv-SE", { timeZone: tzOf(h), year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(new Date());
+    const m = W.wagonModel({ viewer: raef ? "raef" : "nus", shared: at("sensor.vapp2_wagon"), priv: raef ? at("sensor.life_raef_wagon") : null, g: m0, head: gauge51Head(m0), payLabel: m0.noWord ? String(P.next_label || "") : m0.payLabel, nowLocal });
+    v4draw(this, W.wagonHtml(m, this._tab, gauge51Svg(m0, { id: "wg" })), "wagon", "/hg-money/money");
+    const r = this.shadowRoot; r.querySelectorAll("[data-wg-tab]").forEach(b => b.addEventListener("click", () => { this._tab = b.dataset.wgTab; this.touch(); }));
+    r.querySelectorAll("[data-wg-go]").forEach(b => b.addEventListener("click", () => HG.go(b.dataset.wgGo)));
+  }
+}
+Object.assign(DEFS, { "hg-wagon": HgWagon }); HG.wagon = { card: HgWagon };   // vapp2 27/11 (HG.wagon: for hg_v51_wagon_test.mjs; a test may set HG.wagonLib = the vg-wagon.js module instead of the live import)
+/* ------------------------------------------------------------------ vapp3 28/11 (Gum Creek Village 2.0, app 3): the Post Office page /hg-now/post (Now tab, one view).
+ * Raef: stories of his mail (headlines only, never a body), the drafts waiting for his tap, the tidy-up log with Undo. Nusrat: ONLY the shared stories (school, house bills, mail sent to her).
+ * The viewer comes from the HA user id (isRaef / isParent), never from the address; Nusrat's watch list and draw path never touch sensor.life_raef_post; no mail on the kids' tablet.
+ * Nothing here sends, forwards, replies or deletes: a tap only (a) answers the Send card Raef already has in Needs you (script.ranr_answer, his own tap) or (b) asks for an Undo card
+ * (script.ranr_ask). The PC timer does the Gmail work after the real Approve. Logic + HTML: lifetree/vg-post.js; spec docs/projects/vapp3-plan.md. Switch: HG.villagePost = false hides the page. */
+class HgPost extends HgEl {
+  watch() { const h = this._hass; return ["sensor.village_post_shared"].concat(isRaef(h) ? ["sensor.life_raef_post", "sensor.ranr_asks"] : []); }
+  config() { this._tab = "stories"; this._more = false; }
+  _poLoad() {
+    if (this._po || this._pop || Date.now() < (this._pof || 0)) return;
+    this._pop = import(LT_BASE + "lt-version.js?t=" + Math.floor(Date.now() * (1 / 6e4))).then(x => { LT_V = String(x.V || ""); if (!/^[0-9a-f]{10}$/.test(LT_V)) throw 0; return import(LT_BASE + "lt-page.js?v=" + LT_V); })
+      .then(m => { this._pop = 0; const w = m && m.post; if (!w || w.POST_API !== 1) throw 0; this._po = w; if (this.isConnected) this.touch(); }).catch(() => { this._pop = 0; this._pof = Date.now() + 60e3; });
+  }
+  render() {
+    const h = this._hass; if (!h) return;
+    if (!isParent(h)) { v4draw(this, v4calm("The Post Office is for Raef and Nusrat"), "post", "/hg-now/now"); return; }   // the girls' tablet: no mail, ever
+    const W = this._po || HG.postLib; if (!W) { this._poLoad(); v4draw(this, v4calm("The Post Office is still loading · pull down to refresh"), "post", "/hg-now/now"); return; }
+    const raef = isRaef(h), at = k => { const e = h.states[k]; return e && e.attributes ? e.attributes : null; };
+    const m = W.postModel({ viewer: raef ? "raef" : "nus", shared: at("sensor.village_post_shared"), priv: raef ? at("sensor.life_raef_post") : null, nowMs: Date.now(), tz: tzOf(h), on: HG.villagePost !== false,
+      asks: raef ? (AT(h, "sensor.ranr_asks", "asks") || []) : [] });
+    v4draw(this, W.postHtml(m, this._tab, this._more), "post", "/hg-now/now");
+    const r = this.shadowRoot; r.querySelectorAll("[data-po-tab]").forEach(b => b.addEventListener("click", () => { this._tab = b.dataset.poTab; this.touch(); }));
+    r.querySelectorAll("[data-po-more]").forEach(b => b.addEventListener("click", () => { this._more = true; this.touch(); }));
+    if (!raef) return;
+    r.querySelectorAll("[data-po-send]").forEach(b => b.addEventListener("click", async () => { const card = b.dataset.poCard; if (!card || b.disabled) return; b.disabled = true;
+      try { await h.callService("script", "ranr_answer", { id: card, choice: "Approve" }); HG.toast("Approved: Gail sends it within 15 min"); } catch (e) { b.disabled = false; HG.toast("Not saved, try again"); } }));
+    r.querySelectorAll("[data-po-undo]").forEach(b => b.addEventListener("click", async () => { const id = b.dataset.poUndo; if (!/^[A-Za-z0-9_-]{6,40}$/.test(id || "") || b.disabled) return; b.disabled = true;
+      try { await h.callService("script", "ranr_ask", { who_asks: "Gail", title: "Undo mail " + id + "?", text: "Put this mail (id " + id + ") back in the inbox. Approve in Needs you, Gail does it within 15 min.", choices: ["Approve", "Decline"] }); HG.toast("Card sent: tap Approve in Needs you"); }
+      catch (e) { b.disabled = false; HG.toast("Not saved, try again"); } }));
+  }
+}
+Object.assign(DEFS, { "hg-post": HgPost }); HG.post = { card: HgPost };   // vapp3 28/11 (HG.post: for hg_v51_post_test.mjs; a test may set HG.postLib = the vg-post.js module instead of the live import)
+/* ------------------------------------------------------------------ vapp4 28/11 (Gum Creek Village 2.0, app 4): the House sheds page /hg-house/sheds (House tab, one view).
+ * Raef and Nusrat see the same page: lights, a few plugs, TV and speakers (play/pause/volume). Heater, cameras and the washer plug are state only. The girls' tablet draws nothing.
+ * EVERY tap goes through the one gate checkAction() in lifetree/vg-sheds.js (allow-list by entity id, deny list first, groups expanded member by member, service data = entity_id only),
+ * then hass.callService. No camera picture, URL or token is read. Logic + HTML: lifetree/vg-sheds.js; spec docs/projects/vapp4-plan.md. Switch: HG.villageSheds = false hides the page. */
+class HgSheds extends HgEl {
+  watch() { const W = this._sh || HG.shedsLib; return W ? W.SHOWN_IDS : []; }   // only the allow-listed sheds, never the ~770 browser_mod entities
+  config() { this._tab = "lights"; }
+  _shLoad() {
+    if (this._sh || this._shp || Date.now() < (this._shf || 0)) return;
+    this._shp = import(LT_BASE + "lt-version.js?t=" + Math.floor(Date.now() * (1 / 6e4))).then(x => { LT_V = String(x.V || ""); if (!/^[0-9a-f]{10}$/.test(LT_V)) throw 0; return import(LT_BASE + "lt-page.js?v=" + LT_V); })
+      .then(m => { this._shp = 0; const w = m && m.sheds; if (!w || w.SHEDS_API !== 1) throw 0; this._sh = w; if (this.isConnected) this.touch(); }).catch(() => { this._shp = 0; this._shf = Date.now() + 60e3; });
+  }
+  render() {
+    const h = this._hass; if (!h) return;
+    if (!isParent(h)) { v4draw(this, v4calm("The house sheds are for Raef and Nusrat"), "sheds", "/hg-house/house"); return; }
+    if (HG.villageSheds === false) { v4draw(this, v4calm("The house sheds are switched off"), "sheds", "/hg-house/house"); return; }
+    const W = this._sh || HG.shedsLib; if (!W) { this._shLoad(); v4draw(this, v4calm("The house sheds are still loading · pull down to refresh"), "sheds", "/hg-house/house"); return; }
+    const m = W.shedsModel({ states: h.states, nowMs: Date.now() });
+    v4draw(this, W.shedsHtml(m, this._tab), "sheds", "/hg-house/house");
+    const r = this.shadowRoot; r.querySelectorAll("[data-sh-tab]").forEach(b => b.addEventListener("click", () => { this._tab = b.dataset.shTab; this.touch(); }));
+    r.querySelectorAll("[data-sh-go]").forEach(b => b.addEventListener("click", () => HG.go(b.dataset.shGo)));
+    r.querySelectorAll("[data-sh-e]").forEach(b => b.addEventListener("click", async () => {
+      const e = b.dataset.shE, a = b.dataset.shAct, dom = e.split(".")[0], svcName = a === "on" ? "turn_on" : a === "off" ? "turn_off" : a, data = { entity_id: e };
+      const g = W.checkAction(dom, svcName, data, (this._hass || h).states); if (!g.ok || b.disabled) { HG.toast("Not allowed from here"); return; }
+      b.disabled = true; try { await h.callService(dom, svcName, data); } catch (err) { HG.toast("Not done, try again"); } b.disabled = false; }));
+  }
+}
+Object.assign(DEFS, { "hg-sheds": HgSheds }); HG.sheds = { card: HgSheds };   // vapp4 28/11 (HG.sheds: for hg_v51_sheds_test.mjs; a test may set HG.shedsLib = the vg-sheds.js module instead of the live import)
+/* ------------------------------------------------------------------ vapp6 28/11 (Gum Creek Village 2.0, app 6): the Health Meadow page /hg-family/health (Family tab, one view).
+ * Raef and Nusrat see the same page: BOTH adults' day (sleep, steps, distance, burn, resting heart, weight, water, whatever else the phone shares) + a 7-day strip. The girls' tablet draws nothing.
+ * The card READS ONE sensor (sensor.vapp6_health, built by fleet/tools/vapp6_health.py from an allow-list); it calls no service, no API, no history, and never reads a raw health sensor.
+ * Logic + HTML: lifetree/vg-health.js; spec docs/projects/vapp6-plan.md. Switch: HG.villageHealth = false hides the page. */
+class HgHealth extends HgEl {
+  watch() { return ["sensor.vapp6_health"]; }
+  config() { this._p = ""; }
+  _hlLoad() {
+    if (this._hl || this._hlp || Date.now() < (this._hlf || 0)) return;
+    this._hlp = import(LT_BASE + "lt-version.js?t=" + Math.floor(Date.now() * (1 / 6e4))).then(x => { LT_V = String(x.V || ""); if (!/^[0-9a-f]{10}$/.test(LT_V)) throw 0; return import(LT_BASE + "lt-page.js?v=" + LT_V); })
+      .then(m => { this._hlp = 0; const w = m && m.health; if (!w || w.HEALTH_API !== 1) throw 0; this._hl = w; if (this.isConnected) this.touch(); }).catch(() => { this._hlp = 0; this._hlf = Date.now() + 60e3; });
+  }
+  render() {
+    const h = this._hass; if (!h) return;
+    if (!isParent(h)) { v4draw(this, v4calm("The health meadow is for Raef and Nusrat"), "health", "/hg-family/family"); return; }
+    if (HG.villageHealth === false) { v4draw(this, v4calm("The health meadow is switched off"), "health", "/hg-family/family"); return; }
+    const W = this._hl || HG.healthLib; if (!W) { this._hlLoad(); v4draw(this, v4calm("The health meadow is still loading · pull down to refresh"), "health", "/hg-family/family"); return; }
+    const who = h.user.id === RAEF_UID ? "raef" : "nusrat", m = W.healthModel({ states: h.states, nowMs: Date.now(), who });
+    v4draw(this, W.healthHtml(m, this._p || who), "health", "/hg-family/family");
+    this.shadowRoot.querySelectorAll("[data-hl-p]").forEach(b => b.addEventListener("click", () => { this._p = b.dataset.hlP === "nusrat" ? "nusrat" : "raef"; this.touch(); }));
+  }
+}
+Object.assign(DEFS, { "hg-health": HgHealth }); HG.health = { card: HgHealth };   // vapp6 28/11 (HG.health: for hg_v51_health_test.mjs; a test may set HG.healthLib = the vg-health.js module instead of the live import)
+/* ------------------------------------------------------------------ vapp7 29/11 (Gum Creek Village 2.0, app 7): the older stations. Spec docs/projects/vapp7-plan.md; logic + HTML in lifetree/vg-ask / vg-track / vg-girls / vg-photos / vg-coach.js.
+ * Ask Ollie /hg-now/ask (Raef only, the Ollie line chat with a village face), Track /hg-plan/track, Photo Billabong /hg-family/photos, Mail Coach /hg-family/coach (chat read-in only: no send, no reply),
+ * Girls' Corner PREVIEW /hg-family/girls-preview (adults only, read-only picture). Each card READS its own shared sensor(s) and calls NO service except Ask Ollie's script.ollie_line_say.
+ * Switches: HG.villageAsk / villageTrack / villagePhotos / villageCoach / villageGirls = false hides a page (the house-side switches live in fleet/vapp7_stations.json). A login that is not Raef or Nusrat draws nothing.
+ * One loader for the five libs (they are exported by lifetree/lt-page.js). HG.vapp7Lib = { track, coach, photos, girls, ask } lets a test inject the modules. */
+const V7LIBS = { track: ["track", "TRACK_API"], coach: ["coach", "COACH_API"], photos: ["photos", "PHOTOS_API"], girls: ["girls", "GIRLS_API"], ask: ["ask", "ASK_API"] };
+function v7lib(card, key) {
+  const inj = HG.vapp7Lib && HG.vapp7Lib[key]; if (inj) return inj;
+  card._v7 = card._v7 || {}; if (card._v7[key]) return card._v7[key];
+  if (card._v7p || Date.now() < (card._v7f || 0)) return null;
+  card._v7p = import(LT_BASE + "lt-version.js?t=" + Math.floor(Date.now() * (1 / 6e4))).then(x => { LT_V = String(x.V || ""); if (!/^[0-9a-f]{10}$/.test(LT_V)) throw 0; return import(LT_BASE + "lt-page.js?v=" + LT_V); })
+    .then(m => { card._v7p = 0; const w = m && m[V7LIBS[key][0]]; if (!w || w[V7LIBS[key][1]] !== 1) throw 0; card._v7[key] = w; if (card.isConnected) card.touch(); }).catch(() => { card._v7p = 0; card._v7f = Date.now() + 60e3; });
+  return null;
+}
+const v7who = h => (h && h.user && h.user.id === RAEF_UID ? "raef" : "nusrat");
+class HgV7Page extends HgEl {   // base of the read-only station pages: parents only, one lib, one sensor family
+  config() { this._v7 = this._v7 || {}; }
+  render() {
+    const h = this._hass; if (!h) return; const S = this.constructor.SPEC;
+    if (!isParent(h)) { v4draw(this, v4calm(S.title + " is for Raef and Nusrat"), S.key, S.back); return; }
+    if (HG[S.flag] === false) { v4draw(this, v4calm(S.title + " is switched off"), S.key, S.back); return; }
+    const W = v7lib(this, S.lib); if (!W) { v4draw(this, v4calm(S.title + " is still loading · pull down to refresh"), S.key, S.back); return; }
+    v4draw(this, S.draw(W, h, v7who(h)), S.key, S.back);
+  }
+}
+class HgTrack extends HgV7Page {
+  watch() { const h = this._hass; return ["sensor.vapp7_track", "sensor.vapp7_glance"].concat(h && h.user && h.user.id === RAEF_UID ? ["sensor.life_raef_vapp7_track"] : []); }
+  static SPEC = { key: "track", back: "/hg-plan/plan", title: "Track", flag: "villageTrack", lib: "track", draw: (W, h, who) => W.trackHtml(W.trackModel({ states: h.states, nowMs: Date.now(), who })) };
+}
+class HgCoach extends HgV7Page {
+  watch() { const h = this._hass; return ["sensor.vapp7_coach", h && h.user && h.user.id === RAEF_UID ? "sensor.life_raef_vapp7_coach" : "sensor.life_nusrat_vapp7_coach"]; }   // only the viewer's OWN story sensor
+  static SPEC = { key: "coach", back: "/hg-family/family", title: "Mail Coach", flag: "villageCoach", lib: "coach", draw: (W, h, who) => W.coachHtml(W.coachModel({ states: h.states, nowMs: Date.now(), who })) };
+}
+class HgBillabong extends HgV7Page {
+  watch() { return ["sensor.vapp7_photos"]; }
+  static SPEC = { key: "photos", back: "/hg-family/family", title: "Photo Billabong", flag: "villagePhotos", lib: "photos", draw: (W, h) => W.photosHtml(W.photosModel({ states: h.states, nowMs: Date.now() })) };
+}
+class HgGirlsPreview extends HgV7Page {
+  watch() { return ["sensor.vapp7_girls"]; }
+  static SPEC = { key: "girls", back: "/hg-family/family", title: "Girls' Corner", flag: "villageGirls", lib: "girls", draw: (W, h) => W.girlsHtml(W.girlsModel({ states: h.states, nowMs: Date.now() }), { preview: true }) };
+}
+class HgAsk extends HgLine {   // Ask Ollie: the Ollie line chat (HgLine) on the Now tab, Raef only; a mic button when the phone has a speech box; each answer says what Ollie did itself and what it asked you to tap
+  constructor() { super(); this._hd = ["🦉 Ask Ollie", "now", "/hg-now/now"]; }
+  config() { this._mk = ""; }
+  render() {
+    const h = this._hass; if (!h) return;
+    if (!isRaef(h)) { v4draw(this, v4calm("Ask Ollie is for Raef"), "ask", "/hg-now/now"); return; }
+    if (HG.villageAsk === false) { v4draw(this, v4calm("Ask Ollie is switched off"), "ask", "/hg-now/now"); return; }
+    const W = v7lib(this, "ask"); if (!W) { v4draw(this, v4calm("Ask Ollie is still loading · pull down to refresh"), "ask", "/hg-now/now"); return; }
+    this._lab = m => W.labelFor(m); super.render();
+    const r = this.shadowRoot, form = r.getElementById("lnin"), tx = r.getElementById("lntx");
+    if (form && tx && !r.getElementById("asmic") && W.canSpeak(window)) {
+      const b = document.createElement("button"); b.type = "button"; b.id = "asmic"; b.className = "osnd"; b.setAttribute("aria-label", "Speak"); b.textContent = "🎤"; b.style.minWidth = "44px"; b.style.minHeight = "44px";
+      b.addEventListener("click", () => { try { const SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = new SR(); rec.lang = "en-AU"; rec.interimResults = false;
+        rec.onresult = e => { const t = e && e.results && e.results[0] && e.results[0][0] && e.results[0][0].transcript; if (t) { tx.value = (tx.value ? tx.value + " " : "") + String(t).slice(0, W.MAX_LEN); tx.dispatchEvent(new Event("input")); } }; rec.start(); } catch (e) { HG.toast("No speech on this phone: type it"); } });
+      form.insertBefore(b, r.getElementById("lnsnd"));
+    }
+  }
+}
+Object.assign(DEFS, { "hg-track": HgTrack, "hg-coach": HgCoach, "hg-billabong": HgBillabong, "hg-girls-preview": HgGirlsPreview, "hg-ask": HgAsk }); HG.vapp7 = { track: HgTrack, coach: HgCoach, photos: HgBillabong, girls: HgGirlsPreview, ask: HgAsk };
+/* ------------------------------------------------------------------ vapp5 28/11 (Gum Creek Village 2.0, app 5): the Drive Library page /hg-me/library (Me tab, one view).
+ * Both phones: the shared family shelf (file NAMES), recent files, a "where is it" search over names, the Drive storage jar. Raef only: his own Drive drawer (sensor.life_raef_library).
+ * The viewer comes from the HA user id (isRaef / isParent), never from the address; Nusrat's watch list and draw path never touch sensor.life_raef_library; the girls' tablet draws nothing.
+ * No tap here changes Drive: a file opens as a plain link, the search filters names already in the payload. Logic + HTML: lifetree/vg-library.js; spec docs/projects/vapp5-plan.md. Switch: HG.villageLibrary = false hides the page. */
+class HgLibrary extends HgEl {
+  watch() { const h = this._hass; return ["sensor.vapp5_library"].concat(isRaef(h) ? ["sensor.life_raef_library"] : []); }
+  config() { this._tab = "shelf"; this._q = ""; }
+  _lbLoad() {
+    if (this._lb || this._lbp || Date.now() < (this._lbf || 0)) return;
+    this._lbp = import(LT_BASE + "lt-version.js?t=" + Math.floor(Date.now() * (1 / 6e4))).then(x => { LT_V = String(x.V || ""); if (!/^[0-9a-f]{10}$/.test(LT_V)) throw 0; return import(LT_BASE + "lt-page.js?v=" + LT_V); })
+      .then(m => { this._lbp = 0; const w = m && m.library; if (!w || w.LIB_API !== 1) throw 0; this._lb = w; if (this.isConnected) this.touch(); }).catch(() => { this._lbp = 0; this._lbf = Date.now() + 60e3; });
+  }
+  render() {
+    const h = this._hass; if (!h) return;
+    if (!isParent(h)) { v4draw(this, v4calm("The Drive Library is for Raef and Nusrat"), "library", "/hg-me/me"); return; }
+    const W = this._lb || HG.libraryLib; if (!W) { this._lbLoad(); v4draw(this, v4calm("The Drive Library is still loading · pull down to refresh"), "library", "/hg-me/me"); return; }
+    const raef = isRaef(h), at = k => { const e = h.states[k]; return e && e.attributes ? e.attributes : null; };
+    const m = W.libraryModel({ viewer: raef ? "raef" : "nus", shared: at("sensor.vapp5_library"), priv: raef ? at("sensor.life_raef_library") : null, nowMs: Date.now(), tz: tzOf(h), on: HG.villageLibrary !== false, q: this._q });
+    v4draw(this, W.libraryHtml(m, this._tab), "library", "/hg-me/me");
+    const r = this.shadowRoot; r.querySelectorAll("[data-lb-tab]").forEach(b => b.addEventListener("click", () => { this._tab = b.dataset.lbTab; this._q = ""; this.touch(); }));
+    r.querySelectorAll("[data-lb-form]").forEach(f => f.addEventListener("submit", e => { e.preventDefault(); const i = f.querySelector("input"); this._q = String((i && i.value) || "").slice(0, 60); if (this._tab !== "mine") this._tab = "find"; this.touch(); }));
+  }
+}
+Object.assign(DEFS, { "hg-library": HgLibrary }); HG.library = { card: HgLibrary };   // vapp5 28/11 (HG.library: for hg_v51_library_test.mjs; a test may set HG.libraryLib = the vg-library.js module instead of the live import)
+/* familytablet ft1 (Raef 22/11/2026): the one card of the /hg-tablet/tablet dashboard. The page itself is its own file (hg-tablet.js, loaded once like lt-page.js); this thin card hands it the
+ * config and the REAL hass (the page reads a short allow-list only, see HGTablet.ALLOW). It does not extend HgEl and never goes through whoHass: it is the one thing the Family tablet user may see. */
+let TB_LOAD = null;
+const tbLoad = () => TB_LOAD || (TB_LOAD = import("/local/glass/hg-tablet.js?t=" + Math.floor(Date.now() / 6e4)).then(() => customElements.whenDefined("hg-tablet-body")).catch(e => { TB_LOAD = null; throw e; }));
+class HgTabletCard extends HTMLElement {
+  constructor() { super(); this.attachShadow({ mode: "open" }); this._c = {}; this._h = null; this._b = null; this._ld = 0; }
+  setConfig(c) { this._c = c || {}; if (this._b) this._b.setConfig(this._c); }
+  set hass(h) { this._h = h; this._start(); if (this._b) this._b.hass = h; }
+  get hass() { return this._h; }
+  getCardSize() { return 12; }
+  _start() {
+    if (this._b || this._ld) return; this._ld = 1;
+    tbLoad().then(() => { this._ld = 0; if (this._b) return; this.shadowRoot.innerHTML = ""; const b = document.createElement("hg-tablet-body"); this.shadowRoot.appendChild(b); this._b = b; b.setConfig(this._c); if (this._h) b.hass = this._h; })
+      .catch(() => { this._ld = 0; this.shadowRoot.innerHTML = `<div style="position:fixed;inset:0;background:#0E1620;color:#FFF4DC;display:flex;align-items:center;justify-content:center;font:22px system-ui,sans-serif" role="status">Loading the family page…</div>`; setTimeout(() => this._start(), 15000); });
+  }
+}
+Object.assign(DEFS, { "hg-tablet": HgTabletCard }); HG.tablet = { user: tabletUser, locked: tabletLocked };   // HG.tablet: for hg_tablet_kidsafe_test.mjs
+for (const [n, c] of Object.entries(DEFS)) if (!customElements.get(n)) customElements.define(n, c);
+window.customCards = window.customCards || [];
+window.customCards.push({ type: "hg-page", name: "Home Glass v2 page", description: "One v2 page: header, cards and the 6-tab bottom nav" });
+console.info("%c HOME GLASS v3 %c " + VERSION, "background:#5EEAD4;color:#0B1020;font-weight:800;padding:2px 6px;border-radius:6px 0 0 6px", "background:#1F2A45;color:#F2F5FA;padding:2px 6px;border-radius:0 6px 6px 0");
+})();
