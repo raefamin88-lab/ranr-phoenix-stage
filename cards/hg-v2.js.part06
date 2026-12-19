@@ -1,0 +1,519 @@
+orm class="add" id="f"><span aria-hidden="true">＋</span><input id="in" enterkeyhint="done" autocomplete="off" aria-label="Add an item" placeholder="Add… or just say it" value="${esc(this._txt)}">${mic ? `<button type="button" id="mic" aria-label="Say it">🎤</button>` : ""}<button type="submit" class="go" aria-label="Add">＋</button></form>
+      <div class="cp" id="cp"></div>
+      ${col ? `<div class="pills"><button type="button" class="pill" data-hgo="${PANP}">🥫 Pantry stock ›</button>${isParent(h) ? `<button type="button" class="pill" data-ph="pantry">📸 Add a photo</button>` : ""}</div>` : ""}
+      ${!all ? `<div class="lab">Loading…</div>` : !open.length ? v4calm(done.length ? "That is the whole list" : "Nothing here") : `<div>${cut.map(i => row(i, false)).join("")}</div>${v4more(list.length - cut.length, "more")}`}
+      ${doneH}<div class="note">${col ? "Grouped like the Coles aisles · tap ✓ to tick" : "Tap ✓ to finish it · tap the words to edit"}</div>${sheet}`;
+    v4draw(this, body, "lists:" + this._tab);
+    this.wire(e, T);
+  }
+  onPop(k) { const e = this.tabs().find(t => t[0] === this._tab)[3]; if (k === "more") { this._more4 = true; this.touch(); } else if (k.startsWith("filter:")) { const f = k.slice(7); this._flt = f === "all" || (this._fltTab === this._tab && this._flt === f) ? null : f; this._fltTab = this._tab; this._more4 = false; this.touch(); } else if (k.startsWith("edit:")) this.openSheet(e, k.slice(5)); }
+  watch() { return ["todo.shopping_list_2", "todo.my_tasks", "todo.nusrat_alam_s_list", "sensor.lifeos_money", "sensor.glass_tick_log"]; }
+  config() { this._items = {}; this._sig = {}; this._d = { who: "me", rep: "", date: "", time: "", note: "" }; this._tch = {}; this._txt = ""; this._sheet = null; this._clr = false; let t = "coles"; try { t = new URLSearchParams(location.search).get("tab") || "coles"; } catch (e) { /* default tab */ } this._tab = ["coles", "mine", "nusrat"].includes(t) ? t : "coles"; }
+  nus() { const h = this._hass; return !!(h && h.user && h.user.id === NUSRAT_UID); }
+  tabs() { const n = this.nus(); return [["coles", "🛒", "Coles", "todo.shopping_list_2"], ["mine", "✅", "Mine", n ? "todo.nusrat_alam_s_list" : "todo.my_tasks"], ["nusrat", n ? "🧔" : "💗", n ? "Raef" : "Nusrat", n ? "todo.my_tasks" : "todo.nusrat_alam_s_list"]]; }
+  async _fetch(e) {
+    const h = this._hass; if (!h || this._busy === e) return; this._busy = e;
+    try { const r = await h.callWS({ type: "todo/item/list", entity_id: e }); this._items[e] = r.items || []; this._sig[e] = h.states[e]; } catch (x) { this._items[e] = this._items[e] || []; } finally { this._busy = null; this.touch(); }
+  }
+  today() { return ymd(new Date(), tzOf(this._hass)); }
+  diff(d) { return Math.round((new Date(d + "T12:00:00Z") - new Date(this.today() + "T12:00:00Z")) / 864e5); }
+  whenWords(i, done) {
+    const d = i.due ? String(i.due).slice(0, 10) : "", x = lParse(i.description), tm = x.time ? " · " + lT12(x.time) : "";
+    if (done) { const w = tickWho(this._hass, i); return "Done" + (w ? " by " + w : "") + (d ? " · " + dShort(d) : ""); }
+    if (!d) return (x.time ? lT12(x.time) : "") || "";
+    const df = this.diff(d);
+    return (df < -OLD_DAYS ? "Old · " + (-df) + " days ago" : df < 0 ? "Overdue " + (-df) + (df === -1 ? " day" : " days") : df === 0 ? "Today" : df === 1 ? "Tomorrow" : dShort(d)) + tm;
+  }
+  chipsFor(i) {
+    const h = this._hass, x = lParse(i.description), t = String(i.summary || ""), out = [], M = (h.states["sensor.lifeos_money"] || {}).attributes || {};
+    if (x.link) out.push([/mail\.google\.com/i.test(x.link) ? "📧 Mail ›" : "🔗 Open ›", x.link]); if (x.event && i.due) out.push(["📅 " + (x.time ? lT12(x.time) : "Calendar"), "/hg-plan/calendar?d=" + String(i.due).slice(0, 10)]);
+    if (/\baleenah\b/i.test(t)) out.push(["🧒 Aleenah", "/hg-family/aleenah"]); if (/\braniyah\b/i.test(t)) out.push(["🧒 Raniyah", "/hg-family/raniyah"]); if (/\bthe girls\b/i.test(t)) out.push(["🧒 Family", "/hg-family/family"]);
+    const vend = [...(M.subscriptions || []).map(s => s.name), ...((M.pay || {}).come || []).map(c => c.n)].filter(n => n && String(n).length >= 4);
+    if (vend.some(n => t.toLowerCase().includes(String(n).toLowerCase()))) out.push(["💲 Bills", "/hg-money/bills"]);
+    return out.map(([l, p]) => `<button type="button" class="lc" data-lk="${esc(p)}">${esc(l)}</button>`).join("");
+  }
+  render() {
+    const h = this._hass, T = this.tabs(), cur = T.find(t => t[0] === this._tab), e = cur[3];
+    if (this._items[e] === undefined || (this._sig[e] !== h.states[e] && !this._skip)) this._fetch(e);
+    return this.renderV4(e, T);
+  }
+  /* ---- the add row: text → chips */
+  syncText(v) {
+    let s = v, who = null, rep = null; const meN = this.nus() ? "nusrat" : "raef";
+    s = s.replace(/\b(?:for|to)\s+(nusrat|raef)\b/i, (m, w) => { who = w.toLowerCase(); return " "; }).replace(/^\s*(nusrat|raef)\s*:\s*/i, (m, w) => { who = w.toLowerCase(); return ""; });
+    s = s.replace(/\bevery\s+(day|week|fortnight|month|mon\w*|tue\w*|wed\w*|thu\w*|fri\w*|sat\w*|sun\w*)\b/i, (m, w) => { rep = /^month/i.test(w) ? "monthly" : /^fortnight/i.test(w) ? "fortnightly" : "weekly"; return " "; });
+    const p = parseSay(s), d = this._d, tch = this._tch;
+    this._title = p.title || s.trim();
+    if (!tch.date) d.date = p.date ? p.date.toLocaleDateString("sv-SE") : ""; if (!tch.time) d.time = p.time || "";
+    if (!tch.who) d.who = who ? (who === meN ? "me" : "other") : this._tab === "nusrat" ? "other" : "me"; if (!tch.rep && rep) d.rep = rep;
+  }
+  drawChips() {
+    const cp = this.shadowRoot.getElementById("cp"); if (!cp) return;
+    if (this._tab === "coles" || !this._txt.trim()) { cp.innerHTML = ""; return; }
+    const d = this._d, t = this.today(), tm = addDays(t, 1), sat = (() => { const n = (6 - new Date(t + "T12:00:00Z").getUTCDay() + 7) % 7 || 7; return addDays(t, n); })(), other = this.tabs()[2][2];
+    const B = (k, v, l, on) => `<button type="button" class="${on ? "on" : ""}" data-k="${k}" data-v="${v}">${l}</button>`;
+    cp.innerHTML = B("date", t, "Today", d.date === t) + B("date", tm, "Tomorrow", d.date === tm) + B("date", sat, "Sat", d.date === sat) + `<input type="date" id="cd" aria-label="Pick a date" value="${esc(d.date)}"><input type="time" id="ct" aria-label="Time" value="${esc(d.time)}">`
+      + `<span class="sep">👤</span>` + B("who", "me", "Mine", d.who === "me") + B("who", "other", esc(other), d.who === "other") + B("who", "both", "Both", d.who === "both")
+      + `<span class="sep">🔁</span>` + [["", "Once"], ["weekly", "Weekly"], ["fortnightly", "Fortnightly"], ["monthly", "Monthly"]].map(([k, l]) => B("rep", k, l, d.rep === k)).join("") + `<input type="text" id="cn" aria-label="Note" placeholder="📝 note" value="${esc(d.note)}" style="flex:1;min-width:120px">`;
+    cp.querySelectorAll("[data-k]").forEach(b => b.addEventListener("click", () => { const k = b.dataset.k; this._tch[k] = true; this._d[k] = b.dataset.v; if (k === "date" && this._d.date === b.dataset.v) { /* keep */ } this.drawChips(); }));
+    const cd = cp.querySelector("#cd"), ct = cp.querySelector("#ct"), cn = cp.querySelector("#cn");
+    cd.addEventListener("change", () => { this._tch.date = true; this._d.date = cd.value; this.drawChips(); }); ct.addEventListener("change", () => { this._tch.time = true; this._d.time = ct.value; }); cn.addEventListener("input", () => { this._d.note = cn.value; });
+  }
+  wire(e, T) {
+    const r = this.shadowRoot, inp = r.getElementById("in"), f = r.getElementById("f"), h = this._hass;
+    r.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () => { this._tab = b.dataset.t; this._txt = ""; this.touch(); }));
+    r.querySelectorAll("[data-whole]").forEach(b => b.addEventListener("click", () => this.toggle(e, b.dataset.u)));
+    r.querySelectorAll("[data-tick]").forEach(b => b.addEventListener("click", () => this.toggle(e, b.dataset.tick)));
+    r.querySelectorAll("[data-keep]").forEach(b => b.addEventListener("click", () => { todoKeep(b.dataset.keep); this.touch(); }));
+    r.querySelectorAll("[data-edit]").forEach(b => b.addEventListener("click", () => this.openSheet(e, b.dataset.edit)));
+    r.querySelectorAll("[data-lk]").forEach(b => b.addEventListener("click", () => { const p = b.dataset.lk; if (/^\/hg-/.test(p)) HG.go(p); else if (/^https?:/i.test(p)) window.open(p, "_blank", "noopener"); else HG.toast("That link isn't valid"); }));
+    const dt = r.getElementById("dtog"); if (dt) dt.addEventListener("click", () => { this._showDone = !this._showDone; this.touch(); });
+    const cl = r.getElementById("clr"); if (cl) cl.addEventListener("click", () => { if (!this._clr) { this._clr = true; this.touch(); setTimeout(() => { this._clr = false; this.touch(); }, 4000); return; } this._clr = false; h.callService("todo", "remove_completed_items", { entity_id: e }).then(() => { HG.toast("Cleared"); setTimeout(() => this._fetch(e), 500); }).catch(x => HG.toast("Not saved: " + (x.message || x))); });
+    inp.addEventListener("input", () => { this._txt = inp.value; this.syncText(inp.value); this.drawChips(); });
+    f.addEventListener("submit", ev => { ev.preventDefault(); this.add(e); });
+    const mc = r.getElementById("mic");
+    if (mc) mc.addEventListener("click", () => { try { const SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = new SR(); rec.lang = "en-AU"; rec.interimResults = false;
+      rec.onresult = x => { const v = x.results[0][0].transcript; this._txt = v; inp.value = v; this._tch = {}; this.syncText(v); this.drawChips(); HG.toast("Check the chips, then tap ＋"); }; rec.onerror = () => { HG.toast("Couldn't hear that. Type it instead."); inp.focus(); }; rec.start(); HG.toast("Listening…"); } catch (x) { inp.focus(); } });
+    if (this._txt) this.syncText(this._txt); this.drawChips();
+    if (this._focus) { this._focus = false; inp.focus(); }
+    if (this._sheet) this.wireSheet(e, T);
+  }
+  /* ---- edit sheet */
+  openSheet(e, uid) {
+    const it = (this._items[e] || []).find(i => i.uid === uid); if (!it) return; const x = lParse(it.description);
+    this._sheet = { e, uid, f: { title: it.summary || "", date: it.due ? String(it.due).slice(0, 10) : "", time: x.time || "", who: "me", rep: x.repeat || "", note: x.note || "", link: x.link || "", rest: x.rest, orig: it.description || "", event: x.event || "", from: x.from || "", odate: it.due ? String(it.due).slice(0, 10) : "", otime: x.time || "" } };
+    this.touch();
+  }
+  fields(f) { return { item: f.title.trim() ? f.title.trim()[0].toUpperCase() + f.title.trim().slice(1) : "", description: lBuild({ rest: f.rest || [], time: f.time, repeat: f.rep, link: f.link.trim(), note: f.note.trim(), event: f.event, from: f.from }) }; }
+  wireSheet(e, T) {
+    const r = this.shadowRoot, S = this._sheet, F = S.f, h = this._hass, q = id => r.getElementById(id);
+    const close = () => { this._sheet = null; this.touch(); };
+    q("sx").addEventListener("click", close); q("ov").addEventListener("click", ev => { if (ev.target.id === "ov") close(); });
+    [["sf_t", "title"], ["sf_d", "date"], ["sf_m", "time"], ["sf_n", "note"], ["sf_l", "link"]].forEach(([id, k]) => q(id).addEventListener("input", () => { F[k] = q(id).value; }));
+    r.querySelectorAll("#sf_w [data-w]").forEach(b => b.addEventListener("click", () => { F.who = b.dataset.w; r.querySelectorAll("#sf_w button").forEach(x => x.classList.toggle("on", x === b)); }));
+    r.querySelectorAll("#sf_r [data-r]").forEach(b => b.addEventListener("click", () => { F.rep = b.dataset.r; r.querySelectorAll("#sf_r button").forEach(x => x.classList.toggle("on", x === b)); }));
+    r.querySelectorAll("#sf_s [data-s]").forEach(b => b.addEventListener("click", async () => {
+      const t = this.today(), v = b.dataset.s; let nd = v === "mon" ? addDays(t, ((8 - new Date(t + "T12:00:00Z").getUTCDay()) % 7) || 7) : addDays(t, +v);
+      try { const it0 = (this._items[e] || []).find(i => i.uid === S.uid), x0 = lParse(it0 && it0.description), upd = { entity_id: e, item: S.uid, due_date: nd };
+        if (x0.event) { try { await evDelete(h, e, x0.event); } catch (er) { /* already gone */ } x0.event = x0.time ? await evCreate(h, e, it0.summary, nd, x0.time) : ""; upd.description = lBuild(x0); }
+        await h.callService("todo", "update_item", upd); HG.toast("Snoozed to " + dShort(nd)); this._sheet = null; this._sig[e] = null; setTimeout(() => this._fetch(e), 500); this.touch(); } catch (x) { HG.toast("Not saved: " + (x.message || x)); } }));
+    q("ssave").addEventListener("click", async () => {
+      let fl = this.fields(F); if (!fl.item) { HG.toast("Give it a name first"); return; }
+      const other = T[2][3], here = e;
+      try {
+        let ev = F.event; if (ev && (F.who === "other" || F.date !== F.odate || F.time !== F.otime || !F.time)) { try { await evDelete(h, here, ev); } catch (er) { /* already gone */ } ev = ""; }
+        if (!ev && F.time && F.date && F.who !== "other") ev = await evCreate(h, here, fl.item, F.date, F.time);
+        F.event = ev; fl = this.fields(F);
+        await h.callService("todo", "update_item", Object.assign({ entity_id: here, item: S.uid, rename: fl.item, description: fl.description }, F.date ? { due_date: F.date } : {}));
+        if (F.who === "other" || F.who === "both") await todoAdd(h, other, { item: fl.item, date: F.date, time: F.time, rep: F.rep, note: F.note.trim(), link: F.link.trim() });
+        if (F.who === "other") await h.callService("todo", "remove_item", { entity_id: here, item: S.uid });
+        HG.toast("Saved"); this._sheet = null; this._sig[here] = null; this._sig[other] = null; setTimeout(() => { this._fetch(here); this._fetch(other); }, 500); this.touch();
+      } catch (x) { HG.toast("Not saved: " + (x.message || x)); } });
+    q("sdel").addEventListener("click", async () => {
+      const it = (this._items[e] || []).find(i => i.uid === S.uid); if (!it) { close(); return; }
+      const keep = { item: it.summary, due: it.due ? String(it.due).slice(0, 10) : "", description: it.description || "" };
+      const x1 = lParse(it.description); if (x1.event) { try { await evDelete(h, e, x1.event); } catch (er) { /* already gone */ } }
+      try { await h.callService("todo", "remove_item", { entity_id: e, item: S.uid }); } catch (x) { HG.toast("Not saved: " + (x.message || x)); return; }
+      this._items[e] = (this._items[e] || []).filter(i => i.uid !== S.uid); this._sheet = null; this.touch();
+      HG.undoToast("Deleted: " + keep.item, () => todoAdd(h, e, { item: keep.item, date: keep.due, time: x1.time, rep: x1.repeat, note: x1.note, link: x1.link, rest: x1.rest, from: x1.from }).then(() => { this._sig[e] = null; setTimeout(() => this._fetch(e), 500); }).catch(x => HG.toast("Not saved: " + (x.message || x))));
+    });
+  }
+  /* ---- tick (with 5 s undo; a repeating to-do makes the next one when the undo window has passed) */
+  async toggle(e, uid) {
+    const h = this._hass, list = this._items[e] || [], it = list.find(i => i.uid === uid); if (!it) return;
+    const to = it.status === "completed" ? "needs_action" : "completed", col = this._tab === "coles", x = lParse(it.description); it.status = to; this.touch();
+    try { await h.callService("todo", "update_item", { entity_id: e, item: uid, status: to }); this._sig[e] = null; setTimeout(() => this._fetch(e), 600); }
+    catch (err) { it.status = to === "completed" ? "needs_action" : "completed"; HG.toast("Not saved: " + (err.message || err)); this.touch(); return; }
+    if (col || to !== "completed") return;
+    let undone = false, evGone = false; if (x.event) { try { await evDelete(h, e, x.event); evGone = true; } catch (err) { /* the event may already be gone */ } }
+    HG.undoToast("Done: " + it.summary, async () => { undone = true; if (evGone && it.due && x.time) { try { const nu = await evCreate(h, e, it.summary, String(it.due).slice(0, 10), x.time); if (nu) await h.callService("todo", "update_item", { entity_id: e, item: uid, description: lBuild(Object.assign({}, x, { event: nu })) }); } catch (err) { /* kept without its event */ } } it.status = "needs_action"; this.touch(); try { await h.callService("todo", "update_item", { entity_id: e, item: uid, status: "needs_action" }); this._sig[e] = null; setTimeout(() => this._fetch(e), 500); } catch (err) { HG.toast("Not saved: " + (err.message || err)); } });
+    if (x.repeat && it.due) setTimeout(async () => { if (undone) return; const nd = nextDue(String(it.due).slice(0, 10), x.repeat); try { await todoAdd(h, e, { item: it.summary, date: nd, time: x.time, rep: x.repeat, note: x.note, link: x.link, rest: x.rest }); HG.toast("Next: " + dShort(nd)); this._sig[e] = null; setTimeout(() => this._fetch(e), 500); } catch (err) { HG.toast("Not saved: " + (err.message || err)); } }, 5200);
+  }
+  async add(e) {
+    const v = String(this._txt || "").trim(); if (!v) return; const h = this._hass, col = this._tab === "coles", T = this.tabs();
+    if (col) { (this._items[e] = this._items[e] || []).unshift({ summary: v, uid: "tmp" + Date.now(), status: "needs_action" }); this._txt = ""; this._focus = true; this.touch();
+      try { await h.callService("todo", "add_item", { entity_id: e, item: v }); HG.toast("Added: " + v); setTimeout(() => this._fetch(e), 600); } catch (x) { HG.toast("Not saved: " + (x.message || x)); this._fetch(e); } return; }
+    this.syncText(v); const d = this._d, title = (this._title || v), item = title[0].toUpperCase() + title.slice(1), desc = lBuild({ rest: [], time: d.time, repeat: d.rep, note: (d.note || "").trim() });
+    const targets = d.who === "both" ? [T[1][3], T[2][3]] : d.who === "other" ? [T[2][3]] : [T[1][3]];
+    try {
+      for (const t of targets) await todoAdd(h, t, { item, date: d.date, time: d.time, rep: d.rep, note: (d.note || "").trim() });
+      HG.toast("Added: " + item + (d.date ? " · " + dShort(d.date) : "")); this._txt = ""; this._tch = {}; this._d = { who: "me", rep: "", date: "", time: "", note: "" }; this._focus = true; this._sig[e] = null; setTimeout(() => { targets.forEach(t => this._fetch(t)); }, 500); this.touch();
+    } catch (x) { HG.toast("Not saved: " + (x.message || x)); }
+  }
+}
+
+/* ------------------------------------------------------------------ hg-ideas: Fieldy ideas, what was added, search my talks */
+class HgIdeas extends HgEl {
+  renderV4() {   // glass5 g2b: sensor.lifeos_fieldylive / sensor.lifeos_reports as v3. ✓ ✕ = the Needs queue (Appr, 5-s undo); search = input_text.fieldy_search + script.fieldy_search_run; pause = script.fieldy_pause_toggle; check = script.fieldy_check_now
+    const h = this._hass, items = Appr.items(h).filter(x => x.key.startsWith("plan:")), F = (h.states["sensor.lifeos_fieldylive"] || {}).attributes || {};
+    const added = (AT(h, "sensor.lifeos_reports", "plans_queue") || []).filter(p => p.status === "added" && planMine(h, p)).sort((a, b) => String(b.ts).localeCompare(String(a.ts))).slice(0, 3);
+    const until = Date.parse(String(ST(h, "input_datetime.fieldy_pause_until") || "").replace(" ", "T")), paused = until > Date.now(), on = ST(h, "input_boolean.fieldy_live_enabled") === "on";
+    const S = F.search || {}, hits = (S.hits || []).slice(0, 5), convs = (F.today || {}).convs, kind = { shopping: "🛒", todo: "✅", note: "📝" };
+    this._ideas = items;
+    v4draw(this, `<style>${PLAN4CSS}${PAGES4CSS}</style><div class="lab">🎙️ ${convs != null ? convs + (convs === 1 ? " talk" : " talks") + " today · " : ""}Fieldy live · ${!on ? "switched off" : paused ? "paused" : "listening"} · health &amp; other people's private talk skipped</div>`
+      + (items.length ? v4rows(items.map((x, i) => [x.icon, x.title, x.sub, v4yn("idea:" + i, "check", "cross"), "", "plan", ""])) : v4calm("Nothing new right now. New ideas land here and on Needs you"))
+      + `<span class="lab">✅ added</span>` + (added.length ? v4rows(added.map(p => [kind[p.kind] || "💡", p.title, (p.note || "").replace(/^live:\s*/, "") + (p.ts ? " · " + String(p.ts).slice(8, 10) + "/" + String(p.ts).slice(5, 7) : ""), v4dot("ok"), "", "ok", ""])) : `<div class="lab">Nothing added yet.</div>`)
+      + `<form class="sr" id="f"><span aria-hidden="true">🔎</span><input id="q" aria-label="Search my talks" autocomplete="off" enterkeyhint="search" placeholder="Search my talks, e.g. the car" value="${esc(this._q || "")}"><button type="submit">Search</button></form>`
+      + (S.q && this._q ? `<div class="lab">Results for “${esc(S.q)}”${S.t ? " · " + esc(S.t) : ""}</div>` + (hits.length ? v4rows(hits.map(x => ["🎙️", x.title, (x.when || "") + (x.snippet ? " · " + x.snippet : ""), `<a class="pill" href="${esc(x.src)}" target="_blank" rel="noopener noreferrer">Open</a>`, "", "plan", ""])) : `<div class="lab">No matches.</div>`) : "")
+      + `<div class="pills"><button type="button" class="pill" data-pop="pz">${paused ? "▶ Listen again" : "⏸ Pause listening"}</button><button type="button" class="pill" data-pop="ck">↻ Check now</button></div>`, "ideas");
+    this.shadowRoot.getElementById("f").addEventListener("submit", async ev => { ev.preventDefault(); const q = this.shadowRoot.getElementById("q").value.trim(); if (!q) return; this._q = q;
+      try { await h.callService("input_text", "set_value", { entity_id: "input_text.fieldy_search", value: q.slice(0, 255) }); await h.callService("script", "fieldy_search_run"); HG.toast("Searching your talks…"); } catch (e) { HG.toast("Not saved: " + (e.message || e)); } });
+  }
+  onTap(k, yes) { if (k.startsWith("idea:") && this._ideas[+k.slice(5)]) Appr.queue([[this._ideas[+k.slice(5)], yes ? "yes" : "no"]]); }
+  onPop(k) {
+    const h = this._hass, call = (s, ok) => h.callService("script", s, {}).then(() => HG.toast(ok)).catch(e => HG.toast("Not saved: " + (e.message || e)));
+    if (k === "pz") { const until = Date.parse(String(ST(h, "input_datetime.fieldy_pause_until") || "").replace(" ", "T")); call("fieldy_pause_toggle", until > Date.now() ? "Listening again" : "Paused for 1 hour"); }
+    else if (k === "ck") call("fieldy_check_now", "Checking now…");
+  }
+  watch() { return ["sensor.lifeos_fieldylive", "sensor.lifeos_reports", "input_boolean.fieldy_live_enabled", "input_datetime.fieldy_pause_until"]; }
+  connectedCallback() { this._un = Appr.sub(() => this.touch()); }
+  disconnectedCallback() { if (this._un) this._un(); }
+  render() {
+    return this.renderV4();
+  }
+}
+
+/* ------------------------------------------------------------------ Money: hg-money (home), hg-bills, hg-spending. Real data: sensor.lifeos_money (+ .pay), read-only. */
+const $0 = n => "$" + Math.round(Math.abs(n)).toLocaleString("en-AU");
+const $2 = n => "$" + Math.abs(n).toLocaleString("en-AU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const MON = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const dLong = s => s ? wd(s) + " " + +s.slice(8, 10) + " " + MON[+s.slice(5, 7)] : "";
+const CATS = { "events-and-gigs": ["🎟️", "Events & gigs"], family: ["👨‍👩‍👧", "Family"], internet: ["🌐", "Internet"], utilities: ["💡", "Utilities"], "taxis-and-share-cars": ["🚕", "Taxis"],
+  "car-repayments": ["🚗", "Car repayments"], "rent-and-mortgage": ["🏠", "Rent"], "tv-and-music": ["📺", "TV & music"], "games-and-software": ["🎮", "Games & software"],
+  "restaurants-and-cafes": ["☕", "Cafes"], "life-admin": ["🗂️", "Life admin"], "mobile-phone": ["📱", "Mobile phone"], "public-transport": ["🚆", "Public transport"],
+  shopping: ["🛍️", "Shopping"], takeaway: ["🥡", "Takeaway"], "health-and-medical": ["🩺", "Health"], groceries: ["🛒", "Groceries"], fuel: ["⛽", "Fuel"],
+  "clothing-and-accessories": ["👕", "Clothing"], "hair-and-beauty": ["💇", "Hair & beauty"], "holidays-and-travel": ["✈️", "Holidays"], parking: ["🅿️", "Parking"],
+  "tobacco-and-vaping": ["🚬", "Tobacco & vaping"], "toll-roads": ["🛣️", "Tolls"] };
+const catOf = s => CATS[s] || ["🧾", cap(String(s || "other").replace(/-/g, " "))];
+const BILLIC = [[/spotify|music/i, "🎵", "#14532D"], [/zip|afterpay|visa|card/i, "💳", "#3B0764"], [/hbo|netflix|disney|prime|stan|binge/i, "📺", "#1E3A8A"], [/centrelink|ato|tax|council/i, "🏛️", "#7C2D12"],
+  [/rent|deft/i, "🏠", "#1E3550"], [/nissan|car|finance|\bfs\b/i, "🚗", "#3A2840"], [/westfund|health|medic/i, "🩺", "#1C3A44"], [/budget direct|insur/i, "🛡️", "#283058"],
+  [/telstra|optus|vodafone|mobile|internet/i, "📱", "#1E3550"], [/energy|power|electric|gas|water/i, "⚡", "#4A3B14"], [/union/i, "🤝", "#33244D"]];
+const billIc = n => BILLIC.find(b => b[0].test(n)) || [0, "🧾", "#1F2A45"];
+const cyc = k => ({ month: "monthly", fortnight: "fortnightly", week: "weekly", year: "yearly" }[k] || k || "");
+const billRow = b => { const [, e, bg] = billIc(b.n || ""); return `<div class="r"><span class="ic" style="background:${bg}" aria-hidden="true">${e}</span><div class="t">${esc(b.n)}<span class="s">${esc(dLong(b.d))}${b.kind ? " · " + cyc(b.kind) : ""}</span></div><span class="n o">${$2(b.v)}</span></div>`; };
+const NEWCSS = `.tls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.tl{border-radius:22px;padding:14px;background:var(--s1);display:flex;flex-direction:column;gap:2px;min-height:92px;justify-content:center;color:var(--tx)}
+  .tl .e{font-size:28px;line-height:1.1}.tl b{font-size:17px;font-weight:800}.tl .s{font-size:14px;font-weight:700;color:var(--tx2)}.tl .s.hot{color:#FCA5A5}.tl.wide{grid-column:1/-1;min-height:64px;flex-direction:row;align-items:center;gap:12px}
+  .tg2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.tg2 button{min-height:52px;border-radius:999px;background:var(--s3);font-size:17px;font-weight:800;color:var(--tx)}.tg2 button.on{background:var(--money);color:#0B1020}
+  .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.cal .dh{font-size:14px;font-weight:800;color:var(--tx2);text-align:center;padding:4px 0}
+  .cal button{min-height:52px;border-radius:14px;background:var(--s2);display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;padding:5px 0 4px;font-size:15px;font-weight:700;color:var(--tx)}
+  .cal button.out{background:transparent;opacity:.35}.cal button.today{box-shadow:inset 0 0 0 2px var(--now)}.cal button.sel{background:var(--s3);box-shadow:inset 0 0 0 2px var(--money)}
+  .cal .dots{display:flex;gap:3px;min-height:8px}.cal .dots i{width:8px;height:8px;border-radius:50%;display:block}.cal .pay{font-size:11px;font-weight:900;color:#86EFAC;line-height:1}
+  .mnav{display:flex;align-items:center;justify-content:space-between;gap:8px}.mnav button{min-width:52px;min-height:52px;border-radius:16px;background:var(--s3);font-size:24px;font-weight:800;color:var(--tx)}.mnav button:disabled{opacity:.3}.mnav b{font-size:20px;font-weight:800}
+  .lg{display:flex;gap:12px;flex-wrap:wrap;font-size:14px;font-weight:700;color:var(--tx2)}.lg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}`;
+const MCSS = `.wrap{display:flex;flex-direction:column;gap:12px}.c{border-radius:24px;padding:20px;background:var(--s1);display:flex;flex-direction:column;gap:4px}
+  h2{font-size:24px;font-weight:600}.hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}.hd a,.hd .m{font-size:15px;font-weight:800;color:var(--money)}
+  .s{font-size:14px;font-weight:600;color:var(--tx2)}.r{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--s3);min-height:56px}.r:last-child{border-bottom:0}
+  .ic{width:44px;height:44px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:22px;flex:none}.t{flex:1;min-width:0;display:flex;flex-direction:column;font-size:17px;font-weight:700}
+  .n{font-size:20px;font-weight:700}.chip{font-size:15px;font-weight:800;padding:8px 12px;border-radius:999px;background:var(--s3)}.chip.bad{background:rgba(248,113,113,.18);color:#FECACA}.chip.ok{background:rgba(74,222,128,.16);color:#86EFAC}
+  .b{display:flex;flex-direction:column;gap:6px}.bl{display:flex;justify-content:space-between;gap:8px;font-size:16px;font-weight:700}.bt{height:12px;border-radius:999px;background:var(--s3);overflow:hidden}.bt i{display:block;height:100%;border-radius:999px}${NEWCSS}`;
+const catBar = p => { const c = p > 100 ? "var(--bad)" : p >= 95 ? "var(--warn)" : p >= 60 ? "var(--money)" : "var(--ok)";
+  return p > 100 ? `<i style="width:100%;border-radius:0;background:linear-gradient(90deg,var(--money) ${(10000 / p).toFixed(0)}%,var(--bad) ${(10000 / p).toFixed(0)}%)"></i>` : `<i style="width:${Math.max(2, p)}%;background:${c}"></i>`; };
+
+const MONEY4CSS = `.s{font-size:12.5px;font-weight:600;color:var(--tx3)}
+.mini{display:inline-block;width:56px;height:8px;border-radius:999px;background:var(--s4);overflow:hidden;vertical-align:middle}.mini i{display:block;height:100%;border-radius:999px;background:var(--c,var(--money))}
+.rl .r .v{white-space:nowrap}
+.kpd{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.kpd .pill{min-height:52px;font:700 22px/1 var(--num);color:var(--tx)}
+.cg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:4px 0 10px}.cg .pill{justify-content:flex-start;text-align:left}.cg .pill.on{background:color-mix(in srgb,var(--money) 22%,transparent);border-color:var(--money);color:var(--tx)}
+.pxw .rl{border-top:0}.pxw+.pxw{border-top:1px solid var(--line)}
+.cal .d.sel{background:var(--s4);border-color:var(--money)}.cal .d .pd{font-size:12px;line-height:1}
+.mnav{display:flex;align-items:center;justify-content:space-between}.mnav b{font:700 18px/1 var(--num)}.mnav button{min-width:44px;min-height:44px;border-radius:12px;background:var(--ink);border:1px solid var(--line);font-size:22px;font-weight:800}.mnav button:disabled{opacity:.3}
+.lg{display:flex;gap:10px;flex-wrap:wrap;font-size:12.5px;font-weight:600;color:var(--tx3)}.lg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+.gf{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:16px;background:var(--ink);border:1px solid var(--money)}.gf input{min-height:48px;border-radius:12px;background:var(--s3);border:0;color:var(--tx);font:700 20px var(--num);padding:0 14px;width:100%}.gf .sv{min-height:48px;border-radius:999px;background:var(--money);color:#16121B;font-weight:800;font-size:16px}
+.fm .lab{font-size:12.5px;font-weight:700;color:var(--tx2);display:block;margin-bottom:4px}`;   // glass5 g3
+const three_money51 = t => { const bills = num(t.extra_bills != null ? t.extra_bills : t.extra), pay = t.extra_pay != null ? num(t.extra_pay) : null;
+  return (pay != null ? "3rd pay about " + $0(pay) + " · " : "") + "about " + $0(bills) + " more in fortnightly bills"; };   // money1 MON-32: the figure is the fortnightly bills, not extra income
+const billDays = (h, d) => /^\d{4}-\d\d-\d\d$/.test(d || "") ? Math.round((Date.parse(d + "T12:00:00Z") - Date.parse(ymd(new Date(), tzOf(h)) + "T12:00:00Z")) / 864e5) : 99;   // days from today (Sydney) to a bill's date
+const billSt = (h, b, late) => late ? "bad" : billDays(h, b.d) <= 3 ? "soon" : "off";   // hgbugs1: an unpaid bill that is not due yet is a plain grey dot; green means paid
+const billRow4 = (h, b, st, href, extra) => [billIc(b.n || "")[1], (b.n || "") + " " + (num(b.v) % 1 ? $2(num(b.v)) : $0(num(b.v))), dLong(b.d) + (b.kind ? " · " + cyc(b.kind) : "") + (extra || ""), v4dot(st), href || "", st, "money"];   // [icon, title, meta, right, href, colour, kind] for v4rows
+function bill14(h) {   // the next 14 days as one strip: a $ mark per bill (rows stack so no two marks overprint), 💸 on payday, the NOW line at the left. Same lists v3 shows: pay.come + the first "next pay" bills.
+  const P = (((h.states["sensor.lifeos_money"] || {}).attributes || {}).pay) || {}, seen = new Set(), marks = [];
+  for (const b of [...(P.come || []), ...((((P.ahead || [])[0]) || {}).big || [])]) { const k = b.n + "|" + b.d + "|" + num(b.v); if (seen.has(k)) continue; seen.add(k); const d = billDays(h, b.d); if (d >= 0 && d < 14) marks.push([d, $0(num(b.v)), b.n]); }   // hgbugs1: the amount is in the key, so two different bills with the same name and day both show
+  marks.sort((a, b) => a[0] - b[0]);
+  const x = d => Math.min(93, Math.max(7, (d + .5) / 14 * 100)), W = 320, rowEnd = [], rowOf = marks.map(m => { const c = x(m[0]) / 100 * W, w = m[1].length * 7.5 + 4, a = c - w / 2; let r = 0; while (rowEnd[r] != null && a < rowEnd[r] + 2) r++; rowEnd[r] = c + w / 2; return r; });   // hgbugs1: first row where this mark does not touch the last one placed on it
+  const rows = Math.max(2, rowEnd.length), pd = P.days_to_pay == null ? -1 : num(P.days_to_pay);
+  const say = marks.map(m => m[2] + " " + m[1] + (m[0] ? " in " + m[0] + " day" + (m[0] === 1 ? "" : "s") : " today")).join(", ") + (pd >= 0 && pd < 14 ? ". Payday in " + pd + " day" + (pd === 1 ? "" : "s") : "");
+  return `<div class="strip" style="height:${3 + rows * 19}px" role="img" aria-label="Bills in the next 14 days: ${esc(say || "none")}">${marks.map(([d, t], i) => `<span class="mk" style="left:${x(d).toFixed(1)}%;top:${3 + rowOf[i] * 19}px;font-size:12px;font-weight:700;color:var(--tx)">${esc(t)}</span>`).join("")}${pd >= 0 && pd < 14 ? `<span class="mk" style="left:${x(pd).toFixed(1)}%;top:${Math.round((rows * 19 - 16) / 2) + 3}px;font-size:16px" title="payday">💸</span>` : ""}<span class="nowl" style="left:1%"></span></div><div class="ticks"><span>today</span><span>7 days</span><span>14 days</span></div>`;
+}
+function lastMonth4(h) {   // the numbers of lastMonthCard() as v4 rows (same sensors: lifeos_lastmonth, lifeos_spend, lifeos_money)
+  const L = (h.states["sensor.lifeos_lastmonth"] || {}).attributes || {}, SP = (h.states["sensor.lifeos_spend"] || {}).attributes || {}, M = (h.states["sensor.lifeos_money"] || {}).attributes || {};
+  if (!L.month) return v4calm("Last month's summary isn't ready yet");
+  const idx = (SP.months || []).indexOf(L.month), hist = SP.hist || {};
+  const rows = (M.budgets || []).map(b => { const a = hist[b.category]; return { c: b.category, lim: num(b.limit), v: a && idx >= 0 && a[idx] != null ? num(a[idx]) : null }; })
+    .filter(r => r.v != null && (r.v > 0 || r.lim > 0)).sort((a, b) => (b.v - b.lim) - (a.v - a.lim));
+  const tot = num(L.spent, rows.reduce((a, r) => a + r.v, 0)), head = `<div class="lab">last month · ${esc(String(L.label || "").split(" ")[0] || "summary")} · ${$0(tot)} spent</div>`;
+  if (!rows.length) return head + v4rows((L.top || []).map(t => { const [e, n] = catOf(t.c); return [e, n, "", `<span class="v">${$0(num(t.v))}</span>`, "", "money", "money"]; }), h);
+  return head + v4rows(rows.slice(0, 9).map(r => { const over = r.v - r.lim, [e, n] = catOf(r.c);
+    return [e, n, $0(r.v) + " of " + $0(r.lim), `<span class="v">${over > 0 ? $0(over) + " over" : $0(-over) + " under"}</span>${v4dot(over > 0 ? "bad" : "ok")}`, "", over > 0 ? "bad" : "ok", "money"]; }), h);
+}
+class HgMoney extends HgEl {
+  watch() { return ["sensor.lifeos_money", "sensor.lifeos_finance"]; }
+  render() {
+    const h = this._hass, M = (h.states["sensor.lifeos_money"] || {}).attributes || {}, P = M.pay || {}, tz = tzOf(h), now = new Date(), c = this._c;
+    if (!M.pay) { this.shadowRoot.innerHTML = `<style>${TOK}.c{border-radius:24px;padding:24px;background:var(--s1);font-size:18px;font-weight:700}</style><section class="c">Money isn't loading yet. Pull down to refresh.</section>`; return; }
+    const FA = (h.states["sensor.lifeos_finance"] || {}).attributes || {}, od = FA.spend_acc && num(FA.spend_acc.bal) < 0 ? FA.spend_acc : null;
+    const bal = num(P.balance), buf = num(P.buffer, 0), before = num(P.before_pay), left = bal - before, under = buf - left, come = (P.come || []).slice().sort((a, b) => String(a.d).localeCompare(String(b.d)));
+    const daily = (M.daily || []).slice(-6), mx = Math.max(1, ...daily), tot = daily.reduce((a, b) => a + b, 0);
+    const days = daily.map((_, i) => { const d = new Date(+now - (daily.length - 1 - i) * 864e5); return i === daily.length - 1 ? "Today" : dow(d, tz); });
+    const peak = daily.indexOf(Math.max(...daily));
+    const bud = (M.budgets || []).slice(), over = bud.filter(b => b.pct > 100).sort((a, b) => b.pct - a.pct), rest = bud.filter(b => b.pct <= 100 && b.category !== "groceries").sort((a, b) => b.pct - a.pct);
+    const rows = [...over.slice(0, 2).map(b => ({ l: catOf(b.category).join(" "), p: b.pct, r: `<span style="color:#FCA5A5">⚠️ ${$0(b.spent - b.limit)} over</span>` })),
+      { l: "🛒 Everyday spending", p: num(P.everyday_pct), r: `<span style="color:var(--tx2)">${$0(P.everyday)} of ${$0(P.everyday_budget)}</span>` },
+      ...rest.filter(b => b.pct < 95).slice(0, 1).map(b => ({ l: catOf(b.category).join(" "), p: b.pct, r: `<span style="color:var(--tx2)">${$0(b.spent)} of ${$0(b.limit)}</span>` }))].slice(0, 4);
+    const cn = M.counts || {}, today = now.toLocaleDateString("en-AU", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: tz });
+    const tx = (M.recent || []).filter(t => t.date === today).slice(0, 4), pp = c.paths || {};
+    const icT = t => ({ groceries: "🛒", takeaway: "☕", "restaurants-and-cafes": "🍽️", family: "💕", shopping: "🛍️", fuel: "⛽" }[t.category] || catOf(t.category)[0]);
+    const nm = t => t.category === "family" && /^[A-Z][a-z]+$/.test(t.merchant || "") ? "To " + t.merchant : t.merchant;
+    this.shadowRoot.innerHTML = `<style>${TOK}${MCSS}
+      .kick{font-size:15px;font-weight:700;color:var(--money)}h1{font-size:40px;font-weight:700;line-height:1.05}
+      .hero{border-radius:32px;padding:22px 20px;background:linear-gradient(160deg,#3A3524 0%,var(--s1,#121A2E) 75%);border:1px solid #5C5230;display:flex;flex-direction:column;gap:12px;color:var(--tx)}
+      .hero .l{font-size:15px;font-weight:800;letter-spacing:.06em;color:var(--money)}.hero .big{font-size:64px;font-weight:700;line-height:1}.chips{display:flex;gap:8px;flex-wrap:wrap}
+      .ch{display:grid;grid-template-columns:repeat(${daily.length},minmax(0,1fr));gap:10px;align-items:end;height:150px;padding-top:10px}.ch div{display:flex;flex-direction:column;align-items:center;gap:6px;justify-content:flex-end;height:100%}
+      .ch b{font-size:14px;font-weight:700}.ch i{display:block;width:100%;border-radius:10px 10px 4px 4px;background:var(--money);min-height:4px}.dl{display:grid;grid-template-columns:repeat(${daily.length},minmax(0,1fr));gap:10px;text-align:center;font-size:14px;font-weight:700;color:var(--tx2)}
+      .tr{display:flex;align-items:center;gap:12px;padding:8px 0;min-height:48px}.tr .e{font-size:26px}.tr .t{font-size:17px}.tr .n{font-size:18px}
+      </style><div class="wrap"><header style="padding:4px 4px 8px;display:flex;flex-direction:column;gap:2px"><span class="kick">${esc((M.month || "").split(" ")[0])} · day ${esc(P.day)} of 14 this pay</span><h1 class="o">Money</h1></header>
+      <a class="hero" href="${esc(pp.bills || "")}" data-go="${esc(pp.bills || "")}"${od ? ' style="background:linear-gradient(160deg,#4A1F26 0%,var(--s1,#121A2E) 75%);border-color:var(--bad)"' : ""}><span class="l">IN THE BANK</span><span class="big o">${$0(bal)}</span>
+        ${od ? `<span style="font-size:16px;font-weight:800;color:var(--bad)">⛔ ${esc(od.n || "Spending")} is overdrawn · −${$2(-num(od.bal))} · move money in before payments bounce</span>` : ""}
+        <div class="chips"><span class="chip">💸 Payday ${esc(P.next_label)} · ${P.days_to_pay} day${P.days_to_pay === 1 ? "" : "s"}</span>${under > 0 ? `<span class="chip bad">⚠️ ${buf > 0 ? $0(under) + " under your " + $0(buf) + " buffer" : "short by " + $0(under)}</span>` : `<span class="chip ok">✅ ${buf > 0 ? $0(-under) + " above your " + $0(buf) + " buffer" : $0(-under) + " to spare"}</span>`}</div>
+        <span class="s" style="font-size:15px">${$0(before)} of bills come out first → ${left >= 0 ? "about " + $0(left) + " left" : "short by " + $0(-left)} till ${esc((P.next_label || "").split(" ")[0])}</span></a>
+      <section class="c"><div class="hd"><h2 class="o">Spent each day</h2><span class="m">${$0(tot)} · ${daily.length} days</span></div>
+        <div class="ch" role="img" aria-label="Spent each day: ${daily.map((v, i) => days[i] + " " + $0(v)).join(", ")}">${daily.map((v, i) => `<div><b style="${i === peak ? "color:var(--mango);font-weight:800" : i === daily.length - 1 && !v ? "color:var(--now);font-weight:800" : ""}">${$0(v)}</b><i style="height:${Math.round(v / mx * 100)}%;background:${i === peak ? "#FB923C" : i === daily.length - 1 && !v ? "var(--now)" : "var(--money)"}"></i></div>`).join("")}</div>
+        <div class="dl">${days.map((d, i) => `<span style="${i === daily.length - 1 ? "color:var(--now)" : ""}">${esc(d)}</span>`).join("")}</div></section>
+      <section class="c"><div class="hd"><h2 class="o">Coming out before payday</h2>${pp.bills ? `<a href="${esc(pp.bills)}" data-go="${esc(pp.bills)}">All ›</a>` : ""}</div>${come.length ? come.map(billRow).join("") : `<span class="s" style="font-size:16px">Nothing else comes out before payday ✅</span>`}</section>
+      <section class="c" style="gap:14px"><div class="hd" style="margin:0"><h2 class="o">Budgets</h2><span class="s" style="font-size:15px;font-weight:700">${cn.ok || 0} ✅ · ${cn.warning || 0} ⚠️ · ${cn.over || 0} over</span></div>
+        ${rows.map(r => `<div class="b"><div class="bl"><span>${esc(r.l)}</span>${r.r}</div><div class="bt">${catBar(r.p)}</div></div>`).join("")}
+        ${pp.spending ? `<a href="${esc(pp.spending)}" data-go="${esc(pp.spending)}" style="min-height:48px;display:flex;align-items:center;color:var(--money);font-weight:800;font-size:16px">All budgets ›</a>` : ""}</section>
+      <section class="c"><h2 class="o" style="margin-bottom:6px">Today</h2>${tx.length ? tx.map(t => `<div class="tr"><span class="e" aria-hidden="true">${icT(t)}</span><span class="t">${esc(nm(t))}</span><span class="n o">${t.amount < 0 ? "−" : "+"}${$2(t.amount)}</span></div>`).join("") : `<span class="s" style="font-size:16px">Nothing spent yet today.</span>`}</section>
+      ${moneyTiles(h, pp)}</div>`;
+    this.wireLinks();
+  }
+}
+
+class HgSpending extends HgEl {
+  renderV4() {   // glass5 g3: sensor.lifeos_money (pct, month_pct_elapsed, budgets, pay.three_pay) + lifeos_finance (to sort) + lifeos_lastmonth. Taps: a category opens its payments (as v3), ✏️ = the v3 budget edit sheet (Raef only: the kit strips it for Nusrat), "show all" and "last month" fold in place.
+    const h = this._hass, M = (h.states["sensor.lifeos_money"] || {}).attributes || {}, P = M.pay || {}, U = "/hg-money/";
+    if (!M.pay) return v4draw(this, `<div class="ringrow">${v4ring(null, "money", 92, "", "")}<div class="lab">Spending isn't loading yet.</div></div>`, "spending");
+    const pct = num(M.pct), el = num(M.month_pct_elapsed), cats = (M.budgets || []).slice().sort((a, b) => b.pct - a.pct), show = this._all ? cats : cats.slice(0, 7), ok = pct <= el, three = P.three_pay || [], u = unsortedOf(h).length;
+    const rows = show.map(b => { const [e, n] = catOf(b.category), p = num(b.pct), st = p > 100 ? "bad" : p >= 95 ? "soon" : "ok";
+      return [e, n, $0(num(b.spent)) + " of " + $0(num(b.limit)), `<span class="v">${p}%</span>${v4dot(st)}${edBtn("budget", b.category, n)}`, U + "payments?cat=" + encodeURIComponent(b.category), st, "money"]; });
+    const body = `<style>${MONEY4CSS}</style><div class="ringrow">${v4ring(M.pct == null ? null : Math.min(100, pct), ok ? "money" : "soon", 92, pct + "%", "of budget")}<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px"><div class="big">${$0(num(M.spent))}</div><span class="lab">of ${$0(num(M.budget))} budget</span><span class="lab">month gone ${Math.round(el)}%</span><div class="bar2" style="--c:var(--plan)"><i style="width:${Math.max(0, Math.min(100, el))}%"></i></div><div style="font-size:13px;font-weight:700;color:var(--${ok ? "ok" : "soon"})">${ok ? "✓ under pace" : "• ahead of pace"}</div></div></div>`
+      + `<div class="lab">by category · worst first · tap one to see its payments</div>` + (rows.length ? v4rows(rows, h) + (cats.length > 7 ? `<div class="more"><button type="button" class="pill" data-pop="all">${this._all ? "Show fewer" : "➕ Show all " + cats.length}</button></div>` : "") : v4calm("No budgets set"))
+      + `<div class="pills"><button type="button" class="pill" data-hgo="${U}payments">💳 <span class="n">${u}</span> to sort</button><button type="button" class="pill" data-pop="lm" aria-pressed="${!!this._lm}">📅 last month</button></div>`
+      + (this._lm ? lastMonth4(h) : "")
+      + (three.length ? v4rows([["🔮", "Extra pay months", "3-pay months: " + three.map(t => t.m).join(" and ") + " · " + three_money51(three[0]), "", "", "info", "money"]], h) : "");
+    v4draw(this, body, "spending");
+  }
+  onPop(k) { if (k === "all") this._all = !this._all; else if (k === "lm") this._lm = !this._lm; this.touch(); }
+  watch() { return ["sensor.lifeos_money", "sensor.lifeos_lastmonth", "sensor.lifeos_spend", "sensor.lifeos_finance"]; }
+  config() { this._all = false; }
+  render() {
+    const h = this._hass, M = (h.states["sensor.lifeos_money"] || {}).attributes || {}, P = M.pay || {};
+    return this.renderV4();   // Slice E4
+  }
+}
+
+/* ------------------------------------------------------------------ moneygauge 12/11 (Raef: "exactly like the Up bank gauge ... use all the bills incl. StepPay and Afterpay"); gauge3 13/11 (Raef: "this pay, next pay, following pay").
+ * THIS PAY (unpaid bills due before the next payday, late ones included), NEXT PAY (payday up to GAUGE51_CYCLE days after it) and FOLLOWING PAY (the GAUGE51_CYCLE days after that) against the shared bills account (2Up Essentials, lifeos_afford.essentials).
+ * Covered = min(balance, everything), THIS PAY filled first, then NEXT, then FOLLOWING. A bill past payday + 2 cycles leaves the gauge. Real data only: a missing balance, payday or bill list = "no word" (dashed gauge), never a guess.
+ * READ ONLY: nothing here sends, moves or asks for money; the Short line only tells. Spec: docs/projects/money-gauge-plan.md + gauge3-plan.md. Pure maths = gauge51Math (tested by hg_v51_gauge_test.mjs). */
+const r2g = n => Math.round(n * 100) / 100;
+const GAUGE51_CYCLE = 14;   // one pay cycle in days (a fortnight; lifeos_money.pay exposes no cycle length, lifeos_pay.py is fixed at 14)
+const G51PARTS = [["this", "This pay", "THIS PAY"], ["next", "Next pay", "NEXT PAY"], ["follow", "Following pay", "FOLLOWING PAY"]];
+function gauge51Math(bal, bills, payDays, cycle) {
+  const cy = cycle == null ? GAUGE51_CYCLE : Number(cycle);
+  if (bal == null || bal === "" || !isFinite(Number(bal)) || !Array.isArray(bills) || payDays == null || !isFinite(Number(payDays)) || !isFinite(cy) || cy <= 0) return { noWord: true };
+  const live = bills.filter(b => b && !b.paid && !b.hidden && isFinite(Number(b.v)) && Number(b.v) > 0 && isFinite(Number(b.days))), by = (a, b) => a.days - b.days || String(a.n).localeCompare(String(b.n));
+  const thisL = live.filter(b => b.days < payDays).sort(by), nextL = live.filter(b => b.days >= payDays && b.days < payDays + cy).sort(by), followL = live.filter(b => b.days >= payDays + cy && b.days < payDays + 2 * cy).sort(by);   // a bill exactly on payday is paid from the new pay = NEXT; day payDays+2*cycle is out
+  const sum = l => r2g(l.reduce((a, b) => a + Number(b.v), 0)), B = Number(bal), tot = [sum(thisL), sum(nextL), sum(followL)], total = r2g(tot[0] + tot[1] + tot[2]);
+  const covered = r2g(Math.max(0, Math.min(B, total))), cov = []; let left = covered; for (const t of tot) { const c = r2g(Math.min(left, t)); cov.push(c); left = r2g(left - c); }   // fill order: THIS, NEXT, FOLLOWING
+  const ok = i => cov[i] >= tot[i] - 0.005, firstShort = ok(0) ? ok(1) ? ok(2) ? -1 : 2 : 1 : 0, state = firstShort < 0 ? 4 : firstShort + 1, fr = i => tot[i] > 0 ? cov[i] / tot[i] : 1;
+  return { noWord: false, cycle: cy, thisL, nextL, followL, thisTot: tot[0], nextTot: tot[1], followTot: tot[2], total, bal: B, covered, thisCov: cov[0], nextCov: cov[1], followCov: cov[2], state, overdrawn: B < 0,
+    shortPart: firstShort < 0 ? null : ["this", "next", "follow"][firstShort], short: firstShort < 0 ? 0 : r2g(tot[firstShort] - cov[firstShort]), late: thisL.filter(b => b.late).length,
+    thisFrac: fr(0), nextFrac: fr(1), followFrac: fr(2) };
+}
+const gaugeKinds51 = ["bill", "afterpay", "fixed"];
+function gauge51Data(h) {   // the real numbers, or { noWord: true, why }. Balance: the shared 2Up Essentials account only (never Raef's own account).
+  const A = h.states["sensor.lifeos_afford"], a = live_money51(A) ? (A.attributes || {}) : null, bal = a && a.essentials != null && a.essentials !== "" && isFinite(Number(a.essentials)) ? Number(a.essentials) : null;
+  const P = AT(h, "sensor.lifeos_money", "pay") || null, cal = h.states["sensor.lifeos_billcal"], ev = live_money51(cal) && Array.isArray((cal.attributes || {}).events) ? cal.attributes.events : null;
+  const dOk = d => /^\d{4}-\d\d-\d\d$/.test(d || ""), payDays = P && dOk(P.next) ? billDays(h, P.next) : P && P.days_to_pay != null && isFinite(Number(P.days_to_pay)) ? Number(P.days_to_pay) : null;
+  const due = a && Array.isArray(a.due) ? a.due : null;   // THIS PAY = the afford sensor's own "bills before payday" list (late, not-confirmed StepPay, Afterpay part-paid remainders, Up regulars): its sum is due_total
+  if (bal == null) return { noWord: true, why: "balance" }; if (!due || !P || payDays == null) return { noWord: true, why: "payday" }; if (!ev) return { noWord: true, why: "bills" };
+  const fk = b => String(b.d) + "|" + String(b.n || "").toLowerCase(), flag = {}; for (const b of [...(P.bills_before_pay || []), ...(P.late || []), ...(P.unconfirmed || [])]) { const f = flag[fk(b)] = flag[fk(b)] || {}; if (b.late) f.late = true; if (b.unconfirmed) f.unc = true; }   // late / not-confirmed marks come from lifeos_money.pay
+  const nm = b => ({ n: String(b.n || ""), d: b.d, v: num(b.v), days: dOk(b.d) ? billDays(h, b.d) : NaN, late: !!(b.late || (flag[fk(b)] || {}).late), unc: !!(b.unconfirmed || (flag[fk(b)] || {}).unc), id: b.id != null && b.id !== "" ? String(b.id) : "", paid: !!b.paid, hidden: !!(b.hidden || b.hide) });
+  const list = [...due.filter(b => !dOk(b.d) || billDays(h, b.d) < payDays).map(nm), ...ev.filter(e => (!e.k || gaugeKinds51.includes(e.k)) && !e.paid && dOk(e.d) && billDays(h, e.d) >= payDays).map(nm)]
+    .filter((b, i, ar) => ar.findIndex(c => c.d === b.d && c.v === b.v && (c.id && b.id ? c.id === b.id : c.n.toLowerCase().replace(/\s+/g, " ").trim() === b.n.toLowerCase().replace(/\s+/g, " ").trim())) === i);   // never the same payment twice (glassfix3 G2: the bill's own id when both rows have one, else date + amount + the FULL name; the old first-6-letters key merged two different bills)
+  const m = gauge51Math(bal, list, payDays); if (m.noWord) return m;
+  return Object.assign(m, { payLabel: String(P.next_label || (dOk(P.next) ? dShort(P.next) : "")), payDays, regulars: Array.isArray(P.fixed) ? P.fixed.length : null });
+}
+function gauge51Lay(m, o) {   // the three arcs (sized by bill total, each with a minimum share; a part with nothing due is a thin hollow stub, never missing) and whether the curved labels fit
+  o = o || {}; const cx = 150, cy = 150, r = 100, w = 22, cap = w / 2, R = Math.PI / 180, dl = cap / r / R, vg = 3, lr = r + cap + 7, even = m.noWord || o.ex;
+  const tots = even ? [1, 1, 1] : [m.thisTot, m.nextTot, m.followTot], sm = tots[0] + tots[1] + tots[2], wt = tots.map(t => even ? 1 / 3 : t > 0 && sm > 0 ? Math.max(.17, t / sm) : .11), wsum = wt[0] + wt[1] + wt[2];
+  const vis = wt.map(x => x / wsum * (180 - 2 * vg)), segs = []; let a = 0;   // vis = the visible angle of each block (round caps included); a = running angle
+  vis.forEach(v => { segs.push([a + dl, a + v - dl, v]); a += v + vg; });
+  const fit = segs.map((sg, i) => sg[2] * R * lr * .9 >= G51PARTS[i][2].length * 9.8);   // a label is ~9.8 px a letter at 13 px bold with spacing; the arc must be longer than that (no text under 12 px, so no shrinking)
+  return { cx, cy, r, w, cap, R, dl, lr, segs, fit, labels: !!o.labels && fit[0] && fit[1] && fit[2] };
+}
+function gauge51Svg(m, o) {   // half-circle gauge: THIS PAY, NEXT PAY, FOLLOWING PAY left to right; hollow = not covered, solid = covered (Up's three states, now four); dashed = no word
+  o = o || {}; const L = gauge51Lay(m, o), { cx, cy, r, w, cap, R, lr, segs } = L, id = o.id || "g", pt = (a, q) => [cx - q * Math.cos(a * R), cy - q * Math.sin(a * R)];
+  const arc = (a0, a1, q) => { const A = pt(a0, q), B = pt(a1, q); return `M${A[0].toFixed(1)} ${A[1].toFixed(1)}A${q} ${q} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${B[0].toFixed(1)} ${B[1].toFixed(1)}`; };
+  const tc = m.noWord ? "var(--off,#8A90A0)" : m.state >= 2 ? "var(--ok,#4ADE80)" : m.late > 0 || m.thisCov <= 0 ? "var(--bad,#F87171)" : "var(--warn,#FBBF24)", okc = "var(--ok,#4ADE80)";
+  const track = (seg, dash) => { const d = arc(seg[0], seg[1], r); return dash ? `<path d="${d}" fill="none" stroke="var(--off,#8A90A0)" stroke-width="4" stroke-dasharray="2 9" stroke-linecap="round"/>`
+    : `<path d="${d}" fill="none" stroke="var(--g51line,#6B7385)" stroke-width="${w}" stroke-linecap="round"/><path d="${d}" fill="none" stroke="var(--g51bg,#1E2129)" stroke-width="${w - 4}" stroke-linecap="round"/>`; };
+  const fill = (seg, f, c) => { if (f <= 0.001) return ""; const e = seg[0] + (seg[1] - seg[0]) * Math.min(1, f); return `<path d="${arc(seg[0], Math.max(seg[0] + .01, e), r)}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" class="g51f"/>`; };
+  let g = segs.map(sg => track(sg, m.noWord)).join("");
+  if (!m.noWord) { const tt = [m.thisTot, m.nextTot, m.followTot], fr = [m.thisFrac, m.nextFrac, m.followFrac];
+    segs.forEach((sg, i) => { if (tt[i] > 0) g += fill(sg, fr[i], i === 0 ? tc : okc); });   // a part with nothing due stays a hollow stub
+    if (m.thisCov <= 0 && m.thisTot > 0) { const P0 = pt(segs[0][0], r); g += `<circle cx="${P0[0].toFixed(1)}" cy="${P0[1].toFixed(1)}" r="${cap}" fill="${tc}" class="g51f"/>`; } }   // not covered at all: a dot at the start, like Up
+  let lab = "";
+  if (L.labels) lab = segs.map((sg, i) => `<path id="${id}${i}" d="${arc(sg[0] - 2, sg[1] + 2, lr)}" fill="none"/><text class="g51lb"><textPath href="#${id}${i}" startOffset="50%" text-anchor="middle">${G51PARTS[i][2]}</textPath></text>`).join("");
+  const mid = o.ex ? "" : m.noWord ? `<text x="150" y="112" text-anchor="middle" class="g51n">no word</text><text x="150" y="138" text-anchor="middle" class="g51o">bills not reading</text>`
+    : `<text x="150" y="112" text-anchor="middle" class="g51n">${esc($0(m.thisCov))}</text><text x="150" y="138" text-anchor="middle" class="g51o">of ${esc($0(m.thisTot))}</text>`;   // centre = THIS PAY only
+  const say = o.say || (m.noWord ? "Bills gauge: no word yet" : "Bills gauge: this pay " + $0(m.thisCov) + " of " + $0(m.thisTot) + " covered. Next pay " + $0(m.nextTot) + ", following pay " + $0(m.followTot) + (m.state < 4 ? ". " + G51PARTS[m.state - 1][1] + " short " + $0(m.short) : ""));
+  return `<svg class="g51svg" viewBox="0 0 300 158" role="img" aria-label="${esc(say)}" preserveAspectRatio="xMidYMid meet">${g}${lab}${mid}</svg>`;
+}
+function gauge51Head(m) {   // the one colour-tagged line: names the first part that is not covered yet
+  if (m.noWord) return { dot: "🟡", t: "No word yet", s: "the bills aren't reading" };
+  if (m.state === 4) return { dot: "🟢", t: m.total > 0 ? "All bills covered" : "No bills to cover", s: m.total > 0 ? "this, next and following pay" : "" };
+  if (m.state === 2) return { dot: "🟢", t: "This pay is covered · 🟡 Next pay is short " + $0(m.short), s: "" };
+  if (m.state === 3) return { dot: "🟢", t: "This and next pay are covered · 🟡 Following pay is short " + $0(m.short), s: "" };
+  return { dot: m.late > 0 || m.covered <= 0 ? "🔴" : "🟡", t: "Short " + $0(m.short) + " this pay", s: m.overdrawn ? "the bills account is overdrawn" : m.late > 0 ? m.late + (m.late === 1 ? " bill" : " bills") + " late" : "" };
+}
+const G51CSS = `.h51.sc .pc .pv{width:32cqi;height:32cqi}.h51.sc .pc .ans{font-size:max(28px,min(38px,21cqi))}.h51.sc .pc .sub{-webkit-line-clamp:1}.h51.sc .c .ans{font-size:max(28px,min(30px,16cqi))}.h51.sc .c.pc .ans.w{font-size:max(28px,min(30px,16cqi))}   /* sbfix V1/V9: with the owl strip the six Money tiles are shorter, so their picture and numbers shrink instead of overlapping */
+.h51.sc{min-height:0}.h51.sc .grid{min-height:0}.h51.sc [data-c51="money-budgets"] .bars div:nth-child(n+2){display:none}   /* the Budgets card shows its two worst lines on Money home (the gauge takes the rest of the screen); the full list is one tap away */   /* noscroll 17/11: the gauge sits above the six cards and the whole Money home fits one screen (the cards share what is left); it never scrolls */
+.g51{margin:0 .6cqi 2cqi;border-radius:5cqi;padding:2.4cqi 3cqi;display:flex;align-items:center;gap:2.6cqi;color:#fff;--g51bg:#262B34;--g51line:#7B8294;background:#262B34;box-shadow:inset 0 1px 0 rgba(255,255,255,.2),inset 0 0 0 1px rgba(255,255,255,.06)}
+.g51g{flex:none;width:38cqi;min-height:44px;display:block;padding:0}.g51svg{display:block;width:100%;height:auto}.g51n{font:700 40px Lexend,system-ui,sans-serif;fill:#fff}.g51o{font:600 24px Lexend,system-ui,sans-serif;fill:#C4C9D2}.g51lb{font:700 14px Lexend,system-ui,sans-serif;letter-spacing:.08em;fill:#AAB0BB}
+.g51t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1cqi}.g51h{display:flex;align-items:flex-start;gap:1.5cqi;min-width:0}.g51h>div{flex:1;min-width:0;display:flex;flex-direction:column}
+.g51h b{font-size:max(14px,4.2cqi);font-weight:700;line-height:1.15;overflow-wrap:anywhere;text-wrap:balance}   /* sbfix V1: "Short $745 / this pay", never "pay" alone */.g51h small{font-size:max(12px,3.4cqi);color:#C4C9D2;line-height:1.2;overflow-wrap:anywhere}
+.g51q{flex:none;width:44px;height:44px;margin:-6px -8px -6px 0;border-radius:50%;font:700 18px Lexend,system-ui,sans-serif;color:#DDE1E8;display:grid;place-items:center}
+.g51r{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 3cqi;border-radius:999px;background:rgba(255,255,255,.08);font-size:max(13px,3.6cqi);font-weight:600;color:#fff;text-align:left;min-width:0}
+.g51r span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.g51r b{flex:none;font-variant-numeric:tabular-nums}.g51r img.om{width:1.15em;height:1.15em;vertical-align:-.2em}`;
+function gauge51Home(h) {
+  const m = safe51(() => gauge51Data(h), { noWord: true }), hd = gauge51Head(m), tp = m.noWord ? "—" : $0(m.thisTot), rg = !m.noWord && m.regulars != null ? String(m.regulars) : "—";
+  return `<section class="g51" aria-label="Bills gauge"><button type="button" class="g51g" data-g51="open" aria-label="Open the bills gauge page">${gauge51Svg(m, { id: "gh" })}</button>
+    <div class="g51t"><div class="g51h"><div><b>${om51(hd.dot + " " + hd.t)}</b>${hd.s ? `<small>${om51(hd.s)}</small>` : ""}</div><button type="button" class="g51q" data-g51="how" aria-label="How the gauge works">?</button></div>
+    <button type="button" class="g51r" data-g51="open"><span>${om51("💸 This pay")}</span><b>${esc(tp)}</b></button><button type="button" class="g51r" data-g51="open"><span>${om51("🔁 Regulars")}</span><b>${esc(rg)}</b></button></div></section>`;
+}
+const GHOW51 = [[1, "This pay isn't covered yet", "Some bills could come up short before payday. Money put into the bills account covers them first."],
+  [2, "This pay is covered, next pay isn't yet", "The bills account fills this pay first, then next pay. Next pay's bills still need money set aside."],
+  [3, "This and next pay are covered", "Only the pay after that is still short. A bit set aside each pay keeps it from spiking."],
+  [4, "All three pays are covered", "This pay, next pay and the following pay all have their money. Nothing is due that the account can't pay."]];
+const gHowEx51 = n => { const f = [[.5, 0, 0], [1, .5, 0], [1, 1, .5], [1, 1, 1]][n - 1]; return { noWord: false, state: n, thisTot: 1, nextTot: 1, followTot: 1, total: 3, thisFrac: f[0], nextFrac: f[1], followFrac: f[2], late: 0, thisCov: f[0], nextCov: f[1], followCov: f[2], covered: 0, short: 0 }; };
+const G51PAGE_CSS = `.g51p{padding:4px 8px 0}.g51p .g51svg{max-width:340px;margin:0 auto}.g51n{font:700 40px Lexend,system-ui,sans-serif;fill:var(--tx,#fff)}.g51o{font:600 22px Lexend,system-ui,sans-serif;fill:var(--tx2,#C4C9D2)}.g51lb{font:700 13px Lexend,system-ui,sans-serif;letter-spacing:.08em;fill:var(--tx3,#AAB0BB)}.g51svg{--g51bg:var(--s1,#121A2E);--g51line:var(--tx3,#8A90A0)}
+.g51hd{display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center;padding:2px 0 6px}.g51hd b{font:700 20px/1.2 var(--num,Lexend,system-ui)}.g51hd span{font-size:15px;color:var(--tx2)}
+.g51sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.g51sum div{border-radius:14px;background:var(--s2,#18223A);padding:8px 10px;display:flex;flex-direction:column;min-width:0}.g51sum small{font-size:12.5px;color:var(--tx3)}.g51sum b{font:700 18px var(--num,Lexend,system-ui)}
+.g51cards{display:flex;flex-direction:column;gap:10px}.g51cards::-webkit-scrollbar{display:none}
+.g51card{flex:none;width:100%;box-sizing:border-box;border-radius:20px;border:1px solid var(--line);background:var(--s2,#18223A);padding:14px;display:flex;flex-direction:column;gap:6px;text-align:center;align-items:center}
+.g51card b{font:700 19px/1.25 var(--num,Lexend,system-ui)}.g51card span{font-size:15px;line-height:1.4;color:var(--tx2)}.g51ex{width:100%;max-width:260px}.g51ex .g51svg{width:100%}
+.g51bal{display:flex;justify-content:space-between;align-items:baseline;padding:4px 4px 6px;font-size:14px;color:var(--tx2)}.g51bal b{font:700 16px var(--num,Lexend,system-ui);color:var(--tx)}.g51sum small{display:flex;align-items:center;gap:6px}.g51dot{flex:none;width:12px;height:12px;border-radius:50%;box-sizing:border-box;border:2px solid var(--tx3,#8A90A0)}.g51dot.on{border-color:transparent}
+.g51dots{display:flex;justify-content:center;gap:8px;padding:6px 0}.g51dots i{width:8px;height:8px;border-radius:50%;background:var(--s4,#44354A)}.g51dots i.on{background:var(--tx,#fff)}`;
+const gaugeBase51 = () => "";   // gaugefix 12/11: the gauge page is always drawn by v4draw, whose base CSS (V4CSS) is empty on the v3 look; the page came out unstyled there and its Show-all button measured 123x22 (deploy gate burn-d2 stopped on it). On v3 the gauge carries the v4 base itself.
+class HgGauge extends HgEl {
+  watch() { return ["sensor.lifeos_afford", "sensor.lifeos_money", "sensor.lifeos_billcal"]; }
+  config() { this._all = false; }
+  onPop(k) { if (k === "all") { this._all = !this._all; this.touch(); } }
+  how() { try { return new URLSearchParams(location.search).get("how") === "1"; } catch (e) { return false; } }
+  render() {
+    const h = this._hass, m = safe51(() => gauge51Data(h), { noWord: true }), hd = gauge51Head(m), U = "/hg-money/";
+    const st = b => b.late ? ["bad", " · late"] : b.unc ? ["soon", " · not confirmed"] : b.days < 0 ? ["soon", " · not posted yet"] : ["off", ""];
+    const row = b => { const [c, x] = st(b); return billRow4(h, b, c, "", x); };
+    const how = `<div class="lab" id="how">how the gauge works</div><div class="g51cards" data-g51cards>${GHOW51.map(([n, t, s]) => `<div class="g51card"><div class="g51ex">${gauge51Svg(gHowEx51(n), { id: "gx" + n, labels: true, ex: true, say: "Example gauge, state " + n })}</div><b>${esc(t)}</b><span>${esc(s)}</span></div>`).join("")}</div>
+      <div class="g51dots" aria-hidden="true">${GHOW51.map((_, i) => `<i${i === 0 ? ' class="on"' : ""}></i>`).join("")}</div><div class="note">Just an example. The gauge above shows your real bills and balance.</div>`;
+    let body = `<style>${gaugeBase51()}${MONEY4CSS}${G51PAGE_CSS}</style><div class="g51p">${gauge51Svg(m, { id: "gp", labels: true })}</div>
+      <div class="g51hd"><b>${om51(hd.dot + " " + hd.t)}</b>${hd.s ? `<span>${om51(hd.s)}</span>` : ""}</div>`;
+    if (m.noWord) body += v4calm("No word: the bills account balance or the bill list isn't reading right now. Nothing is guessed.");
+    else {
+      const lay = gauge51Lay(m, { labels: true }), tt = [m.thisTot, m.nextTot, m.followTot], cv = [m.thisCov, m.nextCov, m.followCov];
+      const dotcol = i => i === 0 ? (m.state >= 2 ? "var(--ok,#4ADE80)" : m.late > 0 || m.thisCov <= 0 ? "var(--bad,#F87171)" : "var(--warn,#FBBF24)") : "var(--ok,#4ADE80)";
+      const box = i => `<div><small>${lay.labels ? "" : `<i class="g51dot${tt[i] > 0 && cv[i] > 0 ? " on" : ""}" style="${tt[i] > 0 && cv[i] > 0 ? "background:" + dotcol(i) : ""}"></i>`}${G51PARTS[i][1]}</small><b>${$0(tt[i])}</b></div>`;
+      const lim = this._all ? 9999 : 8, big = m.thisL.length > 8 || m.nextL.length > 8 || m.followL.length > 8, sh = k => m.shortPart === k && m.short > 0 ? " · short " + $0(m.short) : "";
+      const grp = (l, k) => l.length ? v4rows(l.slice(0, lim).map(row), h) : v4calm(k);
+      body += `<div class="g51bal"><span>Bills account</span><b>${$0(m.bal)}</b></div><div class="g51sum">${box(0)}${box(1)}${box(2)}</div>`
+        + `<div class="lab">this pay · due before ${esc(m.payLabel || "payday")} · ${$0(m.thisTot)}${sh("this")}</div>` + grp(m.thisL, "Nothing due before payday")
+        + `<div class="lab">next pay · the ${m.cycle} days from payday · ${$0(m.nextTot)}${sh("next")}</div>` + grp(m.nextL, "Nothing due in next pay")
+        + `<div class="lab">following pay · the ${m.cycle} days after that · ${$0(m.followTot)}${sh("follow")}</div>` + grp(m.followL, "Nothing due in following pay")
+        + (big ? `<div class="more"><button type="button" class="pill" data-pop="all">${this._all ? "Show fewer" : "➕ Show all bills"}</button></div>` : "")
+        + `<div class="note">All unpaid bills count: Up regulars, Afterpay, StepPay (a "not confirmed" StepPay bill still counts) and found bills. Money is never moved from here.</div>`;
+    }
+    body = this.how() ? how + body : body + how;
+    v4draw(this, body, "gauge", U + "money");
+    const cs = this.shadowRoot.querySelector("[data-g51cards]"); if (cs) { const ds = [...this.shadowRoot.querySelectorAll(".g51dots i")]; cs.addEventListener("scroll", () => { const i = Math.round(cs.scrollLeft / Math.max(1, cs.clientWidth * .9)); ds.forEach((d, k) => d.classList.toggle("on", k === i)); }, { passive: true }); }
+  }
+}
+
+/* ------------------------------------------------------------------ Family: hg-family (home), hg-girl (Aleenah / Raniyah), hg-rewards, hg-people. */
+const KC = { aleenah: { name: "Aleenah", ini: "A", hex: "#C084FC", card: "linear-gradient(170deg,#33244D 0%,var(--s1,#121A2E) 90%)", bd: "#5B3F87", hero: "linear-gradient(160deg,#4C1D95,#33244D 55%,var(--s1,#121A2E))" },
+  raniyah: { name: "Raniyah", ini: "R", hex: "#FDBA74", card: "linear-gradient(170deg,#3D2E22 0%,var(--s1,#121A2E) 90%)", bd: "#7A5634", hero: "linear-gradient(160deg,#9A3412,#3D2E22 55%,var(--s1,#121A2E))" } };
+const RITEM = { teeth: ["🦷", "Teeth"], dressed: ["👕", "Dressed"], bed: ["🛏️", "Bed made"], bag: ["🎒", "Bag packed"], lunch: ["🥪", "Lunch"], uniform: ["👔", "Uniform on"], homework: ["📒", "Homework"], pyjamas: ["🌙", "Pyjamas"], bath: ["🛁", "Bath"] };
+const RW = [[/treat|dessert|ice/i, "🍦", "Treat"], [/dinner/i, "🍽️", "Pick dinner"], [/late/i, "🌙", "15 min late"], [/screen/i, "📱", "30 min screen"], [/outing/i, "🎡", "Family outing"], [/big toy/i, "🎁", "Big toy"], [/toy|book/i, "🧸", "Small toy"]];
+const rw = t => RW.find(r => r[0].test(t)) || [0, "🎁", t];
+const tokOf = (h, kid) => num((((AT(h, "sensor.lifeos_girls", "kids") || {})[kid]) || {}).tokens, 0);
+const rewardsOf = h => (AT(h, "sensor.lifeos_girls", "rewards") || []).slice().sort((a, b) => a.cost - b.cost);
+const hourOf = (h, d = new Date()) => +d.toLocaleTimeString("en-GB", { hour: "2-digit", hour12: false, timeZone: tzOf(h) }).slice(0, 2);
+/* ---- Slice E3 (20/10, Tess; Raef 19/10 21:40): the steps come from input_text.routine_items_<kid>_<morning|bedtime> = {"i":["teeth","s:bag",...],"x":{"fruit":["🍎","Eat fruit"]}}
+   ("s:" = school days only; x = emoji + label for steps that are not built in). Blank or bad JSON = today's defaults. The morning/bedtime switch is input_datetime.routine_switch_time. */
+const RDEF = { morning: ["teeth", "dressed", "bed", "s:bag", "s:lunch", "s:uniform", "s:homework"], bedtime: ["pyjamas", "bath", "teeth"] };
+const RDESC = { teeth: "brush for 2 minutes", dressed: "clothes on, hair brushed", bed: "make your bed", bag: "school bag packed by the door", lunch: "lunchbox in the bag", uniform: "uniform on", homework: "reading and homework done", pyjamas: "pyjamas on", bath: "wash and dry off" };
+function rCfg(h, kid, R) {
+  let o = null; try { o = JSON.parse(ST(h, "input_text.routine_items_" + kid + "_" + R)); } catch (e) { /* defaults */ }
+  const i = o && Array.isArray(o.i) && o.i.length ? o.i.map(String) : RDEF[R], x = o && o.x && typeof o.x === "object" && !Array.isArray(o.x) ? o.x : {};
+  return { i, x, custom: !!(o && Array.isArray(o.i) && o.i.length) };
+}
+function routineSwitch(h) { const a = (h.states["input_datetime.routine_switch_time"] || {}).attributes || {}; return (a.hour != null ? +a.hour : 13) * 60 + (a.minute != null ? +a.minute : 0); }
+function routineOf(h, kid) {   // morning before the switch time (13:00 unless changed), bedtime after. Ticks are stored as "YYYY-MM-DD|tick,tick|done|taken" in input_text.routine_<kid>_<routine>
+  const tz = tzOf(h), now = new Date(), mins = hourOf(h, now) * 60 + (+now.toLocaleTimeString("en-GB", { minute: "2-digit", timeZone: tz }) || 0), R = mins < routineSwitch(h) ? "morning" : "bedtime";
+  const p = String(ST(h, "input_text.routine_" + kid + "_" + R) || "").split("|"), same = p[0] === ymd(now, tz), school = ST(h, "input_boolean.school_day") === "on", cfg = rCfg(h, kid, R);
+  const items = []; for (const k of cfg.i) { if (k.startsWith("s:")) { if (school) items.push(k.slice(2)); } else items.push(k); }
+  for (const k of Object.keys(cfg.x)) if (!RITEM[k] || cfg.x[k]) { const v = cfg.x[k]; if (Array.isArray(v) && v[1]) RITEM[k] = [v[0] || "⭐", String(v[1])]; }
+  for (const k of items) if (!RITEM[k]) RITEM[k] = ["⭐", k];
+  const ticks = same ? (p[1] || "").split(",").filter(Boolean) : [];
+  return { R, items, ticks, st: same ? (p[2] || "") : "", n: items.filter(i => ticks.includes(i)).length };
+}
+const routineWord = h => "at " + t12(routineSwitch(h));
+function routineEdit(h, startKid) {   // parents only: a sheet on document.body (the pages re-render often, a sheet inside them would vanish)
+  if (!isParent(h)) { HG.toast("Only Mum or Dad can change the steps"); return; }
+  let host = document.getElementById("hg-re"); if (host) host.remove(); host = document.createElement("div"); host.id = "hg-re"; document.body.appendChild(host);
+  const st = { kid: startKid || "aleenah", R: routineOf(h, "aleenah").R, sw: null, err: "", draft: {} };
+  const key = () => st.kid + "_" + st.R, get = () => { if (!st.draft[key()]) { const c = rCfg(h, st.kid, st.R); st.draft[key()] = { i: c.i.slice(), x: JSON.parse(JSON.stringify(c.x)) }; } return st.draft[key()]; };
+  const info = (d, k) => (d.x[k] && d.x[k][1]) ? [d.x[k][0] || "⭐", d.x[k][1]] : RITEM[k] || ["⭐", k];
+  const mins = routineSwitch(h), hhmm = pad(Math.floor(mins / 60)) + ":" + pad(mins % 60); if (st.sw == null) st.sw = hhmm;
+  const close = () => { HG.fpClose("routine-steps"); host.remove(); };
+  const paint = () => {
+    const d = get(), K = KC[st.kid], btn = "min-height:44px;min-width:44px;border-radius:999px;background:var(--hg-g-s3,#372B3B);color:var(--hg-g-text,#FBF4EC);font-size:16px;font-weight:800";
+    const rows = d.i.map((k0, ix) => { const sc = k0.startsWith("s:"), k = sc ? k0.slice(2) : k0, inf = info(d, k);
+      return `<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--hg-g-line,#443545)"><span style="font-size:26px" aria-hidden="true">${esc(inf[0])}</span><div style="flex:1;min-width:0;display:flex;flex-direction:column"><b style="font-size:16px">${esc(inf[1])}</b><span style="font-size:14px;color:var(--hg-g-tx2,#D9C9C0)">${esc(RDESC[k] || "your own step")}${sc ? " · school days only" : ""}</span></div>
+        <button type="button" style="${btn}" data-up="${ix}" aria-label="Move up" ${ix === 0 ? "disabled" : ""}>▲</button><button type="button" style="${btn}" data-dn="${ix}" aria-label="Move down" ${ix === d.i.length - 1 ? "disabled" : ""}>▼</button>
+        <button type="button" style="${btn}" data-sc="${ix}" aria-label="School days only" aria-pressed="${sc}">🏫</button><button type="button" style="${btn}" data-rn="${ix}" aria-label="Rename">✏️</button><button type="button" style="${btn}" data-rm="${ix}" aria-label="Remove">✕</button></div>`; }).join("");
+    host.innerHTML = `<div id="rb" style="position:fixed;inset:0;z-index:96;background:var(--hg-g-s1,#221B24);display:flex;flex-direction:column;font-family:Manrope,system-ui,sans-serif"><div role="dialog" aria-modal="true" aria-label="Routine steps" style="width:100%;flex:1;min-height:0;max-height:none;overflow:hidden;box-sizing:border-box;background:var(--hg-g-s1,#221B24);color:var(--hg-g-text,#FBF4EC);padding:calc(14px + env(safe-area-inset-top)) 18px calc(8px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px">
+      <div data-hd style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0;font-size:22px;font-weight:700">✏️ Routine steps</h3><button type="button" id="x" style="${btn}" aria-label="Close">✕</button></div>
+      <div style="display:flex;gap:8px">${Object.keys(KC).map(k => `<button type="button" data-kid="${k}" style="${btn};flex:1;${k === st.kid ? "background:" + KC[k].hex + ";color:#0B1020" : ""}">${KC[k].name}</button>`).join("")}</div>
+      <div style="display:flex;gap:8px">${[["morning", "☀️ Morning"], ["bedtime", "🌙 Bedtime"]].map(([r, l]) => `<button type="button" data-r="${r}" style="${btn};flex:1;${r === st.R ? "background:var(--hg-g-info,#60A5FA);color:#0B1020" : ""}">${l}</button>`).join("")}</div>
+      <div>${rows || `<span style="color:var(--hg-g-tx2)">No steps yet – add one below.</span>`}</div>
+      <div style="display:flex;gap:8px"><input id="ne" maxlength="2" placeholder="🙂" aria-label="Emoji" style="width:64px;min-height:52px;border-radius:16px;border:1px solid var(--hg-g-line,#443545);background:var(--hg-g-s3,#372B3B);color:inherit;font-size:22px;text-align:center"><input id="nt" maxlength="24" placeholder="New step, e.g. Fruit" aria-label="New step" style="flex:1;min-width:0;min-height:52px;border-radius:16px;border:1px solid var(--hg-g-line,#443545);background:var(--hg-g-s3,#372B3B);color:inherit;font:700 17px Manrope,system-ui,sans-serif;padding:0 14px"><button type="button" id="ad" style="${btn};background:${K.hex};color:#0B1020">Add</button></div>
+      <label style="display:flex;align-items:center;gap:10px;font-weight:700">🕐 Morning changes to bedtime at <input id="sw" type="time" value="${esc(st.sw)}" style="min-height:48px;border-radius:14px;border:1px solid var(--hg-g-line,#443545);background:var(--hg-g-s3,#372B3B);color:inherit;font:700 17px Manrope,system-ui,sans-serif;padding:0 10px"></label>
+      <div id="er" role="alert" style="color:#FCA5A5;font-weight:700;min-height:20px">${esc(st.err)}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="df" style="${btn};flex:1 1 140px">Back to the usual</button><button type="button" id="sv" style="${btn};flex:2 1 180px;background:var(--hg-g-info,#60A5FA);color:#0B1020;min-height:52px">Save ${esc(K.name)}'s ${st.R}</button></div></div></div>`;
+    HG.fp(host.querySelector("[role=dialog]"), "routine-steps", { keep: "[data-hd]" });   // noscroll 17/11: full-screen, paged
+    const q = s2 => host.querySelector(s2), all = s2 => host.querySelectorAll(s2), re = () => { st.err = ""; paint(); };
+    q("#x").onclick = close; q("#rb").onclick = e => { if (e.target.id === "rb") close(); };
+    all("[data-kid]").forEach(b => b.onclick = () => { st.kid = b.dataset.kid; re(); }); all("[data-r]").forEach(b => b.onclick = () => { st.R = b.dataset.r; re(); });
+    all("[data-up]").forEach(b => b.onclick = () => { const i = +b.dataset.up; [d.i[i - 1], d.i[i]] = [d.i[i], d.i[i - 1]]; re(); });
+    all("[data-dn]").forEach(b => b.onclick = () => { const i = +b.dataset.dn; [d.i[i + 1], d.i[i]] = [d.i[i], d.i[i + 1]]; re(); });
+    all("[data-sc]").forEach(b => b.onclick = () => { const i = +b.dataset.sc, k = d.i[i]; d.i[i] = k.startsWith("s:") ? k.slice(2) : "s:" + k; re(); });
+    all("[data-rm]").forEach(b => b.onclick = () => { d.i.splice(+b.dataset.rm, 1); re(); });
+    all("[data-rn]").forEach(b => b.onclick = () => { const i = +b.dataset.rn, k0 = d.i[i], sc = k0.startsWith("s:"), k = sc ? k0.slice(2) : k0, inf = info(d, k), nm = (window.prompt("New name for this step", inf[1]) || "").trim().slice(0, 24); if (!nm) return;
+      const nk = (k.replace(/\d+$/, "") + Date.now().toString(36).slice(-3)).slice(0, 14); d.x[nk] = [inf[0], nm]; d.i[i] = (sc ? "s:" : "") + nk; if (d.x[k] && !d.i.some(z => z.replace(/^s:/, "") === k)) delete d.x[k]; re(); });
+    q("#ad").onclick = () => { const t = q("#nt").value.trim().slice(0, 24); if (!t) { st.err = "Type the step's name first."; paint(); return; } const em = q("#ne").value.trim() || "⭐", k = (t.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 10) || "step") + Date.now().toString(36).slice(-3); d.x[k] = [em, t]; d.i.push(k); re(); };
+    q("#df").onclick = () => { st.draft[key()] = { i: RDEF[st.R].slice(), x: {} }; re(); };
+    q("#sv").onclick = async () => {
+      const used = {}; for (const k0 of d.i) { const k = k0.replace(/^s:/, ""); if (d.x[k]) used[k] = d.x[k]; }
+      const json = JSON.stringify({ i: d.i, x: used }); if (!d.i.length) { st.err = "Keep at least one step."; paint(); return; }
+      if (json.length > 255) { st.err = "The list is full (" + json.length + " of 255). Remove a step or use shorter names."; paint(); return; }
+      const sw = q("#sw").value || st.sw; st.sw = sw;
+      try { await h.callService("input_text", "set_value", { entity_id: "input_text.routine_items_" + key(), value: json }); if (sw !== hhmm && /^\d\d:\d\d$/.test(sw)) await h.callService("input_datetime", "set_datetime", { entity_id: "input_datetime.routine_switch_time", time: sw + ":00" });
+        HG.toast("Saved: " + K.name + "'s " + st.R + " steps"); close(); } catch (e) { st.err = "Not saved: " + (e.message || e); paint(); }
+    };
+  };
+  paint();
+}
+
+const FWATCH = ["sensor.lifeos_schoolweek", "sensor.lifeos_girls", "sensor.lifeos_kids", "sensor.lifeos_chores", "sensor.lifeos_weather", "sensor.lifeos_mealplan", "input_boolean.school_day", "input_boolean.school_holidays",
+  "input_text.routine_aleenah_morning", "input_text.routine_aleenah_bedtime", "input_text.routine_raniyah_morning", "input_text.routine_raniyah_bedtime", "input_text.routine_items_aleenah_morning", "input_text.routine_items_aleenah_bedtime", "input_text.routine_items_raniyah_morning", "input_text.routine_
