@@ -1,0 +1,621 @@
+B}#evs .bt.dg{background:var(--bad);color:#16121B}
+#evs .rw{display:flex;flex-wrap:wrap;gap:8px}#evs .rw .bt{flex:1 1 130px}`;   // glass5 g2a: the v3 form (#form) and event sheet (#evs) rules, scoped
+
+const PAGES4CSS = `.rt{display:block;width:100%;text-align:left;min-height:44px;color:inherit}.rl .rt .t{padding:4px 0}
+.add{display:flex;align-items:center;gap:8px;min-height:52px;padding:0 6px 0 16px;border-radius:999px;background:var(--s3)}.add input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--tx);font:600 17px Manrope,system-ui,sans-serif}
+.add button{width:48px;height:48px;border-radius:999px;font-size:22px;background:var(--s4);flex:none}.add button.go{background:var(--plan);color:#16121B;font-weight:900}
+.cp{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.cp button{min-height:44px;padding:0 14px;border-radius:999px;background:var(--s3);color:var(--tx);font-size:15px;font-weight:800;display:inline-flex;align-items:center;gap:6px}.cp button.on{background:var(--plan);color:#16121B}
+.cp input{min-height:44px;border-radius:999px;border:0;background:var(--s3);color:var(--tx);padding:0 12px;font:700 15px Manrope,system-ui,sans-serif}.cp .sep{font-size:14px;font-weight:700;color:var(--tx2)}
+.lcs{display:flex;flex-wrap:wrap;gap:6px}.lc{min-height:44px;padding:0 12px;border-radius:999px;background:var(--s3);font-size:14px;font-weight:800;color:var(--plan)}
+.m .od{color:var(--bad);font-weight:800}.m .td{color:var(--plan);font-weight:800}
+.ov{position:fixed;inset:0;z-index:20;background:var(--s1);display:flex;flex-direction:column}.ov .sh{width:100%;max-width:none;flex:1;min-height:0;max-height:none;overflow:hidden;border-radius:0;background:var(--s1);padding:calc(12px + env(safe-area-inset-top)) 18px calc(8px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;box-sizing:border-box}
+.ov .hd{display:flex;justify-content:space-between;align-items:center}.ov h2{margin:0;font-size:22px;font-weight:600}.ov .x{width:48px;height:48px;border-radius:999px;background:var(--s3);font-size:18px}.ov .lab{font-size:14px;font-weight:800;color:var(--tx2);margin-top:4px}
+.ov .fi{min-height:48px;border-radius:14px;border:0;background:var(--s3);color:var(--tx);padding:0 14px;font:600 16px Manrope,system-ui,sans-serif;width:100%}.ov .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ov .seg{display:flex;gap:8px;flex-wrap:wrap}.ov .seg button{flex:1;min-height:48px;border-radius:999px;background:var(--s3);color:var(--tx);font-size:15px;font-weight:800;padding:0 10px}.ov .seg button.on{background:var(--plan);color:#16121B}
+.ov .acts{display:flex;gap:10px;margin-top:8px}.ov .acts button{flex:1;min-height:56px;border-radius:999px;font-size:17px;font-weight:800}.ov .save{background:var(--plan);color:#16121B}.ov .del{background:var(--s3);color:var(--bad)}
+.sr{display:flex;align-items:center;gap:8px;min-height:52px;padding:0 6px 0 16px;border-radius:999px;background:var(--s3)}.sr input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--tx);font:600 16px Manrope,system-ui,sans-serif}.sr button{min-height:44px;padding:0 16px;border-radius:999px;background:var(--plan);color:#16121B;font-weight:800}`;
+const BOARD4CSS = `.chip{min-height:44px;background:var(--ink);color:var(--tx2)}.chip.on{background:var(--plan);color:#16121B}
+.n{background:var(--ink);border-radius:18px;padding:12px 14px}.n.r{background:var(--ink);border-left:4px solid var(--now)}.n.u{background:var(--ink);border-left:4px solid var(--me)}
+.n.nw.r,.n.nw.u{box-shadow:none;outline:1px solid var(--line2)}.body{font-size:16px;font-weight:600}
+.re{min-height:44px;min-width:44px;justify-content:center;background:var(--s3)}.n{padding:8px 12px;gap:4px}.n .top{font-size:13px}.foot{gap:4px}.rpl{padding:6px 10px}.bz{padding:4px 10px}.re.me{background:var(--s4)}.re.go{background:var(--ok);color:#16121B}
+.rb button,.mn button{min-height:44px;background:var(--plan);color:#16121B}.mn button{background:var(--s3);color:var(--tx)}
+.empty{background:var(--ink);font-size:16px}.go{background:var(--plan)}.c.on{background:var(--plan);border-color:var(--plan)}.ta{border-color:var(--plan)}`;
+/* ---- glass5 g2a: shared by the v4 Plan cards. V4VARS = the v4 colours for a card that keeps its v3 markup and is only restyled (g2b uses it too). */
+const V4VARS = { toString: () => ":host{" + v4vars() + "}\n" + (v51Page() ? (V51PAGE_CSS + (isSB() ? SB_PAGE_CSS : "")).replace(/\.v4\b/g, "[data-v4]") : "") };
+const PLAN4CSS = `.cells button.cell{color:var(--tx3)}.cell .dd{min-height:5px}.cell .e{min-height:18px}
+.platerow{display:flex;gap:8px;align-items:center}
+.pills .pill.wide{flex:1 1 100%;justify-content:flex-start;text-align:left;white-space:normal;line-height:1.3}
+.pill[aria-pressed=true]{border-color:var(--ok);color:var(--tx)}.pill.arm{border-color:var(--soon);color:var(--tx)}.pill.off{opacity:.45}
+.pill .dt{width:10px;height:10px;border-radius:99px;flex:none}
+.cal .dh{font-size:12px;color:var(--tx3);font-weight:700;text-align:center}
+.cal button.d{font:inherit;color:var(--tx3)}.cal .d.sel{border-color:var(--tx)}.cal .d b{font:700 15px var(--num);color:var(--tx)}
+.cal .d.pay b{color:var(--money)}.cal .d .dd{min-height:5px;align-items:center}.cal .d .dd .pm{width:auto;height:auto;background:none;border-radius:0;font:800 12px var(--num);color:var(--money);line-height:1}
+.mday{display:grid;grid-template-columns:34px repeat(3,minmax(0,1fr));gap:4px;align-items:stretch}
+.mday .dy{font-size:12px;color:var(--tx3);font-weight:700;display:flex;align-items:center}
+.mc{min-height:48px;width:100%;border-radius:12px;background:var(--ink);padding:4px 6px;font-size:12px;line-height:1.25;text-align:left;color:var(--tx2);font-weight:600;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;border:1px solid transparent}
+.mc.mt{background:transparent;border:1px dashed var(--off)}
+.tk[disabled]{opacity:.35}.rl .r .v{min-width:24px;text-align:center}
+.cbar{display:flex;gap:8px}
+.cbtn{min-height:64px;flex:1;border-radius:20px;background:var(--ink);border:1px solid var(--line2);font:700 20px var(--num);display:flex;align-items:center;justify-content:center;gap:6px;color:var(--tx)}
+.cbtn.go{background:color-mix(in srgb,var(--ok) 22%,transparent);border-color:var(--ok);color:var(--ok)}.cbtn[disabled]{opacity:.35}
+.cbtn svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.stepq{font:600 24px/1.25 var(--num);text-align:center}.hd .t button{flex:none;min-width:44px}.pill svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}`;
+const v4dec = (d, tz) => { const p = lclock(d, tz).split(":"); return +p[0] + +p[1] / 60; };   // a clock time as decimal hours (lclock is the v3 calendar helper)
+const v4short = n => String(n || "").replace(/\s*\([^)]*\)/g, "");
+/* tonight's plate, 7 dinner cells and the OK all / new ideas / leftovers instruments. Same data and the same Appr queue as v3 hg-dinners.
+   The card must call v4dinPop(this, k) from onPop and v4dinTap(this, k, yes) from onTap; connectedCallback already redraws it on every approval. */
+function v4dinners(card, h) {
+  const tz = tzOf(h), mp = MPA(h), today = ymd(new Date(), tz), mon = mp.week_of || today, days = [...Array(7)].map((_, i) => addD(mon, i)), ds = mp.dinners || [];
+  const items = Appr.items(h).filter(x => x.key.startsWith("meal:")), key = d => "meal:" + d.id + ":" + d.cook;
+  const sug = ds.filter(d => d.status === "suggested" && items.some(x => x.key === key(d))), removing = d => Appr.pending.some(j => j.list.some(([x, how]) => how === "no" && x.key === key(d))), isOk = d => d.status === "approved" || (d.status === "suggested" && Appr.gone.has(key(d)) && !removing(d));   // mealminefix4: a meal whose Remove waits in its 10 s Undo window is not shown as OK'd
+  const pick = how => sug.filter(d => how !== "no" || !d.custom).map(d => [items.find(x => x.key === key(d)), how]).filter(p => p[0]);   // mealminefix: new ideas (no) swaps recipes only; an own meal's no is Remove (delete), so never in bulk
+  const tn = ds.find(d => d.cook === today || d.left === today), left = ds.filter(d => d.left).length; card._din = { pick, tn };
+  const nts = tn ? (tn.nights || (tn.left ? 2 : 1)) : 0, night = nts > 1 ? "night " + (tn.left === today && tn.cook !== today ? 2 : 1) + " of " + nts : "";
+  const meta = tn ? [tn.mins ? tn.mins + " min" : "", night, isOk(tn) ? "✓ OK'd" : tn.status === "suggested" ? "needs your OK" : ""].filter(Boolean).join(" · ") : "";
+  const plate = `<div class="platerow"><div style="flex:1;min-width:0">${v4plate(null, tn ? v4short(tn.name) : "", meta, "plate")}</div>${tn && tn.status === "suggested" && !isOk(tn) && items.some(x => x.key === key(tn)) ? v4yn("din:" + tn.id + ":" + tn.cook, "check", "swap") : ""}</div>`;
+  const cell = d => { const x = ds.find(z => z.cook === d), l = !x && ds.find(z => z.left === d), e = x ? (x.emoji || "🍽️") : l ? "↺" : "·", t = x ? (isOk(x) ? "✓ " : "") + (x.mins ? x.mins + "m" : "") : "";
+    return `<button type="button" class="cell${d === today ? " today" : ""}"${x ? ` data-pop="${x.custom ? "own:" + esc(x.cook) : "rc:" + esc(x.id)}"` : ` data-hgo="/hg-plan/calendar"`} aria-label="${esc(wd(d) + " " + +d.slice(8) + ": " + (x ? x.name : l ? "leftovers" : "nothing planned"))}">${esc(wd(d))}<span class="e" aria-hidden="true">${esc(e)}</span><span>${esc(t)}</span></button>`; };
+  const ok = ds.filter(d => d.status === "approved");
+  return plate + `<div class="cells" style="--c:var(--now)">${days.map(cell).join("")}</div>
+    <div class="grid3">${v4inst("✅", sug.length ? "OK all" : "✓", sug.length ? sug.length + (sug.length === 1 ? " night" : " nights") : "all OK'd", "ok", sug.length ? "okall" : "")}${v4inst("⇄", sug.length ? "new" : null, "new ideas", "info", sug.length ? "newall" : "")}${v4inst("↺", String(left), left === 1 ? "leftover night" : "leftover nights", "off", "/hg-plan/calendar")}</div>`
+    + (ok.length ? `<div class="pills">${ok.map(d => `<button type="button" class="pill${card._arm === String(d.slot) ? " arm" : ""}" data-pop="unok:${esc(d.slot)}">↶ ${card._arm === String(d.slot) ? "Tap again to undo " : "Undo OK "}${esc(wd(d.cook))}</button>`).join("")}</div>` : "");
+}
+function v4dinPop(card, k) {   // the v3 hg-dinners taps: OK all, new ideas, open a recipe, Undo OK (tap twice)
+  const h = card._hass; if (!h || !card._din) return false;
+  if (k === "okall" || k === "newall") { const p = card._din.pick(k === "okall" ? "yes" : "no"); if (p.length) Appr.queue(p); return true; }
+  if (k === "plate") { const t = card._din.tn; if (t && t.custom) pop4(card, "mealown:" + t.cook); else if (t) openRecipe(h, t.id); return true; }
+  if (k === "own" || k.startsWith("own:")) { pop4(card, "mealown:" + k.slice(4)); return true; }   // mealmine 28/11: Add your own meal / open an own meal
+  if (k.startsWith("rc:")) { openRecipe(h, k.slice(3)); return true; }
+  if (k.startsWith("unok:")) { const s = k.slice(5);
+    if (card._arm !== s) { card._arm = s; card.touch(); setTimeout(() => { if (card._arm === s) { card._arm = null; card.touch(); } }, 4000); }
+    else { card._arm = null; mealOp(h, { op: "mp_unapprove", slot: +s }, "Undone. The Coles list items stay."); card.touch(); } return true; }
+  return false;
+}
+function v4dinTap(card, k, yes) {   // the plate's ✓ / ⇄ = the v3 Needs approval for that dinner
+  if (!k.startsWith("din:")) return false; const s = k.slice(4), i = s.lastIndexOf(":"), item = Appr.items(card._hass).find(x => x.key === "meal:" + s.slice(0, i) + ":" + s.slice(i + 1));
+  if (item) Appr.queue([[item, yes ? "yes" : "no"]]); return true;
+}
+
+/* ------------------------------------------------------------------ hg-weekstrip: Mon-Sun tiles with the day's dinner / big event */
+class HgWeekStrip extends HgEl {
+  onPop(k) { if (k === "plate" && this._tn) openRecipe(this._hass, this._tn); }   // the v3 dinner card's tap: open the recipe
+  onTap(k, yes) { v4dinTap(this, k, yes); }
+  watch() { return ["sensor.lifeos_mealplan"]; }
+  config() { this._ev = null; }
+  async _load() {
+    const h = this._hass; if (!h || this._busy) return; const mon = MPA(h).week_of || ymd(new Date(), tzOf(h)); if (this._ev && this._mon === mon) return;
+    this._busy = true; this._mon = mon;
+    try { this._ev = await loadEvents(h, this._c.calendars || [], this._c.aliases, mon, addD(mon, 7)); } finally { this._busy = false; this.touch(); }
+  }
+  render() {
+    this._load();
+    const h = this._hass, tz = tzOf(h), mp = MPA(h), today = ymd(new Date(), tz), mon = mp.week_of || today, days = [...Array(7)].map((_, i) => addD(mon, i));
+    const made = mp.taken || {}, ds = mp.dinners || [], ev = this._ev || [], hi = days.includes(today) ? today : days[0];
+    const tile = d => {
+      const big = ev.find(n => n.allDay && onDay(n, d) && !isMeal(n));
+      if (big) return { e: big.icon, l: big.text };
+      const x = ds.find(z => z.cook === d); if (x) return { e: x.emoji || "🍽️", l: x.name };
+      if (ds.find(z => z.left === d)) return { e: "↺", l: "leftovers" };
+      const mn = made[d]; if (mn) { if (/leftover/i.test(mn)) return { e: "↺", l: mn }; const m = ev.find(n => n.allDay && onDay(n, d) && isMeal(n) && n.text.toLowerCase().includes(mn.toLowerCase().slice(0, 8))); return { e: m ? m.icon : "🍽️", l: mn }; }
+      return { e: "", l: "nothing planned" };
+    };
+    const go = this._c.href || "/hg-plan/calendar";
+    this.shadowRoot.innerHTML = `<style>${TOK}
+      section{border-radius:24px;padding:16px 12px;background:var(--s1);display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+      a{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 0;border-radius:16px;background:var(--s2);min-height:88px;border:1px solid transparent}
+      a.hi{background:#1E3550;border-color:var(--plan)}.d{font-size:14px;font-weight:700;color:var(--tx2)}.n{font-size:22px;font-weight:700}.e{font-size:18px;min-height:24px}
+      </style><section aria-label="This week">${days.map(d => { const t = tile(d); return `<a href="${esc(go)}" data-go="${esc(go)}" class="${d === hi ? "hi" : ""}" aria-label="${esc(wd(d) + " " + +d.slice(8) + ": " + t.l)}"><span class="d">${wd(d)}</span><span class="n o">${+d.slice(8)}</span><span class="e" aria-hidden="true">${esc(t.e)}</span></a>`; }).join("")}</section>`;
+    this.wireLinks();
+  }
+}
+
+/* ------------------------------------------------------------------ hg-dinners: this week's dinners as picture cards + OK / new ideas */
+class HgDinners extends HgEl {
+  renderV4() {   // glass5 g2a: plate + 7 cells + OK all / new ideas / leftovers; the v3 picture cards' tap (open the recipe) is the cell / plate tap, Undo OK is a pill (tap twice)
+    const h = this._hass, ds = MPA(h).dinners || [];
+    v4draw(this, `<style>${PLAN4CSS}</style>${v4hd("🍽️ Dinners", "plan", `<span class="pill" role="button" tabindex="0" data-hgo="${esc(this._c.mealsPath || "/hg-plan/meals")}">Meals ›</span>`, "")}` + (ds.length ? v4dinners(this, h) : v4calm("No dinners planned yet")), "dinners");
+  }
+  onPop(k) { v4dinPop(this, k); }
+  onTap(k, yes) { v4dinTap(this, k, yes); }
+  watch() { return ["sensor.lifeos_mealplan"]; }
+  connectedCallback() { this._un = Appr.sub(() => this.touch()); }
+  disconnectedCallback() { if (this._un) this._un(); clearTimeout(this._ct); }
+  render() {
+    return this.renderV4();
+  }
+}
+
+/* ------------------------------------------------------------------ hg-foodday: tomorrow's food for the girls and for the two of you */
+class HgFoodDay extends HgEl {
+  renderV4() {   // glass5 g2b: sensor.lifeos_mealplan tomorrow_menu / daily as v3
+    const h = this._hass, mp = MPA(h), d = (mp.tomorrow_menu || {}).d, D = mp.daily || {}; if (!d) return v4draw(this, "", "foodday");
+    const rows = ks => ks.map(k => (D[k] || []).find(x => x.d === d)).filter(Boolean).map(x => [x.e, v4short(x.n), "", "", "", "plan", ""]);
+    const g = rows(["kids.breakfast", "kids.lunchbox", "kids.snack"]), p = rows(["parents.breakfast", "parents.lunch", "parents.snack"]);
+    if (!g.length && !p.length) return v4draw(this, "", "foodday");
+    v4draw(this, `<style>${PLAN4CSS}</style><div class="lab">🎒 ${esc(wdLong(d))}'s food</div><div class="grid2" style="align-items:start"><div><span class="lab" style="color:var(--grape)">👧 girls</span>${v4rows(g)}</div><div><span class="lab" style="color:var(--plan)">💑 you two</span>${v4rows(p)}</div></div>`, "foodday");
+  }
+  watch() { return ["sensor.lifeos_mealplan"]; }
+  render() {
+    return this.renderV4();
+  }
+}
+
+/* ------------------------------------------------------------------ hg-counts: to buy / to-dos / Fieldy ideas */
+class HgCounts extends HgEl {
+  watch() { return ["todo.shopping_list_2", "todo.my_tasks", "sensor.lifeos_reports"]; }
+  render() {
+    const h = this._hass, ideas = (AT(h, "sensor.lifeos_reports", "plans_queue") || []).filter(p => p.status === "suggested" && !p.tap && planMine(h, p)).length, c = this._c.paths || {};
+    const T = [["🛒", num(ST(h, "todo.shopping_list_2")), "to buy", c.lists || "/hg-plan/lists"], ["✅", num(ST(h, "todo.my_tasks")), "to-dos", (c.lists || "/hg-plan/lists") + "?tab=mine"], ["💡", ideas, ideas === 1 ? "Fieldy idea" : "Fieldy ideas", c.ideas || "/hg-plan/ideas"]];
+    this.shadowRoot.innerHTML = `<style>${TOK}
+      section{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+      a{border-radius:22px;padding:16px 10px;background:var(--s1);display:flex;flex-direction:column;align-items:center;gap:4px;min-height:48px}
+      .e{font-size:30px}.n{font-size:28px;font-weight:700}.l{font-size:14px;font-weight:700;color:var(--tx2);text-align:center}
+      </style><section>${T.map(t => `<a href="${esc(t[3])}" data-go="${esc(t[3])}" aria-label="${t[1]} ${esc(t[2])}"><span class="e" aria-hidden="true">${t[0]}</span><span class="n o">${t[1]}</span><span class="l">${esc(t[2])}</span></a>`).join("")}</section>`;
+    this.wireLinks();
+  }
+}
+
+/* ------------------------------------------------------------------ hg-comingup: the next few real events (meals left out) */
+class HgComingUp extends HgEl {
+  watch() { return ["sensor.lifeos_mealplan"]; }
+  config() { this._ev = null; }
+  async _load() {
+    const h = this._hass; if (!h || this._busy || this._ev) return; this._busy = true; const t = ymd(new Date(), tzOf(h));
+    try { this._ev = await loadEvents(h, this._c.calendars || [], this._c.aliases, t, addD(t, 21)); } finally { this._busy = false; this.touch(); }
+  }
+  render() {
+    this._load();
+    const h = this._hass, tz = tzOf(h), today = ymd(new Date(), tz), list = [];
+    for (let i = 1; i <= 21 && list.length < 3; i++) { const d = addD(today, i); for (const n of (this._ev || []).filter(n => onDay(n, d) && !isMeal(n)).sort((a, b) => (a.allDay ? 0 : 1) - (b.allDay ? 0 : 1) || (+a.s || 0) - (+b.s || 0))) if (list.length < 3 && !list.some(x => x.n.raw === n.raw && x.n.d0 === n.d0)) list.push({ d, n }); }
+    const path = this._c.calendarPath || "/hg-plan/calendar";
+    this.shadowRoot.innerHTML = `<style>${TOK}
+      section{border-radius:24px;padding:20px;background:var(--s1);display:flex;flex-direction:column;gap:6px}.hd{display:flex;justify-content:space-between;align-items:center}h2{font-size:24px;font-weight:600}
+      .lk{font-size:15px;font-weight:700;color:var(--plan);min-height:48px;display:flex;align-items:center}
+      .r{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--s3)}.r:last-child{border:0}
+      .w{width:56px;text-align:center;display:flex;flex-direction:column;flex:none}.wk{font-size:14px;font-weight:800}.tm{font-size:20px;font-weight:700}.t{font-size:17px;font-weight:700;line-height:1.25}
+      .em{font-size:17px;color:var(--tx2);font-weight:600;padding:8px 0}
+      </style><section aria-label="Coming up"><div class="hd"><h2 class="o">📅 Coming up</h2><a class="lk" href="${esc(path)}" data-go="${esc(path)}">Calendar ›</a></div>
+      ${!this._ev ? `<div class="em">Loading…</div>` : list.length ? list.map(({ d, n }) => `<div class="r"><span class="w"><span class="wk" style="color:${esc(n.col || "var(--plan)")}">${esc(wd(d).toUpperCase())}</span><span class="tm o">${n.allDay ? +d.slice(8) : esc(hm(n.s, tz).replace(/\s*[ap]m$/i, ""))}</span></span><span class="t">${esc(n.icon)} ${esc(n.text)}</span></div>`).join("") : `<div class="em">Nothing in the next 3 weeks.</div>`}</section>`;
+    this.wireLinks();
+  }
+}
+
+/* ---- Slice E1 (20/10, Tess): change or delete a calendar event. HA has no calendar.update_event and Google calendars cannot be updated, so Move / Edit = create the new
+   event FIRST, then delete the old uid over the websocket (calendar/event/delete); a failure never loses the event. Repeating events are left alone (a delete would take the whole series). */
+/* 31/10 ~20:55: work + appointments are shared both ways, but the OTHER parent's events are titles + times only: no place, no notes, no edit / delete here. */
+const calOther = (h, ent) => !!(h && h.user && ((ent === "calendar.raef" && h.user.id !== RAEF_UID) || (ent === "calendar.nusrat6202_gmail_com" && h.user.id !== NUSRAT_UID)));
+const calCan = (h, ent) => ent !== "calendar.birthdays" && !calOther(h, ent) && h.states[ent] && ((num((h.states[ent].attributes || {}).supported_features, 0) & 3) === 3);
+const wallAdd = (d, t, min) => { const x = new Date(Date.parse(d + "T" + t + ":00Z") + min * 60000).toISOString(); return [x.slice(0, 10), x.slice(11, 16)]; };
+const lclock = (dt, tz) => dt.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: tz });
+function evData(n, tz, o) {   // create_event data for event n, with optional overrides {summary, shift (days), date, time}
+  o = o || {}; const base = { entity_id: n.cal.entity, summary: o.summary || n.raw };
+  if (n.desc) base.description = n.desc; if (n.loc) base.location = n.loc;
+  if (n.allDay) { const len = Math.max(1, Math.round((Date.parse(n.d1 + "T12:00:00Z") - Date.parse(n.d0 + "T12:00:00Z")) / 86400000)), d = o.date || addD(n.d0, o.shift || 0); return Object.assign(base, { start_date: d, end_date: addD(d, len) }); }
+  const t0 = lclock(n.s, tz), dur = Math.max(5, Math.round((+n.e - +n.s) / 60000)), d = o.date || addD(n.d0, o.shift || 0), t = o.time || t0, [ed, et] = wallAdd(d, t, dur);
+  return Object.assign(base, { start_date_time: d + " " + t + ":00", end_date_time: ed + " " + et + ":00" });
+}
+async function evFind(h, cal, summary, d) {   // uid of the event we just made (create_event returns nothing)
+  for (let k = 0; k < 5; k++) { try { const r = await h.callApi("GET", "calendars/" + cal + "?start=" + addDays(d, -1) + "T00:00:00Z&end=" + addDays(d, 3) + "T00:00:00Z"); const hit = (r || []).filter(e => e.summary === summary && e.uid).pop(); if (hit) return hit.uid; } catch (e) { /* retry */ } await new Promise(res => setTimeout(res, 700)); }
+  return "";
+}
+const evDel = (h, n) => h.callWS({ type: "calendar/event/delete", entity_id: n.cal.entity, uid: n.uid });
+
+/* ------------------------------------------------------------------ hg-calendar: next 2 weeks by day + the add-event form ("Just say it") */
+class HgCalendar extends HgEl {
+  renderV4() {   // glass5 g2a: the page skeleton is built once (form + body + sheet host), so the v3 syncForm() / paintSheet() / move() / remove() / _load() keep working unchanged
+    this._load();
+    const r = this.shadowRoot;
+    if (!this._v4 || !r.getElementById("v4b")) {
+      this._v4 = true; this._built = true; this._adding = null;
+      r.innerHTML = `<style>${TOK}${V4CSS}${PLAN4CSS}${CAL4CSS}</style><div class="v4" data-v4><div id="form"></div><div id="v4b"></div></div><div id="evs"></div>`;
+    }
+    this.syncForm(); this.paint4();
+  }
+  async _loadM(gs, ge) {   // the month grid's events (the v3 loader, a longer range)
+    const h = this._hass; if (!h || this._busyM || (this._evM && this._evMsrc === this._ev)) return; this._busyM = true; this._evMsrc = this._ev;
+    try { this._evM = await loadEvents(h, this._c.calendars || [], this._c.aliases, gs, ge); } finally { this._busyM = false; this.touch(); }
+  }
+  paint4() {
+    const h = this._hass, r = this.shadowRoot, b = r.getElementById("v4b"); if (!h || !b) return;
+    const tz = tzOf(h), now = new Date(), today = ymd(now, tz), cals = this._c.calendars || [], mode = this._m4 || "week", sel = this._sel4 || today;
+    const pays = new Set((AT(h, "sensor.lifeos_billcal", "paydays") || []).map(x => String(x).slice(0, 10)));
+    const dw = d => (new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7;   // Monday = 0
+    let days, gs = today, src = this._ev;
+    if (mode === "month") {
+      const mf = today.slice(0, 8) + "01", nm = new Date(mf + "T12:00:00Z"); nm.setUTCMonth(nm.getUTCMonth() + 1);
+      const me = addD(nm.toISOString().slice(0, 10), -1); gs = addD(mf, -dw(mf)); const ge = addD(me, 6 - dw(me));
+      days = []; for (let d = gs; d <= ge; d = addD(d, 1)) days.push(d);
+      if (this._evMsrc !== this._ev) this._evM = null; this._loadM(gs, ge); src = this._evM;
+    } else days = [...Array(14)].map((_, i) => addD(today, i));
+    const evsOn = d => (src || []).filter(n => onDay(n, d) && !this._off.has(n.cal.entity));
+    const cell = d => { const evs = evsOn(d), cs = []; evs.forEach(n => { const c = n.col || "var(--plan)"; if (!cs.includes(c)) cs.push(c); });
+      return `<button type="button" class="d${d === today ? " t" : ""}${d === sel ? " sel" : ""}${pays.has(d) ? " pay" : ""}${d < today ? " o" : ""}" data-pop="day:${d}" aria-label="${esc(wdLong(d) + " " + +d.slice(8) + " " + mon3(d) + (pays.has(d) ? ", payday" : "") + ", " + evs.length + " on")}">${mode === "week" ? `<span>${esc(wd(d))}</span>` : ""}<b>${+d.slice(8)}</b><span class="dd">${pays.has(d) ? '<span class="pm" aria-hidden="true">$</span>' : ""}${cs.slice(0, 3).map(c => `<i style="background:${esc(c)}"></i>`).join("")}</span></button>`; };
+    const bd = num(ST(h, "sensor.bins_next_days"), 99);
+    const bins = String(ST(h, "sensor.bins_next_types") || "").split(",").map(s => s.trim()).filter(Boolean).map(s => { const k = Object.keys(BINC).find(x => s.toLowerCase().includes(x)); return k ? BINC[k][0] : s; });
+    const list = []; for (const n of (src || []).filter(n => !this._off.has(n.cal.entity))) { const d = n.allDay ? (n.d0 < sel ? sel : n.d0) : n.d0; if (d >= sel) list.push({ d, n }); }
+    list.sort((a, c) => a.d.localeCompare(c.d) || (a.n.allDay ? 0 : 1) - (c.n.allDay ? 0 : 1) || (+a.n.s || 0) - (+c.n.s || 0));
+    this._shown = [];
+    const rowOf = ({ d, n }) => { const ix = this._shown.push(n) - 1, done = !n.allDay && d === today && +n.e <= +now, cur = !n.allDay && +n.s <= +now && +n.e > +now;
+      const when = (d === today ? "" : wd(d) + " " + +d.slice(8) + " · ") + (n.allDay ? "all day" : hm(n.s, tz) + " to " + hm(n.e, tz)) + " · " + (n.cal.name || "");
+      return [n.icon, n.text, when, cur ? v4dot("now") : done ? v4dot("ok") : "", "ev:" + ix, n.red || n.st === "bad" ? "bad" : n.col || "plan", ""]; };
+    const binRow = sel === today && bd <= 1 ? [["🗑️", "Bins out · " + bins.join(" + "), bd === 0 ? "today" : "tonight", ST(h, "input_boolean.bins_out") === "on" ? `<button type="button" class="tk done" data-bo aria-label="Bins are out (tap to undo)">${G4.check}</button>` : `<button type="button" class="tk y" data-bo aria-label="Bins out">${G4.check}</button>`, "", "plan", ""]] : [];   // the v3 Bins-out tap (HgEl [data-bo])
+    // fitmore3: fold timeline events into sections; any section holding a 🔴 row starts open
+    const wEnd = addD(sel, 6), isBad = x => !!(x && x.n && (x.n.red || x.n.st === "bad"));
+    const selItems = list.filter(x => x.d === sel), weekItems = list.filter(x => x.d > sel && x.d <= wEnd), laterItems = list.filter(x => x.d > wEnd);
+    const selRows = binRow.concat(selItems.map(rowOf)), weekRows = weekItems.map(rowOf), laterRows = laterItems.map(rowOf);
+    const secs = v4fsec(this, [
+      { id: "sel", t: sel === today ? "Today" : wdLong(sel) + " " + +sel.slice(8), n: selRows.length, b: v4rows(selRows, h), red: selItems.some(isBad) },
+      { id: "week", t: "Next 7 days", n: weekRows.length, b: v4rows(weekRows, h), red: weekItems.some(isBad) },
+      { id: "later", t: "Later", n: laterRows.length, b: v4rows(laterRows, h), red: laterItems.some(isBad) }
+    ]);
+    const head = mode === "month" ? `<div class="lab">${esc(new Date(today + "T12:00:00Z").toLocaleDateString("en-AU", { month: "long", year: "numeric", timeZone: "UTC" }))}</div>` : "";
+    b.innerHTML = v4seg("Calendar view", [["week", "2 weeks"], ["month", "Month"]], mode)
+      + `<div class="pills">${cals.map(c => `<button type="button" class="pill${this._off.has(c.entity) ? " off" : ""}" data-cal="${esc(c.entity)}" aria-pressed="${!this._off.has(c.entity)}"><span class="dt" style="background:${esc(c.color)}"></span>${esc(c.name || c.entity)}</button>`).join("")}</div>`
+      + head + `<div class="cal" style="--c:var(--plan)">${mode === "month" ? ["M", "T", "W", "T", "F", "S", "S"].map(x => `<span class="dh" aria-hidden="true">${x}</span>`).join("") : ""}${days.map(cell).join("")}</div>`
+      + (!this._ev ? `<div class="lab">Loading your calendar…</div>` : mode === "month" && !src ? `<div class="lab">Loading the month…</div>` : secs || v4calm("Nothing on from " + wd(sel) + " " + +sel.slice(8)))
+      + `<div class="note">${mode === "month" ? "This month" : "Next 2 weeks"} · all three calendars · tap a day, tap an event to change it</div>`;
+    b.querySelectorAll("[data-cal]").forEach(x => x.addEventListener("click", () => { const e = x.dataset.cal; this._off.has(e) ? this._off.delete(e) : this._off.add(e); this.paint4(); }));
+    v4wire(this); v4animate(r.querySelector(".v4"), "cal:" + mode); this.paintSheet();
+  }
+  onSeg(k) { this._m4 = k; this._all4 = false; this.touch(); }
+  onPop(k) {
+    if (k.startsWith("day:")) { this._sel4 = k.slice(4); this._all4 = false; (this._fsec || (this._fsec = {})).sel = true; this.paint4(); }
+    else if (k === "more") { this._all4 = true; this.paint4(); }
+    else if (k.startsWith("ev:")) { const n = (this._shown || [])[+k.slice(3)]; if (n) { this._sel = { n, mode: "view" }; this.paintSheet(); } }   // the v3 event sheet: view, +1 day / +1 week, edit, delete
+  }
+  watch() { return ["sensor.bins_next_days", "sensor.bins_next_types", "input_boolean.bins_out"]; }
+  config() { this._ev = null; this._off = new Set(); this._built = false; this._adding = null; }
+  connectedCallback() { this._loc = () => { this.syncForm(); }; window.addEventListener("location-changed", this._loc); this._iv = setInterval(() => this.touch(), 60000); }
+  disconnectedCallback() { window.removeEventListener("location-changed", this._loc); clearInterval(this._iv); }
+  async _load(force) {
+    const h = this._hass; if (!h || this._busy || (this._ev && !force)) return; this._busy = true; const t = ymd(new Date(), tzOf(h));
+    try { if (force) CALCACHE.clear(); this._ev = await loadEvents(h, this._c.calendars || [], this._c.aliases, t, addD(t, 14)); } finally { this._busy = false; this.touch(); }
+  }
+  isAdd() { try { return new URLSearchParams(location.search).get("add") === "1"; } catch (e) { return false; } }
+  render() {
+    this._load();
+    return this.renderV4();
+  }
+  paintList() {
+    const h = this._hass, r = this.shadowRoot, tz = tzOf(h), now = new Date(), today = ymd(now, tz), cals = this._c.calendars || [];
+    const chs = r.getElementById("chs");
+    chs.innerHTML = cals.map(c => `<button type="button" class="ch ${this._off.has(c.entity) ? "off" : ""}" data-cal="${esc(c.entity)}" aria-pressed="${!this._off.has(c.entity)}"><span class="dt" style="background:${esc(c.color)}"></span>${esc(c.name || c.entity)}</button>`).join("");
+    chs.querySelectorAll(".ch").forEach(b => b.addEventListener("click", () => { const e = b.dataset.cal; this._off.has(e) ? this._off.delete(e) : this._off.add(e); this.paintList(); }));
+    const bd = num(ST(h, "sensor.bins_next_days"), 99);
+    const bins = String(ST(h, "sensor.bins_next_types") || "").split(",").map(s => s.trim()).filter(Boolean).map(s => { const k = Object.keys(BINC).find(x => s.toLowerCase().includes(x)); return k ? BINC[k][0] : s; });
+    const out = []; this._shown = [];
+    for (let i = 0; i < 14; i++) {
+      const d = addD(today, i), evs = (this._ev || []).filter(n => onDay(n, d) && !this._off.has(n.cal.entity)).sort((a, b) => (a.allDay ? 0 : 1) - (b.allDay ? 0 : 1) || (+a.s || 0) - (+b.s || 0));
+      const binRow = i === 0 && bd <= 1 ? `<div class="ev"><span class="tm">${bd === 0 ? "Today" : "Tonight"}</span><span class="dot" style="background:var(--warn)"></span><span class="t">🗑️ Bins out · ${esc(bins.join(" + "))}</span><span style="margin-left:auto">${binBtn(h)}</span></div>` : "";
+      if (!evs.length && !binRow && i > 0) continue;
+      const rows = evs.map(n => { const done = i === 0 && !n.allDay && +n.e <= +now, ix = this._shown.push(n) - 1;
+        return `<div class="ev ${done ? "done" : ""}" data-ix="${ix}" role="button" tabindex="0" aria-label="Open ${esc(n.text)}"><span class="tm o">${n.allDay ? "All day" : esc(hm(n.s, tz))}</span><span class="dot" style="background:${esc(n.col || "var(--plan)")}"></span><span class="t">${esc(n.icon)} ${esc(n.text)}</span></div>`; }).join("");
+      out.push(`<section class="c"><h2 class="o">${i === 0 ? "TODAY · " : ""}${esc(wd(d).toUpperCase())} ${+d.slice(8)}</h2>${rows}${binRow}${!rows && !binRow ? '<div class="em">Nothing on</div>' : ""}</section>`);
+    }
+    r.getElementById("list").innerHTML = (this._ev ? out.join("") : `<div class="em">Loading your calendar…</div>`) + `<div class="hint" style="margin-top:12px">Next 2 weeks · all three calendars</div>`;
+    r.querySelectorAll("#list .ev[data-ix]").forEach(b => { const open = () => { this._sel = { n: this._shown[+b.dataset.ix], mode: "view" }; this.paintSheet(); }; b.addEventListener("click", open); b.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } }); });
+    this.paintSheet();
+  }
+  paintSheet() {   // Slice E1: the event sheet (view / change / confirm delete)
+    const host = this.shadowRoot.getElementById("evs"); if (!host) return; const sel = this._sel;
+    if (!sel) { host.innerHTML = ""; return; }
+    const h = this._hass, tz = tzOf(h), n = sel.n, can = calCan(h, n.cal.entity), rep = !!(n.rrule || n.rid) || !n.uid;
+    const when = n.allDay ? wd(n.d0) + " " + +n.d0.slice(8) + " " + mon3(n.d0) + " · all day" : wd(n.d0) + " " + +n.d0.slice(8) + " " + mon3(n.d0) + " · " + hm(n.s, tz) + " to " + hm(n.e, tz);
+    const close = () => { this._sel = null; this.paintSheet(); };
+    const head = `<h3 class="o">${esc(n.icon)} ${esc(n.text)}</h3><div class="sub">${esc(when)} · ${esc(n.cal.name || n.cal.entity)}${n.loc && !calOther(h, n.cal.entity) ? " · " + esc(n.loc) : ""}</div>`;
+    let body;
+    if (!can) body = `<div class="sub">${calOther(h, n.cal.entity) ? "Only the title and time are shared." : "This calendar is read-only here."}</div><button type="button" class="bt" id="cl">Close</button>`;
+    else if (rep) body = `<div class="sub">${n.rrule || n.rid ? "This event repeats. Change it in Google Calendar so the whole series stays right." : "This event cannot be changed from here."}</div><button type="button" class="bt" id="cl">Close</button>`;
+    else if (sel.mode === "edit") body = `<label class="lab" for="et">Title</label><input class="tx" id="et" value="${esc(n.raw)}" autocomplete="off"><label class="lab" for="ed">Day</label><input class="tx" id="ed" type="date" value="${esc(n.d0)}">${n.allDay ? "" : `<label class="lab" for="eh">Start time</label><input class="tx" id="eh" type="time" value="${esc(lclock(n.s, tz))}">`}<div class="er" id="er" role="alert"></div><div class="rw"><button type="button" class="bt" id="bk">Back</button><button type="button" class="bt go" id="sv">Save</button></div>`;
+    else if (sel.mode === "del") body = `<div style="font-size:18px;font-weight:800">Delete this event?</div><div class="sub">You get 5 seconds to undo it.</div><div class="rw"><button type="button" class="bt" id="bk">Keep it</button><button type="button" class="bt dg" id="dl">Delete</button></div>`;
+    else body = `<div class="rw"><button type="button" class="bt" data-sh="1">+1 day</button><button type="button" class="bt" data-sh="7">+1 week</button><button type="button" class="bt" id="ch">Edit / pick a day…</button></div><div class="rw"><button type="button" class="bt dg" id="rm">Delete</button><button type="button" class="bt" id="cl">Close</button></div>`;
+    host.innerHTML = `<div class="sb" id="sb"><div class="sh" role="dialog" aria-modal="true" aria-label="Event"><div class="hd ev"><div>${head}</div><button type="button" class="x" id="evx" aria-label="Close">✕</button></div>${body}</div></div>`;
+    HG.fp(host.querySelector(".sh"), "event:" + (sel.mode || "view"), { keep: ".hd" });   // noscroll 17/11
+    const q = s => host.querySelector(s), on = (s, f) => { const e = q(s); if (e) e.addEventListener("click", f); };
+    host.querySelector("#sb").addEventListener("click", e => { if (e.target.id === "sb") close(); }); host.querySelector("#evx").addEventListener("click", close);
+    on("#cl", close); on("#bk", () => { sel.mode = "view"; this.paintSheet(); }); on("#ch", () => { sel.mode = "edit"; this.paintSheet(); }); on("#rm", () => { sel.mode = "del"; this.paintSheet(); });
+    host.querySelectorAll("[data-sh]").forEach(b => b.addEventListener("click", () => this.move(n, { shift: +b.dataset.sh })));
+    on("#sv", () => { const t = (q("#et").value || "").trim(), d = q("#ed").value, tm = q("#eh") ? q("#eh").value : ""; if (!t || !d || (!n.allDay && !tm)) { q("#er").textContent = "Fill in the title, the day and the time."; return; } this.move(n, { summary: t, date: d, time: n.allDay ? "" : tm }); });
+    on("#dl", () => this.remove(n));
+  }
+  async move(n, o) {   // create the new one, delete the old one, offer undo
+    const h = this._hass, tz = tzOf(h), data = evData(n, tz, o); this._sel = null; this.paintSheet();
+    try { await h.callService("calendar", "create_event", data); } catch (e) { HG.toast("Not moved: " + (e.message || e)); return; }
+    try { await evDel(h, n); } catch (e) { HG.toast("Made the new one, but the old one is still there: " + (e.message || e)); CALCACHE.clear(); this._ev = null; this._load(true); return; }
+    CALCACHE.clear(); this._ev = null; this._load(true);
+    const nd = (data.start_date || data.start_date_time.slice(0, 10)), what = (o.summary && o.summary !== n.raw ? "Saved: " : "Moved: ") + n.text + " · " + wd(nd) + " " + +nd.slice(8) + "/" + nd.slice(5, 7);
+    HG.undoToast(what, async () => {   // undo = put the old one back, then remove the new one
+      try { await h.callService("calendar", "create_event", evData(n, tz)); const uid = await evFind(h, n.cal.entity, data.summary, nd); if (uid) await h.callWS({ type: "calendar/event/delete", entity_id: n.cal.entity, uid }); HG.toast("Put back: " + n.text); }
+      catch (e) { HG.toast("Undo failed: " + (e.message || e)); } CALCACHE.clear(); this._ev = null; this._load(true); });
+  }
+  async remove(n) {
+    const h = this._hass, tz = tzOf(h); this._sel = null; this.paintSheet();
+    try { await evDel(h, n); } catch (e) { HG.toast("Not deleted: " + (e.message || e)); return; }
+    CALCACHE.clear(); this._ev = null; this._load(true);
+    HG.undoToast("Deleted: " + n.text, async () => { try { await h.callService("calendar", "create_event", evData(n, tz)); HG.toast("Put back: " + n.text); } catch (e) { HG.toast("Undo failed: " + (e.message || e)); } CALCACHE.clear(); this._ev = null; this._load(true); });
+  }
+  syncForm() {
+    const on = this.isAdd(); if (on === this._adding || !this._built) return; this._adding = on;
+    const host = this.shadowRoot.getElementById("form"); if (!host) return;
+    if (!on) { host.innerHTML = ""; return; }
+    const h = this._hass, tz = tzOf(h), cals = (this._c.calendars || []).filter(c => c.entity !== "calendar.birthdays"), today = ymd(new Date(), tz);
+    const f = this._f = { say: "", title: "", date: today, time: "", allDay: false, hours: 1, cal: (cals[0] || {}).entity };
+    host.innerHTML = `<div class="fm" role="form" aria-label="Add an event"><div class="fh"><h3 class="o">Add an event</h3><button type="button" class="x" id="x" aria-label="Close">✕</button></div>
+      <div><label class="lab" for="say">Just say it</label><input class="tx" id="say" enterkeyhint="done" autocomplete="off" placeholder="Sat 10am Bunnings 2h"><div class="pv" id="pv" aria-live="polite"></div></div>
+      <div><label class="lab" for="ti">Title</label><input class="tx" id="ti" autocomplete="off" placeholder="What is it?"></div>
+      <div><span class="lab">Day</span><div class="st" id="st">${[...Array(28)].map((_, i) => { const d = addD(today, i); return `<button type="button" class="dy" data-d="${d}" aria-label="${esc(wdLong(d) + " " + +d.slice(8) + " " + mon3(d))}"><span>${wd(d)}</span><b class="o">${+d.slice(8)}</b><span>${mon3(d)}</span></button>`; }).join("")}</div></div>
+      <div><span class="lab">Time</span><div class="cr"><input class="tx" type="time" id="tm" style="width:150px" aria-label="Start time"><button type="button" class="cp" id="ad">All day</button></div></div>
+      <div id="dur"><span class="lab">How long</span><div class="cr">${[[.5, "30 min"], [1, "1 h"], [2, "2 h"], [3, "3 h"], [4, "4 h"]].map(([v, l]) => `<button type="button" class="cp" data-h="${v}">${l}</button>`).join("")}</div></div>
+      <div><span class="lab">Calendar</span><div class="cr">${cals.map(c => `<button type="button" class="cp" data-c="${esc(c.entity)}"><span class="dt" style="background:${esc(c.color)}"></span>${esc(c.name || c.entity)}</button>`).join("")}</div></div>
+      <div class="er" id="er" role="alert"></div><button type="button" class="sv" id="sv">Add to calendar</button></div>`;
+    const q = s => host.querySelector(s), paint = () => {
+      host.querySelectorAll(".dy").forEach(b => b.classList.toggle("on", b.dataset.d === f.date));
+      host.querySelectorAll("[data-h]").forEach(b => b.classList.toggle("on", !f.allDay && +b.dataset.h === f.hours));
+      host.querySelectorAll("[data-c]").forEach(b => b.classList.toggle("on", b.dataset.c === f.cal));
+      q("#ad").classList.toggle("on", f.allDay); q("#dur").style.display = f.allDay ? "none" : ""; q("#tm").disabled = f.allDay; q("#tm").value = f.time || "";
+      if (document.activeElement !== q("#ti") && this.shadowRoot.activeElement !== q("#ti")) q("#ti").value = f.title;
+    };
+    const pills = () => { const bits = []; if (f.title) bits.push("📝 " + f.title); bits.push("📅 " + wd(f.date) + " " + +f.date.slice(8) + " " + mon3(f.date)); bits.push(f.allDay ? "🕘 all day" : f.time ? "🕘 " + f.time + " · " + f.hours + " h" : "🕘 pick a time"); q("#pv").innerHTML = bits.map(b => `<span class="pl">${esc(b)}</span>`).join(""); };
+    q("#say").addEventListener("input", e => { const p = parseSay(e.target.value, new Date());
+      if (p.title != null) f.title = p.title; if (p.date) f.date = p.date.toLocaleDateString("sv-SE");
+      if (p.allDay) { f.allDay = true; } else if (p.time) { f.allDay = false; f.time = p.time; } if (p.hours) f.hours = p.hours;
+      q("#ti").value = f.title; paint(); pills(); });
+    q("#ti").addEventListener("input", e => { f.title = e.target.value; pills(); });
+    q("#tm").addEventListener("input", e => { f.time = e.target.value; f.allDay = false; paint(); pills(); });
+    q("#ad").addEventListener("click", () => { f.allDay = !f.allDay; paint(); pills(); });
+    host.querySelectorAll(".dy").forEach(b => b.addEventListener("click", () => { f.date = b.dataset.d; paint(); pills(); }));
+    host.querySelectorAll("[data-h]").forEach(b => b.addEventListener("click", () => { f.hours = +b.dataset.h; f.allDay = false; paint(); pills(); }));
+    host.querySelectorAll("[data-c]").forEach(b => b.addEventListener("click", () => { f.cal = b.dataset.c; paint(); }));
+    const close = () => { HG.go(location.pathname, true); };
+    q("#x").addEventListener("click", close);
+    q("#sv").addEventListener("click", async () => {
+      const er = q("#er"); er.textContent = ""; const title = (f.title || "").trim();
+      if (!title) { er.textContent = "Add a title first."; q("#ti").focus(); return; }
+      if (!f.allDay && !f.time) { er.textContent = "Pick a start time, or tap All day."; return; }
+      const btn = q("#sv"); btn.disabled = true; btn.textContent = "Adding…";
+      try {
+        const data = { entity_id: f.cal, summary: title };
+        if (f.allDay) { data.start_date = f.date; data.end_date = addD(f.date, 1); }
+        else { const st = new Date(f.date + "T" + f.time + ":00"), en = new Date(+st + f.hours * 3600000); const fmt = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:00`; data.start_date_time = fmt(st); data.end_date_time = fmt(en); }
+        await this._hass.callService("calendar", "create_event", data);
+        HG.toast("Added: " + title + " · " + wd(f.date) + " " + +f.date.slice(8) + "/" + f.date.slice(5, 7)); CALCACHE.clear(); this._ev = null; close(); this._load(true);
+      } catch (e) { er.textContent = "Not saved: " + (e.message || e); btn.disabled = false; btn.textContent = "Add to calendar"; }
+    });
+    paint(); pills(); setTimeout(() => { try { q("#say").focus(); } catch (e) { /* keyboard stays closed */ } }, 50);
+  }
+}
+
+/* ------------------------------------------------------------------ hg-meals: how many dinners, everyday meals grid, work lunch, Coles list */
+class HgMeals extends HgEl {
+  renderV4() {   // glass5 g2a: the v3 data (sensor.lifeos_mealplan, sensor.lifeos_meals) and calls (script.meal_op: mp_set, mp_dswap, mp_lunch_take; Appr for OK / swap)
+    const h = this._hass, mp = MPA(h), st = mp.settings || {}, ds = mp.dinners || [], D = mp.daily || {}, L = mp.lunch, items = Appr.items(h), kids = this._who === "kids";
+    const cols = kids ? [["kids.breakfast", "🥣 Breakfast"], ["kids.lunchbox", "🎒 Lunchbox"], ["kids.snack", "🍎 After school"]] : [["parents.breakfast", "🍳 Breakfast"], ["parents.lunch", "🥗 Lunch"], ["parents.snack", "🍎 Snack"]];
+    const days = [...new Set(cols.flatMap(([k]) => (D[k] || []).map(x => x.d)))].sort();
+    const shortM = n => { const parts = String(n).replace(/\s*\([^)]*\)/g, "").split(/\s*\+\s*/); let s = parts[0]; for (let i = 1; i < parts.length && (s + " + " + parts[i]).length <= 24; i++) s += " + " + parts[i]; return s; };
+    const cell = (k, d) => { const x = (D[k] || []).find(z => z.d === d); return x ? `<button type="button" class="mc" data-pop="sw:${esc(k)}:${esc(d)}" title="${esc(x.n)}" aria-label="Swap ${esc(wd(d) + " " + k.split(".")[1] + ": " + x.n)}">${esc(x.e)} ${esc(shortM(x.n))}</button>` : `<span class="mc mt" aria-hidden="true"></span>`; };
+    const daily = items.find(x => x.key.startsWith("daily:")), dailyOk = mp.daily_status === "approved", lunchItem = L && items.find(x => x.key === "lunch:" + L.id), want = st.dinners || ds.length;
+    const buy = (mp.to_buy || []).map(s => String(s).replace(/\s*\([^)]*\)\s*$/, "")), W = AT(h, "sensor.lifeos_meals", "week") || [];
+    const shownDays = this._dAll ? days : days.slice(0, 2);
+    const stepper = `<div class="rl" style="--c:var(--plan)"><span class="ic" aria-hidden="true">🍽️</span><span><div class="t">Dinners this week</div>${ds.length < want ? `<div class="m">${want} planned · ${ds.length} to cook at home · the rest are in the calendar</div>` : ""}</span><span class="r"><button type="button" class="tk" data-tk="dn" data-yes="0" aria-label="One fewer dinner" ${(st.dinners || 0) <= 1 ? "disabled" : ""}>${G4.minus}</button><span class="v">${st.dinners == null ? "–" : st.dinners}</span><button type="button" class="tk" data-tk="up" data-yes="1" aria-label="One more dinner" ${(st.dinners || 0) >= 7 ? "disabled" : ""}>${G4.plus}</button></span></div>`;
+    const lunch = st.lunch && L ? v4rows([[L.emoji || "🥡", L.name, "x" + L.portions + " · cook " + dayLbl(L.cook) + (mp.lunch_left != null ? " · 🧊 " + mp.lunch_left + " in the freezer" : ""),
+      (L.status === "approved" ? `<span class="v" style="color:var(--ok)">✓ OK'd</span>` : lunchItem ? v4yn("lunch", "check", "swap") : `<span class="lab">OK pending…</span>`) + (mp.lunch_left ? `<button type="button" class="tk" data-tk="ltk" data-yes="1" aria-label="Took one out of the freezer">🧊</button>` : ""), "", "plan", ""]]) : "";
+    const ate = this._ate ? v4rows(W.map(x => { const none = ["-", "Nothing planned"].includes(x.meals); return ["📝", x.day, (none ? "nothing written down" : x.meals) + (x.from ? " · " + x.from : ""), edBtn("meal", x.date, x.day), "", "plan", ""]; })) : "";
+    const own = ownOk4(h) ? v4rows([["➕", "Add your own meal", "Takeaway night, eggs on toast, leftovers…", "›", "own", "plan", ""]]) + `<div class="note">🍲 Recipes you add in Mealie join here after a check</div>` + v4rows([["📖", "Open Mealie", "type a recipe, snap a photo or paste a website link", "›", "mealie", "plan", ""]]) : "";   // mealmine 28/11
+    const body = v4dinners(this, h) + own
+      + `<div class="hr"></div>` + stepper
+      + `<div class="pills"><button type="button" class="pill" data-pop="set:leftovers" aria-pressed="${!!st.leftovers}">↺ Leftover nights ${st.leftovers ? "on" : "off"}</button><button type="button" class="pill" data-pop="set:lunch" aria-pressed="${!!st.lunch}">🥡 Work lunch ${st.lunch ? "on · auto" : "off"}</button></div>`
+      + lunch + `<div class="hr"></div>` + v4seg("Everyday meals for", [["kids", "👧 Girls"], ["parents", "💑 You two"]], this._who)
+      + (days.length ? shownDays.map(d => { const have = cols.filter(([k]) => (D[k] || []).some(z => z.d === d)); return `<div class="mday"><span class="dy">${esc(wd(d))}</span>${have.length === 1 ? cell(have[0][0], d).replace('class="mc"', 'class="mc" style="grid-column:2/-1"') : cols.map(([k]) => cell(k, d)).join("")}</div>`; }).join("") + v4more(days.length - shownDays.length, "days") : `<div class="lab">No everyday meals planned yet.</div>`)
+      + `<div class="note">Tap any box to swap it · halal · lactose-free · gluten-free · nut-free</div>`
+      + (dailyOk ? v4calm("Everyday meals OK'd → on the Coles list") : daily ? `<button type="button" class="pill big" data-pop="dok" style="--c:var(--ok);width:100%">✓ OK everyday meals → Coles list</button>` : `<div class="lab">OK pending…</div>`)
+      + (W.length ? v4rows([["📝", "What we ate", "tap ✏️ to write down what was cooked", this._ate ? "⌃" : "›", "ate", "plan", ""]]) + ate : "")
+      + v4rows([["🛒", "Goes on the Coles list (" + buy.length + ")", this._buy ? "" : buy.slice(0, 4).join(" · ") + (buy.length > 4 ? " · …" : ""), this._buy ? "⌃" : "›", "buy", "plan", ""]]) + (this._buy ? `<div class="lab">${esc(buy.join(" · "))}</div>` : "");
+    v4draw(this, `<style>${PLAN4CSS}</style>` + body, "meals");
+  }
+  onSeg(k) { this._who = k; this.touch(); }   // Girls / You two
+  onPop(k) {
+    const h = this._hass, mp = MPA(h);
+    if (v4dinPop(this, k)) return;
+    if (k.startsWith("set:")) mealOp(h, { op: "mp_set", id: k.slice(4) }, "Updating the plan…");
+    else if (k.startsWith("sw:")) { const s = k.slice(3), i = s.indexOf(":"); mealOp(h, { op: "mp_dswap", slot: s.slice(0, i), id: s.slice(i + 1) }, "Swapped. Everyday meals need an OK again."); }
+    else if (k === "dok") { const d = Appr.items(h).find(x => x.key.startsWith("daily:")); if (d) Appr.queue([[d, "yes"]]); }
+    else if (k === "mealie") ownMealie4(h);   // mealmine 28/11
+    else if (k === "days") { this._dAll = true; this.touch(); }
+    else if (k === "ate") { this._ate = !this._ate; this.touch(); }
+    else if (k === "buy") { this._buy = !this._buy; this.touch(); }
+  }
+  onTap(k, yes) {
+    const h = this._hass; if (v4dinTap(this, k, yes)) return;
+    if (k === "dn" || k === "up") mealOp(h, { op: "mp_set", id: "dinners", v: k === "dn" ? -1 : 1 }, "Updating the plan…");
+    else if (k === "ltk") mealOp(h, { op: "mp_lunch_take", n: 1 }, "One lunch out of the freezer");
+    else if (k === "lunch") { const L = MPA(h).lunch, it = L && Appr.items(h).find(x => x.key === "lunch:" + L.id); if (it) Appr.queue([[it, yes ? "yes" : "no"]]); }
+  }
+  watch() { return ["sensor.lifeos_mealplan", "sensor.lifeos_meals"]; }
+  config() { this._who = "kids"; }
+  connectedCallback() { this._un = Appr.sub(() => this.touch()); }
+  disconnectedCallback() { if (this._un) this._un(); }
+  render() {
+    return this.renderV4();
+  }
+}
+
+/* ------------------------------------------------------------------ hg-recipe: whichever recipe input_text.meal_view points at */
+class HgRecipe extends HgEl {
+  renderV4() {   // glass5 g2a: same recipe (mp.recipes[input_text.meal_view]), same ticks (this phone), same calls (meal_open, meal_pantry_low)
+    const h = this._hass, mp = MPA(h), id = ST(h, "input_text.meal_view"), R = (mp.recipes || {})[id], back = this._c.back || "/hg-plan/meals";
+    if (!R) { const ds = (mp.dinners || []).filter(d => d && !d.custom);   /* mealminefix3: an own meal (rc:custom_<date>) has no recipe page */
+      return v4draw(this, `<style>${PLAN4CSS}</style>${v4hd("🍳 Recipe", "plan", "", back)}` + (ds.length ? `<div class="lab">No recipe open. Pick one of this week's dinners.</div>` + v4rows(ds.map(d => [d.emoji || "🍽️", d.name, dayLbl(d.cook), "", "rc:" + d.id, "plan", ""])) : v4calm("No dinners planned yet")), "recipe:none"); }
+    const dn = (mp.dinners || []).find(d => d.id === id), nights = dn ? dn.nights : 0, tk = this.ticks(id), steps = R.steps || [], ing = R.ing || [], pan = R.pantry || [];
+    const need = ing.filter((_, i) => !tk.has(i)).length, cut = this._sAll ? steps : steps.slice(0, 4);
+    const meta = [R.cuisine, R.girls ? "girls: " + R.girls : "", nights > 1 ? "↺ " + nights + " nights" : ""].filter(Boolean).join(" · ");
+    const ingH = !ing.length ? "" : v4rows([["🛒", "You need", need + " of " + ing.length + " still to get · tick what you have", this._ing ? "⌃" : "›", "ing", "plan", ""]])
+      + (this._ing ? v4rows(ing.map((t, i) => ["", String(t).replace(/^(\S+(?:\s(?:kg|g|ml|l|small bags?|bags?|bunch|heads?|tins?|cans?|cloves?))?)\s·\s/i, "$1 "), "", `<span class="tk${tk.has(i) ? " done" : ""}" aria-hidden="true">${tk.has(i) ? G4.check : ""}</span>`, "ti:" + i, "plan", ""])) : "");
+    const panH = !pan.length ? "" : v4rows([["🫙", "From the pantry", "tap one if you're low → goes on the Coles list", this._pan ? "⌃" : "›", "pan", "plan", ""]])
+      + (this._pan ? v4rows(pan.map((t, i) => ["", t, this._low.has(i) ? "✨ on the Coles list" : "", `<span class="tk${this._low.has(i) ? " done" : ""}" aria-hidden="true">${this._low.has(i) ? G4.check : G4.cart}</span>`, this._low.has(i) ? "" : "pl:" + i, "plan", ""])) : "");
+    v4draw(this, `<style>${PLAN4CSS}</style>${v4hd((R.emoji || "🍽️") + " " + R.name, "plan", R.mins ? esc(R.mins + " min") : "", back)}${v4plate(null, R.name, meta || (R.note || ""), steps.length ? "go" : "", dn ? (td => cookLbl(dn.left === td ? td : dn.cook, td))(ymd(new Date(), tzOf(h))) : "dinner")}`
+      + `<div class="grid3">${v4inst("🛒", ing.length ? String(need) : null, "to get", "soon", "ing")}${v4inst("⏱️", R.mins ? String(R.mins) : null, "min cook", "info", "")}${v4inst("💲", R.cost ? "~$" + Number(R.cost).toFixed(2) : null, "a serve", "ok", "")}</div>`
+      + (R.note && meta ? `<div class="lab">${esc(R.note)}</div>` : "")
+      + (steps.length ? v4rows(cut.map((t, i) => [`<b style="font:700 14px var(--num);color:var(--plan)">${i + 1}</b>`, t, "", "", "", "plan", ""])) + v4more(steps.length - cut.length, "steps") + `<div style="display:flex;justify-content:center"><button type="button" class="pill big" data-pop="go" style="--c:var(--plan)">👩‍🍳 Cook mode</button></div>` : "") + ingH + panH, "recipe:" + id);
+  }
+  onPop(k) {
+    const h = this._hass, id = ST(h, "input_text.meal_view"), R = (MPA(h).recipes || {})[id];
+    if (k.startsWith("rc:")) openRecipe(h, k.slice(3));
+    else if (k === "go" || k === "plate") { if (R && (R.steps || []).length) (async () => { try { await h.callService("script", "meal_open", { id }); } catch (e) { /* step may already be 0 */ } HG.go("/hg-plan/cooking"); })(); }   // Start cooking
+    else if (k === "ing") { this._ing = !this._ing; this.touch(); }
+    else if (k === "pan") { this._pan = !this._pan; this.touch(); }
+    else if (k === "steps") { this._sAll = true; this.touch(); }
+    else if (k.startsWith("ti:")) { const s = this.ticks(id), i = +k.slice(3); s.has(i) ? s.delete(i) : s.add(i); try { localStorage.setItem(this.tickKey(id), JSON.stringify([...s])); } catch (e) { /* ticks just won't persist */ } this.touch(); }
+    else if (k.startsWith("pl:") && R) { const i = +k.slice(3); if (this._low.has(i)) return; const name = R.pantry[i].replace(/\s*\([^)]*\)/g, "");
+      h.callService("script", "meal_pantry_low", { item: name }).then(() => { this._low.add(i); HG.toast("On the Coles list: " + name); this.touch(); }).catch(e => HG.toast("Not saved: " + (e.message || e))); }
+  }
+  watch() { return ["sensor.lifeos_mealplan", "input_text.meal_view"]; }
+  config() { this._low = new Set(); }
+  tickKey(id) { return "hg_rt_" + id; }
+  ticks(id) { try { return new Set(JSON.parse(localStorage.getItem(this.tickKey(id)) || "[]")); } catch (e) { return new Set(); } }
+  render() {
+    const h = this._hass, mp = MPA(h), id = ST(h, "input_text.meal_view"), R = (mp.recipes || {})[id], back = this._c.back || "/hg-plan/meals";
+    return this.renderV4();
+  }
+}
+
+/* ------------------------------------------------------------------ hg-cooking: full-screen step-by-step with the cooking timer */
+const SEC = s => { const p = String(s || "0:0:0").split(":").map(Number); return (p[0] || 0) * 3600 + (p[1] || 0) * 60 + (p[2] || 0); };
+class HgCooking extends HgEl {
+  renderV4() {   // glass5 g2a: connectedCallback / disconnectedCallback (wake lock, 1-s tick, full screen) are untouched. Calls: script.meal_step_move, script.meal_timer_start, timer.pause / start / cancel.
+    const h = this._hass, mp = MPA(h), id = ST(h, "input_text.meal_view"), R = (mp.recipes || {})[id], steps = (R && R.steps) || [], back = this._c.back || "/hg-plan/recipe";
+    if (!R || !steps.length) return v4draw(this, `<style>${PLAN4CSS}</style>${v4hd("👩‍🍳 Cooking", "plan", "", "/hg-plan/meals")}<div class="stepq">Open a recipe first, then tap Cook mode.</div>`, "cook:none");
+    const i = Math.min(Math.max(0, Math.round(num(ST(h, "input_number.meal_step")))), steps.length - 1), text = steps[i], last = i === steps.length - 1;
+    const mm = /(\d+)\s*(?:-\s*\d+\s*)?min/i.exec(text), mins = mm ? Math.max(1, +mm[1]) : 0;
+    const t = h.states["timer.meal_timer"] || {}, ta = t.attributes || {}, total = SEC(ta.duration), run = t.state === "active" || t.state === "paused";
+    let left = 0; if (t.state === "active" && ta.finishes_at) left = Math.max(0, (new Date(ta.finishes_at) - Date.now()) / 1000); else if (t.state === "paused") left = SEC(ta.remaining);
+    if (t.state === "active" && left <= 0.5 && !this._buzzed) { this._buzzed = true; try { navigator.vibrate && navigator.vibrate([400, 200, 400, 200, 400]); } catch (e) { /* no vibration */ } }
+    if (t.state !== "active") this._buzzed = false;
+    const mmss = s => Math.floor(s / 60) + ":" + pad(Math.floor(s % 60));
+    const ring = run ? v4ring(total ? Math.min(100, left / total * 100) : 0, "plan", 150, mmss(left), t.state === "paused" ? "paused" : "left") : v4ring(null, "plan", 150, "–", "no timer");
+    const tbtn = run ? `<button type="button" class="pill" data-tk="${t.state === "paused" ? "rs" : "ps"}" data-yes="1">${t.state === "paused" ? G4.play + " Resume" : G4.pause + " Pause"}</button><button type="button" class="pill" data-tk="cn" data-yes="0">${G4.cross} Cancel</button>`
+      : (mins ? `<button type="button" class="pill big" data-tk="m:${mins}" data-yes="1" style="--c:var(--plan)">▶ ${mins} min</button>` : "") + [5, 10, 15].filter(x => x !== mins).map(x => `<button type="button" class="pill" data-tk="m:${x}" data-yes="1">${x} min</button>`).join("");
+    v4draw(this, `<style>${PLAN4CSS}</style>${v4hd((R.emoji || "") + " " + R.name, "plan", "", back)}<div class="bigq">${i + 1} / ${steps.length}</div><div class="stepq">${esc(text)}</div><div style="display:flex;justify-content:center">${ring}</div><div class="pills" style="justify-content:center">${tbtn}</div>`
+      + `<div class="cbar"><button type="button" class="cbtn" data-tk="bk" data-yes="0" ${i === 0 ? "disabled" : ""}>${G4.back} Back</button><button type="button" class="cbtn go" data-tk="nx" data-yes="1">${last ? "Done " + G4.check : "Next " + `<svg viewBox="0 0 24 24" style="transform:scaleX(-1)"><path d="M15 5l-7 7 7 7"/></svg>`}</button></div><div class="note">Screen stays on while cooking · big text · no bottom bar</div>`, "cook");
+  }
+  onTap(k, yes) {
+    const h = this._hass, R = (MPA(h).recipes || {})[ST(h, "input_text.meal_view")], steps = (R && R.steps) || [], back = this._c.back || "/hg-plan/recipe", last = Math.round(num(ST(h, "input_number.meal_step"))) >= steps.length - 1;
+    const call = (d, s, data) => h.callService(d, s, data).catch(e => HG.toast("Not saved: " + (e.message || e)));
+    if (k === "bk") call("script", "meal_step_move", { d: -1, steps: steps.length });
+    else if (k === "nx") { if (last) { HG.toast("Enjoy! 🍽️"); HG.back(back); } else call("script", "meal_step_move", { d: 1, steps: steps.length }); }
+    else if (k.startsWith("m:")) call("script", "meal_timer_start", { mins: +k.slice(2) });
+    else if (k === "ps") call("timer", "pause", { entity_id: "timer.meal_timer" });
+    else if (k === "rs") call("timer", "start", { entity_id: "timer.meal_timer" });
+    else if (k === "cn") call("timer", "cancel", { entity_id: "timer.meal_timer" });
+  }
+  watch() { return ["sensor.lifeos_mealplan", "input_text.meal_view", "input_number.meal_step", "timer.meal_timer"]; }
+  _fs(on) { if (!!window.__hgFs === on) return; window.__hgFs = on; window.dispatchEvent(new Event("hg-fullscreen")); }   // hgdecide 12/11 (Raef tap: "Bars back on the picker, hidden only while cooking"): the bars hide only while a recipe with steps is open
+  connectedCallback() {
+    this._iv = setInterval(() => { const t = this._hass && this._hass.states["timer.meal_timer"]; if (t && t.state === "active") this.touch(); }, 1000);
+    try { if (navigator.wakeLock) navigator.wakeLock.request("screen").then(l => { this._wl = l; }).catch(() => {}); } catch (e) { /* screen may sleep: fine */ }
+  }
+  disconnectedCallback() { window.__hgFs = false; window.dispatchEvent(new Event("hg-fullscreen")); clearInterval(this._iv); try { if (this._wl) this._wl.release(); } catch (e) { /* already released */ } }
+  render() {
+    const h = this._hass, mp = MPA(h), id = ST(h, "input_text.meal_view"), R = (mp.recipes || {})[id], steps = (R && R.steps) || [], back = this._c.back || "/hg-plan/recipe";
+    this._fs(!!(R && steps.length));
+    return this.renderV4();
+  }
+}
+
+/* ------------------------------------------------------------------ hg-lists: Coles list (grouped by aisle), my to-dos, Nusrat's list */
+const AISLES = [["❄️", "FROZEN", /frozen|ice cream|ice-cream/i], ["🥫", "PANTRY", /passata|taco|seasoning|sauce|soy|pasta|penne|rice|\boil\b|flour|sugar|salt|spice|cumin|paprika|\btins?\b|\bcans?\b|canned|cereal|cornflake|cracker|corn chips|chips|honey|vinegar|stock|noodle|oats|muesli|nuts|lentil|hummus|\bdip\b|\bjam\b|spread|peanut|tuna|mayo|ketchup|tamari|coconut/i],
+  ["🥬", "FRUIT & VEG", /apple|banana|berry|berries|lettuce|spinach|tomato|cucumber|capsicum|carrot|onion|potato|pumpkin|avocado|lemon|\blime|broccoli|cauliflower|zucchini|mushroom|garlic|ginger|herb|parsley|coriander|mint|celery|\bcorn\b|melon|grape|mandarin|orange|\bpear|veg|fruit|salad|eggplant|beans|kale|cabbage|chilli/i],
+  ["🥩", "MEAT & FISH", /chicken|beef|lamb|mince|steak|fish|salmon|prawn|sausage|halal|meat|bacon|\bham\b|kefta/i], ["🥛", "DAIRY & EGGS", /milk|cheese|yoghurt|yogurt|butter|\beggs?\b|cream/i],
+  ["🍞", "BAKERY", /bread|wrap|\brolls?\b|\bbuns?\b|tortilla|muffin|crumpet|pita/i], ["🧴", "HOME", /soap|detergent|wash|toilet|tissue|paper|\bbags?\b|wipe|clean|nappy|nappies|shampoo|toothpaste|bin liner/i]];
+const aisle = t => AISLES.find(a => a[2].test(t)) || ["🛍️", "OTHER", null];
+/* ---- Slice L helpers: a to-do's extras live in its description, one `key: value` line each (time, repeat, link, note); any other line is kept as it is */
+const LKEYS = ["time", "repeat", "link", "note", "event", "from"];
+const lParse = d => { const o = { rest: [] }; for (const ln of String(d || "").split("\n")) { const m = /^(time|repeat|link|note|event|from):\s*(.*)$/i.exec(ln.trim()); if (m) o[m[1].toLowerCase()] = m[2].trim(); else if (ln.trim()) o.rest.push(ln.trim()); } return o; };
+const lBuild = o => [...(o.rest || []), ...LKEYS.filter(k => o[k]).map(k => k + ": " + o[k])].join("\n");
+/* ---- Slice G1: a timed to-do also puts a 15-minute "✅ <title>" event on that person's OWN calendar (Raef 20/10 12:00). The event's uid is kept in the to-do's notes as `event: <uid>`. */
+const CALOF = { "todo.my_tasks": "calendar.raef", "todo.nusrat_alam_s_list": "calendar.nusrat6202_gmail_com" };
+const evEnd = (d, t) => { const m = +t.slice(0, 2) * 60 + +t.slice(3, 5) + 15; return m >= 1440 ? [addDays(d, 1), pad(Math.floor((m - 1440) / 60)) + ":" + pad((m - 1440) % 60)] : [d, pad(Math.floor(m / 60)) + ":" + pad(m % 60)]; };
+async function evCreate(h, list, title, d, t) {
+  const cal = CALOF[list]; if (!cal || !d || !/^\d\d:\d\d$/.test(t || "")) return "";
+  const [ed, et] = evEnd(d, t), sum = "✅ " + title;
+  await h.callService("calendar", "create_event", { entity_id: cal, summary: sum, description: "Home Glass to-do · " + (list.includes("nusrat") ? "Nusrat" : "Raef"), start_date_time: d + " " + t + ":00", end_date_time: ed + " " + et + ":00" });
+  for (let k = 0; k < 4; k++) {
+    try { const r = await h.callApi("GET", "calendars/" + cal + "?start=" + addDays(d, -1) + "T00:00:00Z&end=" + addDays(d, 2) + "T00:00:00Z");
+      const hit = (r || []).filter(e => e.summary === sum && e.uid && JSON.stringify(e.start || {}).includes(d + "T" + t)).pop(); if (hit) return hit.uid; } catch (e) { /* try again */ }
+    await new Promise(res => setTimeout(res, 700)); }
+  return "";
+}
+/* ---- Slice E4: temperature sparkline. sensor.lifeos_history.attributes.s[<entity id without "sensor.">] = 24 hourly values (null = no data), oldest first, first hour = attributes.start ("HH:MM").
+   roomSpark(h, "living_area_temperature_temperature") -> inline SVG + "low-high" caption, or "" when there is no history. */
+function roomSpark(h, key, w, ht) {
+  const H = AT(h, "sensor.lifeos_history", "s") || {}, v = H[key]; if (!Array.isArray(v)) return ""; const pts = v.map((y, i) => [i, y]).filter(p => p[1] != null && isFinite(p[1])); if (pts.length < 3) return "";
+  w = w || 150; ht = ht || 36; const lo = Math.min(...pts.map(p => p[1])), hi = Math.max(...pts.map(p => p[1])), sp = Math.max(0.5, hi - lo), x = i => (i / 23 * (w - 4) + 2).toFixed(1), y = t => (ht - 4 - ((t - lo) / sp) * (ht - 8)).toFixed(1);
+  const d = pts.map((p, k) => (k ? "L" : "M") + x(p[0]) + " " + y(p[1])).join(" "), last = pts[pts.length - 1];
+  return `<span style="display:inline-flex;align-items:center;gap:8px"><svg width="${w}" height="${ht}" viewBox="0 0 ${w} ${ht}" role="img" aria-label="Temperature over the last 24 hours, from ${lo.toFixed(1)} to ${hi.toFixed(1)} degrees"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/><circle cx="${x(last[0])}" cy="${y(last[1])}" r="3.5" fill="currentColor"/></svg><span class="s">24 h · ${lo.toFixed(1)}–${hi.toFixed(1)}°</span></span>`;
+}
+/* ---- Slice E4: who ticked it. sensor.glass_tick_log (HA-side ticks and adds, newest first) rows {t, list, item (uid or summary as passed), kind done|undone|added, who}. */
+const tickWho = (h, i, kind) => { const L = AT(h, "sensor.glass_tick_log", "log"); if (!Array.isArray(L)) return ""; const r = L.find(x => x.kind === (kind || "done") && (x.item === i.uid || x.item === i.summary)); if (!r) return ""; if (kind !== "added") { const u = L.find(x => x.kind === "undone" && (x.item === i.uid || x.item === i.summary) && x.t > r.t); if (u) return ""; } return r.who && r.who !== "someone" ? r.who : ""; };
+const evDelete = (h, list, uid) => h.callWS({ type: "calendar/event/delete", entity_id: CALOF[list], uid });
+async function todoAdd(h, list, o) {   // one place that adds a to-do (and its calendar event when it has a date and a time)
+  const date = o.date || (o.time ? ymd(new Date(), tzOf(h)) : ""); let ev = "";
+  if (o.time && date) { try { ev = await evCreate(h, list, o.item, date, o.time); } catch (e) { HG.toast("Added without a calendar event: " + (e.message || e)); } }
+  const desc = lBuild({ rest: o.rest || [], time: o.time, repeat: o.rep, link: o.link, note: o.note, event: ev, from: o.from });
+  await h.callService("todo", "add_item", Object.assign({ entity_id: list, item: o.item }, date ? { due_date: date } : {}, desc ? { description: desc } : {}));
+}
+const gmailYes = async (h, p) => {
+  const me = alWho(h), list = me === "nusrat" ? "todo.nusrat_alam_s_list" : "todo.my_tasks";
+  try { await todoAdd(h, list, { item: p.title, date: p.due || "", time: p.time || "", from: "gmail " + p.mail_id, link: p.link || "", note: [p.sender, p.why].filter(Boolean).join(" · ").slice(0, 140) });
+    await h.callService("script", "lifeos_plan", { id: p.id, action: "yes" }); HG.toast("On your list: " + p.title); }
+  catch (e) { Appr.gone.delete("gmail:" + p.id); Appr.emit(); HG.toast("Not saved: " + (e.message || e)); return false; }   // fixc: signal failure so Appr.commit() does not toast success ✓
+};
+const addDays = (d, n) => { const t = new Date(d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+const nextDue = (d, rep) => { if (rep === "monthly") { const t = new Date(d + "T12:00:00Z"); t.setUTCMonth(t.getUTCMonth() + 1); return t.toISOString().slice(0, 10); } return addDays(d, rep === "fortnightly" ? 14 : 7); };
+const lT12 = t => { const m = /^(\d{1,2}):(\d\d)/.exec(t || ""); if (!m) return ""; const hr = +m[1]; return ((hr % 12) || 12) + ":" + m[2] + (hr < 12 ? " am" : " pm"); };
+const dShort = s => wd(s) + " " + +s.slice(8, 10) + "/" + s.slice(5, 7);
+HG.undoToast = (msg, fn) => {
+  let u = document.getElementById("hg-ut");
+  if (!u) { u = document.createElement("div"); u.id = "hg-ut"; u.setAttribute("role", "status"); u.style.cssText = "position:fixed;left:12px;right:12px;bottom:calc(104px + env(safe-area-inset-bottom));max-width:536px;margin:0 auto;z-index:9;display:none;align-items:center;gap:12px;padding:10px 12px 10px 18px;border-radius:20px;background:var(--hg-g-s4,#44354A);color:var(--hg-g-text,#FBF4EC);font:700 16px Manrope,system-ui,sans-serif"; document.body.appendChild(u); }
+  u.innerHTML = `<span style="flex:1;min-width:0">${esc(msg)}</span><button type="button" style="min-height:44px;padding:0 16px;border-radius:999px;background:var(--hg-g-info,#9CCBFF);color:#0B1020;font-weight:800">Undo</button>`;
+  u.style.display = "flex"; clearTimeout(HG._ut);
+  u.querySelector("button").onclick = () => { clearTimeout(HG._ut); u.style.display = "none"; fn(); };
+  HG._ut = setTimeout(() => { u.style.display = "none"; }, 5000);
+};
+const OLD_DAYS = 30;   // hgdecide 12/11 (Raef tap: "Mark as 'old' after 30 days and stop the red"): a to-do overdue by more than this is tagged 'old' in grey, not counted as overdue, one tap to clear (tick it) or keep (stop asking); nothing is deleted
+const todoKept = () => { try { const v = JSON.parse(localStorage.getItem("hg_todo_kept") || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+const todoKeep = uid => { try { const k = todoKept(); if (!k.includes(uid)) { k.push(uid); localStorage.setItem("hg_todo_kept", JSON.stringify(k.slice(-200))); } } catch (e) { /* no storage: the chips just come back */ } };
+const oldChipsHtml = i => `<button type="button" class="lc" data-tick="${esc(i.uid)}" aria-label="Clear old to-do: ${esc(i.summary)}">✓ Clear</button><button type="button" class="lc" data-keep="${esc(i.uid)}" aria-label="Keep old to-do: ${esc(i.summary)}">Keep</button>`;
+class HgLists extends HgEl {
+  renderV4(e, T) {   // glass5 g2b: the v3 data (todo.* lists via todo/item/list), ids and handlers (this.wire) are reused: tabs (.tab), tick ([data-tick]), add box (#f, #in, #mic, #cp chips), Done (#dtog), Clear done (#clr), the edit sheet (openSheet / wireSheet)
+    const h = this._hass, all = this._items[e], items = all || [], open = items.filter(i => i.status !== "completed"), done = items.filter(i => i.status === "completed"), col = this._tab === "coles";
+    const dd = i => i.due ? this.diff(String(i.due).slice(0, 10)) : null, od = open.filter(i => dd(i) != null && dd(i) < 0 && dd(i) >= -OLD_DAYS).length, td = open.filter(i => dd(i) === 0).length, pan = h.states["sensor.lifeos_pantry"] ? (AT(h, "sensor.lifeos_pantry", "items") || []).length : null, panUnc = pantryUncounted(AT(h, "sensor.lifeos_pantry", "items") || []);
+    const n = x => all ? String(x) : null;
+    const inst = col ? `${v4inst("🛒", n(open.length), "to buy", "soon", "", { st: all ? (open.length ? "soon" : "ok") : "off" })}${panUnc ? v4inst("🧺", "–", "not counted yet", "off", PANP) : v4inst("🧺", pan == null ? null : String(pan), "in pantry", "ok", PANP)}${v4inst("✓", n(done.length), "ticked", "ok", "")}`
+      : `${v4inst("✅", n(open.length), "to do", "plan", "filter:all", { st: all ? (open.length ? "soon" : "ok") : "off" })}${v4inst("⛔", n(od), "overdue", "bad", "filter:od", { st: all ? (od ? "bad" : "ok") : "off" })}${v4inst("📅", n(td), "today", "now", "filter:td", { st: all ? (td ? "now" : "off") : "off" })}`;
+    const row = (i, isDone) => {
+      let ic, meta = "", chips = "";
+      if (col) { const a = aisle(i.summary); ic = a[0]; meta = a[1].toLowerCase() + (isDone && tickWho(h, i) ? " · by " + tickWho(h, i) : ""); }
+      else { const w = this.whenWords(i, isDone), x = lParse(i.description), d = i.due ? dd(i) : null, note = x.note || x.rest[0] || "";
+        const old = !isDone && d != null && d < -OLD_DAYS;
+        ic = isDone ? "✓" : old ? "🕰️" : d != null && d < 0 ? "⛔" : d === 0 ? "📅" : "✅";
+        meta = [w ? `<span class="${old ? "old" : !isDone && d != null && d < 0 ? "od" : !isDone && d === 0 ? "td" : ""}"${old ? ' style="color:var(--tx3)"' : ""}>${esc(w)}</span>` : "", x.repeat ? "🔁 " + esc(x.repeat) : "", note && !/^source:|^fieldy task$/i.test(note) ? esc(note) : ""].filter(Boolean).join(" · ");
+        chips = isDone ? "" : this.chipsFor(i) + (old && !todoKept().includes(i.uid) ? oldChipsHtml(i) : ""); }
+      const tx = `<div class="t">${esc(i.summary)}</div>${meta ? `<div class="m">${col ? esc(meta) : meta}</div>` : ""}`;
+      return `<div class="rl" style="--c:var(--plan)"><span class="ic" aria-hidden="true">${ic}</span><span>${col ? tx : `<button type="button" class="rt" data-pop="edit:${esc(i.uid)}">${tx}</button>`}${chips ? `<div class="lcs">${chips}</div>` : ""}</span><span class="r"><button type="button" class="tk ${isDone ? "done" : "y"}" data-tick="${esc(i.uid)}" role="checkbox" aria-checked="${isDone}" aria-label="${isDone ? "Mark not done" : "Mark done"}: ${esc(i.summary)}">${G4.check}</button></span></div>`; };
+    let list;
+    const flt = !col && this._fltTab === this._tab ? this._flt : null;   // realmefix2: tap overdue / today to filter; a tab change drops it
+    if (col) { const order = AISLES.map(a => a[0] + " " + a[1]).concat(["🛍️ OTHER"]), k = i => { const a = aisle(i.summary); return order.indexOf(a[0] + " " + a[1]); }; list = open.slice().sort((a, b) => k(a) - k(b)); }
+    else if (flt === "od") { list = open.filter(i => dd(i) != null && dd(i) < 0 && dd(i) >= -OLD_DAYS); }   // realmefix2: same rule as the overdue count
+    else if (flt === "td") { list = open.filter(i => dd(i) === 0); }
+    else { const by = (a, b) => String(a.due || "").localeCompare(String(b.due || "")) || String(a.summary).localeCompare(String(b.summary)), g = i => !i.due ? 4 : dd(i) < -OLD_DAYS ? 5 : dd(i) < 0 ? 0 : dd(i) === 0 ? 1 : dd(i) <= 7 ? 2 : 3; list = open.slice().sort((a, b) => g(a) - g(b) || by(a, b)); }
+    const cut = this._more4 ? list : list.slice(0, 7);
+    const mic = !!(window.SpeechRecognition || window.webkitSpeechRecognition), sh = this._sheet, F = sh && sh.f;
+    const sheet = sh ? `<div class="ov" id="ov"><div class="sh" role="dialog" aria-label="Edit to-do"><div class="hd"><h2 class="o" style="margin:0">Edit to-do</h2><button type="button" class="x" id="sx" aria-label="Close">✕</button></div><div class="acts"><button type="button" class="del" id="sdel">Delete</button><button type="button" class="save" id="ssave">Save</button></div>
+        <label class="lab" for="sf_t">What</label><input class="fi" id="sf_t" value="${esc(F.title)}" autocomplete="off">
+        <div class="two"><div><label class="lab" for="sf_d">📅 Date</label><input class="fi" id="sf_d" type="date" value="${esc(F.date)}"></div><div><label class="lab" for="sf_m">⏰ Time</label><input class="fi" id="sf_m" type="time" value="${esc(F.time)}"></div></div>
+        <label class="lab">👤 Whose</label><div class="seg" id="sf_w">${[["me", "Mine"], ["other", T[2][2]], ["both", "Both"]].map(([k, l]) => `<button type="button" class="${F.who === k ? "on" : ""}" data-w="${k}">${l}</button>`).join("")}</div>
+        <label class="lab">🔁 Repeat</label><div class="seg" id="sf_r">${[["", "None"], ["weekly", "Weekly"], ["fortnightly", "Fortnightly"], ["monthly", "Monthly"]].map(([k, l]) => `<button type="button" class="${F.rep === k ? "on" : ""}" data-r="${k}">${l}</button>`).join("")}</div>
+        <label class="lab" for="sf_n">📝 Note</label><input class="fi" id="sf_n" value="${esc(F.note)}" autocomplete="off"><label class="lab" for="sf_l">🔗 Link (a /hg- page or web address)</label><input class="fi" id="sf_l" value="${esc(F.link)}" autocomplete="off">
+        <label class="lab">⏳ Snooze</label><div class="seg" id="sf_s"><button type="button" data-s="1">+1 day</button><button type="button" data-s="mon">Next Mon</button><button type="button" data-s="7">+1 week</button></div></div></div>` : "";
+    const doneH = done.length ? `<button type="button" class="pill" id="dtog" aria-expanded="${!!this._showDone}">Done (${done.length}) ${this._showDone ? "⌃" : "›"}</button>` + (this._showDone ? done.slice(0, 8).map(i => row(i, true)).join("") + `<button type="button" class="pill" id="clr">${this._clr ? "Clear " + done.length + "? Tap again" : "Clear done"}</button>` : "") : "";
+    const body = `<style>${PLAN4CSS}${PAGES4CSS}</style><div class="seg" role="tablist">${T.map(t => `<button type="button" class="tab" role="tab" aria-pressed="${t[0] === this._tab}" aria-selected="${t[0] === this._tab}" data-t="${t[0]}">${t[1]} ${t[2]} ${num(ST(h, t[3]))}</button>`).join("")}</div>
+      <div class="grid3">${inst}</div>
+      <f
