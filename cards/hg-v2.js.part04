@@ -1,0 +1,636 @@
+ or ?a=1 cannot slip past */ return GATE51.every(([re, w]) => !re.test(p) || (w === "raef" ? isRaef(h) : isParent(h))); };
+const canPop51 = (h, k) => !/^(askdoc|hub|sources|crew)(:|$)/.test(String(k)) || isRaef(h);
+/* a row may carry: go (a page), pop (a v4 sheet key, e.g. "health:raef"), open (a dish id: pick the recipe, then its page), vgo (the value on the right goes somewhere else) */
+const rowLive51 = (h, x) => { if (!x) return x; let y = x; const drop = k => { y = Object.assign({}, y); y[k] = ""; };
+  if (y.go && !canGo51(h, y.go)) drop("go"); if (y.vgo && !canGo51(h, y.vgo)) drop("vgo"); if (y.pop && !canPop51(h, y.pop)) drop("pop"); return y; };
+
+function sheet51Draw() {
+  const card = S51.card, h = card && card._hass; if (!h || !S51.id) return sheet51Close();
+  const tab = card._c.tab, col = V51COL[tab] || V51COL.now; let title, hero = "", p = null, c = null;
+  if (S51.id === "__village") { p = vbPanel(card, h); title = p.title; }
+  else if (S51.id === "__more") { title = "More in " + ((TABS.find(t => t.id === tab) || {}).label || tab);
+    p = { rows: viewsOf(h, tab).filter(v => v[2] !== (card._c.home || "")).map(v => ({ t: v[0] + " " + v[1], go: v[2] })) }; }
+  else { c = card.cards().find(x => x.id === S51.id); if (!c) return sheet51Close(); const d = card._d[c.id];
+    title = (d && d.title) || c.title; hero = hero51(Object.assign({ tab }, c), d);
+    try { p = c.panel ? c.panel(h, d) : null; } catch (e) { console.warn("glass51 panel", c.id, e); p = null; }
+    if (p && p.hero != null) hero = p.hero; }
+  let all = p && p.all; if (all && all.go && !canGo51(h, all.go)) all = null;
+  const dfl = all && all.go, cc = c && c.col ? V51COL[c.col] : col,
+    rows = ((p && p.rows) || []).map(x => x && x.act && S51.pend.has(S51.id + "|" + x.t) ? Object.assign({}, x, { act: null, run: null, v: "…" }) : x)
+      .map(x => x && x.red && !x.go && !x.pop && dfl ? Object.assign({}, x, { go: dfl }) : x).map(x => rowLive51(h, x))
+      .map(x => x && x.go && /^\/hg-/.test(x.go) && !/[?#]/.test(x.go) && !x.noHl && hlPlain(x.t).length > 1 && !/^\+\d/.test(hlPlain(x.t)) ? Object.assign({}, x, { go: x.go + "?hl=" + encodeURIComponent(hlPlain(x.t)) }) : x);   // sbfix: a row opens THAT item   // a red-dot row goes where its card goes
+  const hGo = p && p.heroGo !== undefined ? p.heroGo : dfl, hPop = p && p.heroPop, hOk = hero && ((hGo && canGo51(h, hGo)) || (hPop && canPop51(h, hPop))),
+    heroW = hOk ? `<div class="hgo" role="link" tabindex="0" data-hgo51 aria-label="${esc((p && p.heroLabel) || (all && all.label) || "Open " + String(title).replace(/<[^>]*>/g, ""))}">${hero}<span class="hgo-c" aria-hidden="true">›</span></div>` : hero;
+  S51.sig = sig51(card);
+  const e = sheetRoot51(), r = e.shadowRoot, oq = S51.id === "__village" ? r.querySelector("[data-vb-q]") : null, keepQ = oq ? { b: oq.getAttribute("data-vb-q"), v: oq.value, f: r.activeElement === oq, s: oq.selectionStart } : null, oldSh = r.querySelector(".sheet"), keepPg = oldSh && oldSh._pg && S51.pgId === S51.id ? oldSh._pg.idx : 0; e.style.display = "block";
+  r.innerHTML = `<style>${TOK}${V51CSS}${V51SHEET_CSS}${isSB() ? SB_SHEET_CSS : ""}</style><div class="s51 s51wrap" data-v51><div class="dim" data-x></div>
+    <div class="sheet${isSB() && S51.id === "__more" ? " sbpaper" : ""}" role="dialog" aria-modal="true" aria-label="${esc(title)}" style="--base:${cc[0]};--hi:${cc[1]};--t:${cc[0]}"><div class="top51"><span class="over">${om51(title)}</span><button type="button" class="x51" data-x aria-label="Close">✕</button></div>
+    ${heroW}${rows51(rows, h)}${(p && p.body) || ""}${all ? `<button type="button" class="all" data-all>${esc(all.label)}</button>` : ""}</div></div>`;
+  { const sh = r.querySelector(".sheet"), g = HG.pg(sh, { keep: ".top51", tail: ".all" }); if (keepPg) { g.layout(); g.go(keepPg); } S51.pgId = S51.id; }   // noscroll 17/11: a full-screen pop-up; a long list is split into pages, never scrolled
+  r.querySelectorAll("[data-x]").forEach(b => b.addEventListener("click", sheet51Dismiss));
+  const goPop51 = k => { sheet51Close(); if (!pop4(card, k)) HG.toast("That isn't available yet"); }, goTo51 = u => { sheet51Close(); HG.go(u); };
+  r.querySelectorAll(".list li").forEach((li, i) => { const row = rows[li.dataset.r51 != null ? +li.dataset.r51 : i]; if (!row || !(row.go || row.pop)) return; const run = () => { if (row.pop) goPop51(row.pop); else goTo51(row.go); };   // fixc: pair each <li> with its original rows[] index after redFirst reordering
+    if (btn51(h, row)) { const nb = li.querySelector("[data-rgo51]"); if (nb) nb.addEventListener("click", ev => { ev.stopPropagation(); run(); }); return; }   // a row with its own button keeps it; a separate small chevron button navigates
+    li.dataset.g51 = "1"; li.tabIndex = 0; li.setAttribute("role", "button");
+    li.setAttribute("aria-label", li.textContent.replace(/\s+/g, " ").trim());
+    li.addEventListener("click", run); li.addEventListener("keydown", ev => { if ((ev.key === "Enter" || ev.key === " ") && ev.target === li) { ev.preventDefault(); run(); } }); });
+  r.querySelectorAll("[data-vgo51]").forEach(b => { const row = rows[+b.dataset.vgo51]; if (!row || !row.vgo) return; b.addEventListener("click", ev => { ev.stopPropagation(); goTo51(row.vgo); }); });
+  r.querySelectorAll("[data-go51]").forEach(b => { b.addEventListener("click", ev => { ev.stopPropagation(); if (canGo51(h, b.dataset.go51)) goTo51(b.dataset.go51); });   // a ring in a hero (Lists)
+    b.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ev.stopPropagation(); if (canGo51(h, b.dataset.go51)) goTo51(b.dataset.go51); } }); });
+  const hg = r.querySelector("[data-hgo51]"); if (hg) { const run = () => { if (hGo && canGo51(h, hGo)) goTo51(hGo); else if (hPop) goPop51(hPop); };
+    hg.addEventListener("click", run); hg.addEventListener("keydown", ev => { if ((ev.key === "Enter" || ev.key === " ") && ev.target === hg) { ev.preventDefault(); run(); } }); }
+  r.querySelectorAll("[data-a51]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); const row = rows[+b.dataset.a51]; if (!row || !row.run) return;
+    const li = b.closest("li"); if (li) li.style.opacity = ".45"; pend51(S51.id + "|" + row.t, card); act51(row.label || (row.act + ": " + String(row.t).replace(/\p{Extended_Pictographic}️?/gu, "").trim()), () => row.run(h)); sheet51Draw(); }));   // redraw now: the row shows "…" and no button
+  if (p && p.wire) try { p.wire(r.querySelector(".sheet"), h); } catch (e) { console.warn("glass51 wire", S51.id, e); }
+  if (keepQ) { const nq = r.querySelector("[data-vb-q]"); if (nq && nq.getAttribute("data-vb-q") === keepQ.b) { nq.value = keepQ.v; if (keepQ.f) { nq.focus(); try { nq.setSelectionRange(keepQ.s, keepQ.s); } catch (e2) { /* no caret */ } } } }   // villagefix2: a redraw keeps a half-typed question and the cursor
+  const ab = r.querySelector("[data-all]"); if (ab) ab.addEventListener("click", () => { if (all.go) { sheet51Close(); HG.go(all.go); } else if (all.run) { sheet51Close(); act51(all.label, () => all.run(h)); } });
+}
+/* the week bar: how far through Mon 00:00 -> Sun 24:00 we are, in the house's time zone */
+const weekPct51 = tz => { const parts = new Date().toLocaleString("en-AU", { timeZone: tz, hour12: false, weekday: "short", hour: "2-digit", minute: "2-digit" });
+  const day = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].findIndex(x => parts.startsWith(x)), m = parts.match(/(\d{1,2}):(\d{2})/), hh = m ? (+m[1] % 24) + +m[2] / 60 : 12;
+  return Math.max(0, Math.min(100, Math.round(((Math.max(0, day) * 24 + hh) / 168) * 100))); };
+/* night greeting (Raef 13/11 tap "Yes, night greeting"): 00:00-04:59 is Late night, not the morning greeting; every greeting uses this */
+const greet51 = hr => { hr = ((+hr % 24) + 24) % 24; return hr < 5 ? "Late night" : hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening"; };
+const hello51 = tz => { const hh = +new Date().toLocaleString("en-AU", { hour: "numeric", hour12: false, timeZone: tz }) % 24; return greet51(hh); };
+HG.greet = greet51; HG.hello = hello51;   // glassfix4: for hg_v51_greet_test.mjs
+const sumGo51 = (h, tab) => { const g = safe51(() => SUMGO51[tab] && SUMGO51[tab](h), ""); return g && canGo51(h, g) ? ` role="link" tabindex="0" data-sum51="${esc(g)}"` : ""; };
+const sumShort51 = s => isSB() ? String(s).replace(/ ready$/, "").replace(" to check in the Hub", " in the Hub").replace("dinner sorted", "dinner set").replace(/ lights? on$/, m => m.indexOf("lights") > 0 ? " lights" : " light") : s;   // sbfix V2: the Storybook header line is one line, so the long words go
+const head51 = (h, tab) => { const tz = tzOf(h), now = new Date(), date = now.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short", timeZone: tz });
+  const vbBtn = vbBots(h).length ? `<button type="button" class="rb" data-h51="village" aria-label="Ask a village helper"><span aria-hidden="true" style="font-size:22px;line-height:1">🐨</span></button>` : "";   // vbv3: only while a helper is switched on for this person
+  const t4 = vbBtn ? " t4" : "";   // vbv3 fit 18/11: four buttons leave the date line 5.8 px short at 360 px, so the header tightens only while the 🐨 button is there
+  const btns = `<div class="tbtn">${vbBtn}<button type="button" class="rb" data-h51="search" aria-label="Search everything">${ICO51.search}</button><button type="button" class="rb" data-h51="more" aria-label="More pages">${ICO51.more}</button><button type="button" class="rb" data-h51="settings" aria-label="Settings">${ICO51.gear}</button></div>`;
+  if (tab !== "now") return `<div class="top${t4}"><div class="hi"><small>${esc(date)}</small><b>${esc((TABS.find(t => t.id === tab) || {}).label || tab)}</b>${SUM51[tab] ? `<span class="sum"${sumGo51(h, tab)}>${om51(sumShort51(safe51(() => SUM51[tab](h), "")))}</span>` : ""}</div>${btns}</div>`;
+  const first = String((h.user && h.user.name) || "").split(" ")[0];   // 27/10 Raef "Remove it": no week bar and no status circles on Now (the tab bar already shows each tab)
+  return `<div class="top${t4}"><div class="hi"><small>${esc(date + " · " + hm(now, tz))}</small><b class="gr">${esc(hello51(tz) + (first ? ", " + first : ""))}</b></div>${btns}</div>`; };
+const safe51 = (f, dflt) => { try { const v = f(); return v == null ? dflt : v; } catch (e) { return dflt; } };
+class HgHome51 extends HgEl {
+  watch() { const t = this._c.tab, w = ["sensor.hg_badge_" + t, VB_ROSTER]; /* villagefix2: no chat sensor is watched (it holds no text; the answer comes back as the call's response) */ (CARDS51[t] || []).forEach(c => (typeof c.watch === "function" ? c.watch(this._hass) : c.watch || []).forEach(e => w.push(e))); if (t === "now") STATUS51.forEach(s => (s.watch || []).forEach(e => w.push(e))); return w; }
+  connectedCallback() { clearInterval(this._iv); this._iv = setInterval(() => this.touch(), 60000); }
+  disconnectedCallback() { clearInterval(this._iv); if (S51.card === this) sheet51Close(); }
+  cards() { const h = this._hass, L0 = (CARDS51[this._c.tab] || []).filter(c => see51(h, c.who) && !(c.hide && safe51(() => c.hide(h), false)));
+    let L = this._c.tab === "me" && h && h.user && h.user.id === NUSRAT_UID ? L0.slice().sort((x, y) => String(y.id).startsWith("nus-") - String(x.id).startsWith("nus-")) : L0;
+    if (isSB() && this._c.tab === "me" && h) { const off = L.filter(c => !safe51(() => c.read(h), null)); if (off.length) {   // sbfix V6: dashed "not linked yet" cards become ONE small card (Storybook only)
+      const names = off.map(c => String(c.title).replace(/^\p{Extended_Pictographic}[️‍]*\s*/u, "") + (/·/.test(c.title) ? "" : c.id.startsWith("nus-") ? " · Nusrat" : " · Raef"));
+      L = L.filter(c => !off.includes(c)).concat([{ id: "me-setup", kind: "pic", title: "🧰 Finish setting up", tab: "me", watch: [],
+        read: () => ({ ans: String(off.length), sub: off.length === 1 ? "thing to link" : "things to link", vis: stk51("🧰") }),
+        panel: () => ({ rows: off.map((c, i) => ({ t: "⚪ " + names[i], v: "not linked yet" })) }) }]); } }
+    return L; }   // 31/10: both parents' health cards show; Nusrat's own come first   // hide(h): a card with nothing to show leaves the home (Life Tree, 31/10)
+  render() {
+    const h = this._hass, tab = this._c.tab, cs = this.cards(); this._d = {};
+    const grid = cs.map((c, i) => { let d = safe51(() => c.read(h), null); if (d && c.area && !isRaef(h)) d = Object.assign({}, d, { btn: null }); if (d && S51.pend.has("card|" + c.id)) d = Object.assign({}, d, { btn: null }); this._d[c.id] = d; return card51(Object.assign({ tab, rn: safe51(() => redCard51(h, tab, c.id), 0) }, c), d, i); }).join("");
+    const g51 = tab === "money" ? gauge51Home(h) : "";   // moneygauge 12/11: the Up-style bills gauge on top of Money home
+    this.shadowRoot.innerHTML = `<style>${TOK}${V51CSS}${V51HOME_CSS}${g51 ? G51CSS : ""}${isSB() ? SB_HOME_CSS : ""}</style><div class="h51${g51 ? " sc" : ""}" data-v51>${head51(h, tab)}${g51}<div class="grid">${grid}</div></div>`;
+    const r = this.shadowRoot;
+    r.querySelectorAll("[data-g51]").forEach(b => b.addEventListener("click", () => HG.go(b.dataset.g51 === "how" ? "/hg-money/gauge?how=1" : "/hg-money/gauge")));
+    r.querySelectorAll("[data-c51]").forEach(b => b.addEventListener("click", () => sheet51Open(this, b.dataset.c51)));
+    r.querySelectorAll("[data-b51]").forEach(b => { const go = ev => { ev.stopPropagation(); ev.preventDefault(); const c = cs.find(x => x.id === b.dataset.b51); const a = c && c.act && safe51(() => c.act(h, this._d[c.id]), null); if (a && a.run) { b.style.opacity = ".45"; pend51("card|" + c.id, this); act51(a.label, a.run); this.touch(); } };
+      b.addEventListener("click", go); b.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") go(ev); }); });
+    r.querySelectorAll("[data-sum51]").forEach(b => { const go = () => HG.go(b.dataset.sum51); b.setAttribute("aria-label", "Open: " + b.textContent.replace(/\s+/g, " ").trim()); b.addEventListener("click", go); b.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(); } }); });
+    r.querySelectorAll("[data-st51]").forEach(b => b.addEventListener("click", () => { const s = STATUS51.filter(x => see51(h, x.who))[+b.dataset.st51]; if (s && s.href) HG.go(s.href); }));
+    r.querySelectorAll("[data-h51]").forEach(b => b.addEventListener("click", () => { const k = b.dataset.h51; if (k === "settings") HG.go("/hg-me/settings"); else if (k === "more") sheet51Open(this, "__more"); else if (k === "village") sheet51Open(this, "__village"); else if (!pop4(this, "search")) HG.go("/hg-me/me"); }));
+    if (S51.card === this && S51.id && sig51(this) !== S51.sig) sheet51Draw();   // an open panel follows new data and stays open (redrawn only when its data changed)
+  }
+  getCardSize() { return 12; }
+}
+
+/* ------------------------------------------------------------------ hg-needs: "Needs you". variant "hero" (Now) or "list" (swipe page). Logic ported from v1 glass-approve-card. */
+/* glass5 g6d: life facts inside the existing instruments. Reads sensor.lifeos_reports attributes life_rows / life_pins / life_found (posted by life L9). */
+const lifePins = h => (AT(h, "sensor.lifeos_reports", "life_pins") || []).filter(p => p && p.id != null && planMine(h, p));
+const lifeFoundNote = (h, bill, due) => { const f = (AT(h, "sensor.lifeos_reports", "life_found") || []).find(x => x && x.bill && String(x.bill).toLowerCase() === String(bill || "").toLowerCase() && (!x.due || !due || x.due === due));
+  return f ? "found in " + (f.src || "Gmail") + (lifeD(f.date) ? " " + lifeD(f.date) : "") : ""; };   // for the Bills page (see Follow-up for the foreman)
+const lifeMoneySt = (h, base) => { const r = lifeRenewSt(h); return (r === "soon" || r === "bad") && (base === "ok" || base === "off") ? "soon" : base; };   // a renewal inside its lead time turns the Money light amber
+const LIFE_CHIP = { bill: ["💲", "Bill found"], renewal: ["🔁", "Renewal"], school: ["🧒", "School"], appt: ["📅", "Appointment"], doc: ["📄", "Document"] };
+const lifeNeedsItems = h => { const raef = isRaef(h), can = lifeHook(h, "life_answer");
+  return (AT(h, "sensor.lifeos_reports", "life_rows") || []).filter(p => p && p.id != null && planMine(h, p) && (raef || (p.kind !== "money" && p.kind !== "house"))).map(p => {   // money / house rows stay Raef-only here for now: 31/10 "equal approvals" is a follow-up for the Needs list (v4 rows strip money buttons for her)
+    const c = LIFE_CHIP[p.type] || ["🌱", "Life"], mh = p.kind === "money" || p.kind === "house";
+    return { key: "life:" + p.id, kind: c[1], chip: c[0] + " " + c[1], icon: p.icon || c[0], title: String(p.title || "Found by the life sync"), lk: p.kind || "", noBulk: mh,
+      sub: [p.due ? "due " + lifeD(p.due) : "", p.sub, p.undo ? "Undo: " + p.undo : ""].filter(Boolean).join(" · ").slice(0, 300),
+      go: p.kind === "money" ? "/hg-money/bills" : p.kind === "house" ? "/hg-house/upkeep" : "/hg-family/family",
+      yes: can ? { s: "script.life_answer", d: { id: p.id, ok: true } } : null, no: can ? { s: "script.life_answer", d: { id: p.id, ok: false } } : null, yesWord: p.yes_word || "OK", noWord: p.no_word || "Not now" }; }); };
+{ const items0 = Appr.items; Appr.items = function (h) { const a = items0.call(this, h); return a.concat(lifeNeedsItems(h).filter(x => !this.gone.has(x.key))); }; }
+const NEEDS4CSS = `.row{position:relative;border-radius:16px;overflow:hidden;margin-top:8px;touch-action:pan-y}
+.bgy,.bgn{position:absolute;inset:0;display:flex;align-items:center;padding:0 18px;font-size:14px;font-weight:800}
+.bgy{background:color-mix(in srgb,var(--ok) 20%,transparent);color:var(--ok)}.bgn{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad);justify-content:flex-end}
+.fg{position:relative;background:var(--ink);border:1px solid var(--line);border-radius:16px;padding:10px 12px;display:flex;gap:10px;align-items:center;transition:transform .18s}
+.fg .ic{font-size:22px;flex:none}.fg .tx{flex:1;min-width:0}
+.fg .k{font-size:12px;font-weight:800;letter-spacing:.04em;color:var(--tx3);text-transform:uppercase}
+.fg .t{font-size:15px;font-weight:700;line-height:1.25}.fg .s,.fg .sf{font-size:12.5px;font-weight:600;color:var(--tx3);margin-top:2px}.fg .sf{overflow-wrap:anywhere;word-break:break-word}.fg .sf.cmd{color:var(--tx)}
+.bt{display:flex;gap:6px;flex:none}.b{min-width:44px;height:44px;border-radius:22px;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800;user-select:none;border:1px solid var(--line2)}
+.fg.stk{flex-wrap:wrap;align-items:flex-start}.fg.stk .tx{flex:1 1 100%}.fg.stk .k{display:flex;align-items:center;gap:8px}.fg.stk .t,.fg.stk .s{overflow-wrap:anywhere}
+.fg.stk .bt{flex:1 1 100%;flex-wrap:wrap;gap:8px;justify-content:flex-start}.b.bw{width:auto;flex:1 1 auto;min-width:96px;padding:0 16px;font-size:15px;text-align:center;line-height:1.15}.b.bx{background:var(--s3);color:var(--tx)}
+.fg .s.cl{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}.mo{min-height:44px;padding:0 4px;font-size:13.5px;font-weight:800;color:var(--info);background:none;text-align:left}
+.b.bs{width:auto;min-width:44px;padding:0 14px;font-size:14px;background:var(--s3);color:var(--tx);border-color:var(--line2)}.b.bs[disabled]{opacity:.8}
+.as{font-size:13px;font-weight:700;line-height:1.3;margin-top:3px;overflow-wrap:anywhere}.as.ok{color:var(--ok)}.as.bad{color:var(--bad)}.as.wait{color:var(--soon)}
+.by{background:color-mix(in srgb,var(--ok) 22%,transparent);border-color:var(--ok);color:var(--ok)}.bn{background:color-mix(in srgb,var(--bad) 18%,transparent);border-color:var(--bad);color:var(--bad)}.bc{color:var(--info)}
+.ck{width:30px;height:30px;border-radius:9px;border:2px solid var(--ok);display:flex;align-items:center;justify-content:center;flex:none;font-weight:800;color:#16121B}.ck.on{background:var(--ok)}
+.native{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
+.acts{display:flex;gap:8px;margin-top:12px}.save{min-height:48px;padding:0 18px;border-radius:24px;background:var(--ok);color:#16121B;font-weight:800;font-size:15px;flex:2}.save.cx{flex:1;background:var(--s3);color:var(--tx)}
+.hint{font-size:12.5px;font-weight:600;color:var(--tx3)}
+.ca{margin-top:8px;border-radius:16px;padding:10px 12px;background:var(--ink);border:1px solid var(--line);display:flex;align-items:center;gap:10px;color:var(--tx);min-height:52px;width:100%;text-align:left}
+.ca .ct{flex:1;min-width:0;display:flex;flex-direction:column}.ca b{font-size:15px;font-weight:800}.ca .s{font-size:12.5px;color:var(--tx3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`;   // glass5 g1
+class HgNeeds extends HgEl {
+  watch() { return ["sensor.lifeos_noteboard", "sensor.lifeos_reports", "sensor.lifeos_mealplan", "input_text.reward_req_aleenah", "input_text.reward_req_raniyah", "sensor.glass_alert_log", "input_text.glass_alerts_marks_raef", "input_text.glass_alerts_marks_nusrat", "input_datetime.glass_alerts_seen_raef", "input_datetime.glass_alerts_seen_nusrat", "sensor.lifeos_money", "sensor.ranr_asks"]; }   // apfeedback: the PC's answer (sensor.ranr_asks) redraws the card
+  connectedCallback() { this._un = Appr.sub(() => this.touch()); }
+  disconnectedCallback() { if (this._un) this._un(); }
+  render() { const items = Appr.items(this._hass); return this._c.variant === "list" ? this.listV4(items) : this.heroV4(items); }
+  heroV4(items) {   // glass5 g1: one pill; tap = the Bubble pop-up when Bubble Card is loaded, else the Needs page (same rule as v3)
+    const n = needYesN(items), path = this._c.listPath || "/hg-now/needs";
+    if (this._c.popup && !customElements.get("bubble-card") && !this._bw) { this._bw = 1; customElements.whenDefined("bubble-card").then(() => this.touch()); }
+    const pop = this._c.popup && customElements.get("bubble-card") ? this._c.popup : "";
+    v4draw(this, `<div style="display:flex;justify-content:center"><button type="button" class="pill big" id="np" style="--c:var(--${n ? "soon" : "ok"})" aria-label="${n ? n + " waiting for a yes" : "Nothing waiting"}">🙋 <span class="n">${n || "✓"}</span> <span class="lab">${n ? "need a yes" : "all clear"}</span></button></div>`, "needs-hero");
+    this.shadowRoot.getElementById("np").addEventListener("click", () => { if (pop) HG.pop(pop); else HG.go(path); });
+  }
+  listV4(items) {   // the v3 rowHtml / wireRow / allHtml / wireAll / sideCards are reused as they are: swipe, Approve all, 🕑, extra choices, 5-s undo (Appr) all stay
+    const resetSc = !!this._resetSc; this._resetSc = false;
+    const r = this.shadowRoot, sc = this.parentElement, hasSc = !!(sc && sc.classList && sc.classList.contains("scbody")), keepY = !resetSc && hasSc ? sc.scrollTop : null;
+    const all = this._mode === "all", f = this._kf && items.some(x => x.kind === this._kf) ? this._kf : null, kinds = {};
+    const yesN = needYesN(items), alertN = items.filter(x => !x.askBusy).length - yesN;   // hgdecide: the ring and the labels count approvals only; reminders get their own line
+    items.forEach(x => { if (isYesItem(x)) kinds[x.kind] = (kinds[x.kind] || 0) + 1; });
+    const shown = f ? items.filter(x => x.kind === f) : items, redSet = new Set(redAll(this._hass)), isTop = x => !!x.askRec || redSet.has(x.key);
+    const ordered = shown.filter(isTop).concat(shown.filter(x => !isTop(x)));   // fitmore1: 🔴 rows first while keeping asks' stable creation order
+    const cut = this._more ? ordered : ordered.slice(0, 5), bulk = items.filter(x => !x.noBulk && !x.askBusy), cmdN = items.filter(x => x.hasCmd && !x.askBusy).length;   // apfeedback 18/11: plain PC asks join Approve all; command cards (they run something) never do
+    const kindOf = x => x.kind === "Receipt" ? "money" : x.lk === "money" || x.lk === "house" ? x.lk : "";   // glass5 g6d: life money / house rows carry their kind too   // receipts are Raef-only already (needsItems); marked so the Nusrat test would catch a leak
+    const rowsH = cut.map(x => { const i = items.indexOf(x), k = kindOf(x), html = this.rowHtml(x, i); return k ? html.replace('<div class="row"', `<div class="row" data-kind="${k}"`) : html; }).join("");
+    const body = `<div class="ringrow">${v4ring(100, yesN ? "soon" : "ok", 96, yesN ? String(yesN) : "✓", yesN ? "need a yes" : "all clear")}<div style="flex:1;min-width:0">${yesN ? v4traffic(Object.keys(kinds).slice(0, 5).map(k => [k + " · " + kinds[k], f === k ? "now" : "soon", "kind:" + k])) : v4calm("Nothing is waiting for a yes")}${alertN ? `<div class="hint" id="alertline">+ ${alertN} reminder${alertN === 1 ? "" : "s"} (no yes needed)</div>` : ""}</div></div>
+      ${bulk.length > 1 && !all ? `<button type="button" class="pill big" id="all" style="--c:var(--ok);width:100%">✓ Approve all ${bulk.length}</button>` : ""}
+      ${cmdN && bulk.length > 1 && !all ? `<div class="hint" id="cmdline">${cmdN} command card${cmdN === 1 ? " needs its" : "s need their"} own tap (they run something on the PC)</div>` : ""}
+      ${items.length ? `<div class="hint">Swipe right = yes · left = no · 5 s to undo${f ? " · showing " + esc(f) + " (tap it again for all)" : ""}</div>` : ""}
+      <div id="list">${all ? this.allHtml(bulk, cmdN) : rowsH}</div>${all ? "" : v4more(ordered.length - cut.length, "more")}${this.sideCards()}`;
+    v4draw(this, `<style>${NEEDS4CSS}</style>` + body, "needs-list");
+    if (all) this.wireAll(bulk);
+    else {
+      const a = r.getElementById("all"); if (a) a.addEventListener("click", () => { this._mode = "all"; this._ticks = new Set(bulk.map(x => x.key)); this.touch(); });
+      cut.forEach(x => this.wireRow(x, r.getElementById("r" + items.indexOf(x))));
+    }
+    this.wireLinks();
+    if (hasSc) { if (resetSc) sc.scrollTop = 0; else if (keepY != null && sc.scrollTop !== keepY) sc.scrollTop = keepY; }
+  }
+  onPop(k) { if (k === "more") { this._more = true; this.touch(); } else if (k.startsWith("kind:")) { const v = k.slice(5); this._kf = this._kf === v ? null : v; this._more = false; this._resetSc = true; this.touch(); } }
+  sideCards() {   // 19/10 mock-up: the last phone alert and the bills due in the next 3 days, under the list
+    const h = this._hass, tz = tzOf(h), me = alWho(h), L = (AT(h, "sensor.glass_alert_log", "log") || []).filter(a => String(a.to || "").includes(me)), a = L[L.length - 1];
+    const nu = alCount(h);
+    const al = a ? `${nu ? "🔵 " + nu + " new" : "Nothing new"} · last: “${esc(String(a.title || a.msg || "Alert"))}” ${esc(hm(new Date(a.t), tz))}` : "No alerts yet";
+    const P = AT(h, "sensor.lifeos_money", "pay") || {}, lim = addD(ymd(new Date(), tz), 3), due = (P.come || []).filter(b => String(b.d) <= lim), late = (P.late || []).length;
+    const bl = late ? `⚠️ ${late} late` + (due.length ? ` · ${due.length} due by ${esc(dLong(lim))}` : "") : due.length ? `${due.length} due by ${esc(dLong(lim))} · ${$0(due.reduce((t, b) => t + num(b.v), 0))}` : "None in the next 3 days 🎉";
+    return `<button type="button" class="ca" data-hgo="${ALP}"><span style="font-size:28px" aria-hidden="true">🔔</span><span class="ct"><b>Alerts</b><span class="s">${al}</span></span><span class="s">›</span></button>
+      <a class="ca" href="/hg-money/bills" data-go="/hg-money/bills"><span style="font-size:28px" aria-hidden="true">🧾</span><span class="ct"><b>Bills due</b><span class="s">${bl}</span></span><span class="s">›</span></a>`;
+  }
+  rowHtml(x, i) {
+    const red = redAll(this._hass).includes(x.key);   // redmarks 30/10: a dot when a tab badge (Now, Family or Me) counts this item
+    const rec = x.askRec, say = rec ? `<div class="as ${rec.st === "done" ? "ok" : rec.st === "fail" || rec.st === "nosend" ? "bad" : "wait"}" role="status" aria-live="polite">${esc(askSay(rec))}</div>` : "";   // apfeedback: where a tapped PC ask is
+    if (rec && x.askBusy) return `<div class="row" id="r${i}" data-ask="${esc(rec.id)}" data-st="${rec.st}"><div class="fg"><div class="ic" aria-hidden="true">${esc(x.icon)}</div><div class="tx"><div class="k">${esc(x.kind)}</div><div class="t">${esc(x.title)}</div>${say}</div>
+      <div class="bt">${rec.st === "fail" ? `<button type="button" class="b bs" data-a="cl" aria-label="Close: ${esc(x.title)}">Close</button>` : rec.st === "done" ? `<span class="b bs" aria-hidden="true">✓</span>` : `<button type="button" class="b bs" disabled aria-label="${esc(askSay(rec))}: ${esc(x.title)}">${rec.st === "sending" ? "Sending…" : rec.st === "run" ? "Running…" : "Sent ✓"}</button>`}</div></div></div>`;
+    const aid = askIdOf(x) || (rec ? rec.id : "");
+    const stk = !!aid || !!(x.extra && x.extra.length), open = !!(this._exp && this._exp.has(x.key)), sCl = stk && !open ? "s cl" : "s";   // askcardfix 21/11: ask cards (and any card with extra choices) put the text first at full width and the buttons on their own wrapping row, every button with its own word
+    const wb = (a, cls, word, k) => `<button type="button" class="b bw ${cls}" data-a="${a}"${k != null ? ` data-k="${k}"` : ""} aria-label="${esc(word)}: ${esc(x.title)}">${esc(word)}</button>`;
+    const btns = stk
+      ? (x.change ? `<button type="button" class="b bc" data-a="c" aria-label="Yes, at a different time">🕑</button>` : "") + wb("y", "by", x.yesWord) + (x.extra || []).map((c, k) => wb("x", "bx", c.label, k)).join("") + wb("n", "bn", x.noWord)
+      : `${x.change ? `<button type="button" class="b bc" data-a="c" aria-label="Yes, at a different time">🕑</button>` : ""}${(x.extra || []).map((c, k) => `<button type="button" class="b" style="width:auto;padding:0 12px;font-size:14px;background:var(--s3);color:var(--tx)" data-a="x" data-k="${k}">${esc(c.label)}</button>`).join("")}<button type="button" class="b bn" data-a="n" aria-label="${esc(x.noWord)}: ${esc(x.title)}">✕</button><button type="button" class="b by" data-a="y" aria-label="${esc(x.yesWord)}: ${esc(x.title)}">✓</button>`;
+    const ic = `<div class="ic" aria-hidden="true">${red ? RDOT : ""}${esc(x.icon)}</div>`, kind = `<div class="k">${stk ? ic.replace('<div class="ic"', '<span class="ic"').replace("</div>", "</span>") + "<span>" + esc(x.kind) + "</span>" : esc(x.kind)}</div>`;
+    return `<div class="row" id="r${i}"${aid ? ` data-ask="${esc(aid)}" data-st="${rec ? rec.st : "open"}"` : ""}><div class="bgy" aria-hidden="true">✓ ${esc(x.yesWord)}</div><div class="bgn" aria-hidden="true">${esc(x.noWord)} ✕</div>
+      <div class="fg${stk ? " stk" : ""}">${stk ? "" : ic}<div class="tx">${kind}<div class="t">${esc(x.title)}</div>${x.subFix ? (x.subFree ? `<div class="${sCl}">${esc(x.subFree)}</div>` : "") + x.subFix.map(l => `<div class="sf${/^Runs exactly/.test(l) ? " cmd" : ""}">${esc(l)}</div>`).join("") : `<div class="${sCl}">${esc(x.sub)}</div>`}${say}</div>
+      <div class="bt">${btns}</div></div>
+      <input type="datetime-local" class="native" data-a="dt" aria-hidden="true" tabindex="-1"></div>`;
+  }
+  wireRow(x, row) {
+    if (x.askRec && x.askBusy) { const c = row.querySelector('[data-a="cl"]'); if (c) c.addEventListener("click", () => Appr.askClose(x.askRec.id)); return; }   // a tapped PC ask: nothing to swipe or tap but Close
+    const fg = row.querySelector(".fg"); let x0 = null, y0 = 0, dx = 0, w = 1, horiz = false;
+    fg.addEventListener("pointerdown", e => { if (e.target.closest(".b,.mo") || x.noSwipe) return; x0 = e.clientX; y0 = e.clientY; dx = 0; horiz = false; w = row.offsetWidth; fg.style.transition = "none"; });
+    fg.addEventListener("pointermove", e => { if (x0 == null) return; dx = e.clientX - x0;
+      if (!horiz && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(e.clientY - y0)) horiz = true;
+      if (horiz) fg.style.transform = `translateX(${dx}px)`; });
+    const end = () => { if (x0 == null) return; fg.style.transition = ""; const f = horiz ? dx / w : 0; x0 = null;
+      if (f > .33) { fg.style.transform = "translateX(110%)"; setTimeout(() => Appr.queue([[x, "yes"]]), 150); }
+      else if (f < -.33) { fg.style.transform = "translateX(-110%)"; setTimeout(() => Appr.queue([[x, "no"]]), 150); }
+      else fg.style.transform = ""; };
+    fg.addEventListener("pointerup", end); fg.addEventListener("pointercancel", end);
+    const sEl = row.querySelector(".fg .s"), open = !!(this._exp && this._exp.has(x.key)), free = String(x.subFree != null ? x.subFree : x.sub || "");   // askcardfix: about 4 lines, then "More"; the open state survives a redraw; only cards that clamp (ask / extra-choice cards) get it, plain reminder rows stay as they were
+    const addMore = () => { if (!sEl || row.querySelector('[data-a="m"]') || !(open || sEl.classList.contains("cl"))) return;
+      if (!(open ? free.length > 100 : sEl.scrollHeight > sEl.clientHeight + 1 || (!sEl.clientHeight && free.length > 160))) return;   // not measurable yet (hidden row): decide by length, and re-measure when the fonts land
+      sEl.insertAdjacentHTML("afterend", `<button type="button" class="mo" data-a="m" aria-expanded="${open}" aria-label="${open ? "Show less" : "Show more"}: ${esc(x.title)}">${open ? "Less ▴" : "More ▾"}</button>`);
+      row.querySelector('[data-a="m"]').addEventListener("click", () => { this._exp = this._exp || new Set(); this._exp.has(x.key) ? this._exp.delete(x.key) : this._exp.add(x.key); this.touch(); }); };
+    addMore(); try { if (document.fonts && document.fonts.ready) document.fonts.ready.then(addMore); } catch (e) {}
+    row.querySelector('[data-a="y"]').addEventListener("click", () => Appr.queue([[x, "yes"]]));
+    row.querySelector('[data-a="n"]').addEventListener("click", () => Appr.queue([[x, "no"]]));
+    row.querySelectorAll('[data-a="x"]').forEach(b => b.addEventListener("click", () => { const c = x.extra[+b.dataset.k]; Appr.queue([[Object.assign({}, x, { yes: c.act, yesWord: c.label }), "yes"]]); }));
+    const c = row.querySelector('[data-a="c"]');
+    if (c) { const dt = row.querySelector('[data-a="dt"]');
+      c.addEventListener("click", () => { try { dt.showPicker(); } catch (e) { dt.click(); } });
+      dt.addEventListener("change", () => { if (dt.value) Appr.queue([[x, "change", dt.value.replace("T", " ").slice(0, 16)]]); }); }
+  }
+  allHtml(items, cmdN) {
+    return `<div class="hint" style="margin:10px 0 0">Untick anything you don't want, then tap Approve.</div>` +
+      items.map(x => `<div class="fg" role="checkbox" aria-checked="${this._ticks.has(x.key)}" tabindex="0" style="margin-top:10px;cursor:pointer;min-height:64px" data-k="${esc(x.key)}">
+        <div class="ck ${this._ticks.has(x.key) ? "on" : ""}" aria-hidden="true">${this._ticks.has(x.key) ? "✓" : ""}</div><div class="ic" aria-hidden="true">${esc(x.icon)}</div>
+        <div class="tx"><div class="k">${esc(x.kind)}</div><div class="t">${esc(x.title)}</div><div class="s">${esc(x.sub)}${askIdOf(x) ? " · will answer: " + esc(x.yesWord) : ""}</div></div></div>`).join("") +
+      `${cmdN ? `<div class="hint" style="margin:10px 0 0">${cmdN} command card${cmdN === 1 ? " needs its" : "s need their"} own tap (not in this list).</div>` : ""}<div class="acts"><button type="button" class="save" id="go">Approve ${items.filter(x => this._ticks.has(x.key)).length}</button><button type="button" class="save cx" id="cx">Cancel</button></div>`;
+  }
+  wireAll(items) {
+    const r = this.shadowRoot;
+    const flip = el => { const k = el.dataset.k; this._ticks.has(k) ? this._ticks.delete(k) : this._ticks.add(k); this.touch(); };
+    r.querySelectorAll("[data-k]").forEach(el => { el.addEventListener("click", () => flip(el)); el.addEventListener("keydown", e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); flip(el); } }); });
+    r.getElementById("cx").addEventListener("click", () => { this._mode = null; this.touch(); });
+    r.getElementById("go").addEventListener("click", () => { const pick = items.filter(x => this._ticks.has(x.key)); this._mode = null;
+      if (pick.length) Appr.queue(pick.map(x => [x, "yes"])); else this.touch(); });
+  }
+}
+
+/* ------------------------------------------------------------------ hg-popup: a Bubble Card pop-up that slides up over the page (scout S8, 25/10). Bubble Card opens it when the URL hash matches. */
+HG.pop = hash => { history.pushState(null, "", location.pathname + location.search + hash); window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } })); };
+class HgPopup extends HgEl {
+  render() {
+    if (this._m || !window.loadCardHelpers) return;   // built once
+    if (!customElements.get("bubble-card")) { customElements.whenDefined("bubble-card").then(() => this.touch()); return; }   // Bubble Card's script may load after this one: draw when it is ready
+    const c = this._c, r = this.shadowRoot; this._m = 1;
+    window.loadCardHelpers().then(() => {
+      // 25/10 fix: Bubble Card hides the nearest <hui-card> around a closed pop-up. Home Glass is ONE panel card, so that was the whole
+      // page (the Now tab went black at the QA gate). Our own <hui-card> wrapper is now the nearest one: only it is hidden.
+      const cfg = { type: "custom:bubble-card", card_type: "pop-up", hash: c.hash, name: c.title || "", icon: c.icon || "mdi:thumb-up-outline", hide_backdrop: true, bg_opacity: 100, bg_color: "var(--hg-bg, #0B1020)", cards: [c.card] };   // standalone format (Bubble Card 3.2+); backdrop off: inside Home Glass it sat ON TOP of the pop-up and greyed it out
+      const el = document.createElement("hui-card");
+      if (typeof el.load !== "function") throw new Error("no hui-card");   // older HA: no wrapper element, so never draw the pop-up (the old page link stays)
+      el.hass = this._hass; el.config = cfg; el.load();
+      this._stack = el; r.innerHTML = `<style>:host{display:block}</style>`; r.appendChild(el);
+    }).catch(() => { this._m = 0; });
+  }
+  set hass(h) { h = tabletUser(h) ? tabletLocked(h) : h; this._hass = h; if (this._stack) this._stack.hass = h; this._maybe(false); }   // familytablet ft2: even a wrapper card given the real hass directly hands the tablet the empty one
+  get hass() { return this._hass; }
+  getCardSize() { return 0; }
+}
+if (!customElements.get("hg-popup")) customElements.define("hg-popup", HgPopup);
+
+/* ------------------------------------------------------------------ hg-tint: card-mod colour rule on any card (scout2 p1, 31/10). Wraps one card in an <hui-card> and gives it a card_mod
+   style: a coloured left edge, 🔴 when the real late-bills list is not empty, 🟢 when it is empty, no edge while the sensor is missing. Without card-mod the card draws plain. */
+const TINT_STYLE = "ha-card{display:block;background:none;box-shadow:none;border:none;border-radius:6px;border-left:4px solid {% set p = state_attr('sensor.lifeos_money','pay') %}{% if p is mapping %}{{ '#F87171' if (p.get('late') or [])|length > 0 else '#4ADE80' }}{% else %}transparent{% endif %}}";
+class HgTint extends HgEl {
+  render() {
+    if (this._m || !window.loadCardHelpers || !this._c.card) return;   // built once
+    if (!customElements.get("mod-card")) customElements.whenDefined("mod-card").then(() => { this._m = 0; this._stack = null; this.touch(); });   // card-mod's script may load after this one: draw the plain card now, redo it coloured when it is ready
+    const r = this.shadowRoot; this._m = 1;
+    window.loadCardHelpers().then(() => {
+      const el = document.createElement("hui-card");
+      if (typeof el.load !== "function") throw new Error("no hui-card");   // older HA: no wrapper element, the page just loses this card
+      // mod-card (shipped by card-mod) wraps the card in an <ha-card>, which Home Glass cards do not have: that is what card_mod styles.
+      el.hass = this._hass; el.config = customElements.get("mod-card") ? { type: "custom:mod-card", card: this._c.card, card_mod: { style: TINT_STYLE } } : this._c.card; el.load();
+      this._stack = el; r.innerHTML = `<style>:host{display:block}</style>`; r.appendChild(el);
+    }).catch(() => { this._m = 0; });
+  }
+  set hass(h) { h = tabletUser(h) ? tabletLocked(h) : h; this._hass = h; if (this._stack) this._stack.hass = h; this._maybe(false); }   // familytablet ft2: even a wrapper card given the real hass directly hands the tablet the empty one
+  get hass() { return this._hass; }
+  getCardSize() { return 3; }
+}
+if (!customElements.get("hg-tint")) customElements.define("hg-tint", HgTint);
+
+/* hg-auto (scout2 p2, 31/10): shows any stock or HACS card inside Home Glass, here lovelace-auto-entities (self-filling lists from real states). Plain card, theme colours; if the card's script is missing the page just loses this card. */
+class HgAuto extends HgEl {
+  render() {
+    if (this._m || !window.loadCardHelpers || !this._c.card) return;   // built once
+    const need = String(this._c.card.type || "").replace(/^custom:/, "");
+    if (need !== this._c.card.type && !customElements.get(need)) { customElements.whenDefined(need).then(() => this.touch()); return; }   // the card's script may load after this one (or be removed): draw nothing instead of HA's red error card
+    const r = this.shadowRoot; this._m = 1;
+    window.loadCardHelpers().then(() => {
+      const el = document.createElement("hui-card");
+      if (typeof el.load !== "function") throw new Error("no hui-card");
+      el.hass = this._hass; el.config = this._c.card; el.load();
+      this._stack = el; r.innerHTML = `<style>:host{display:block;margin:12px 0}</style>`; r.appendChild(el);
+    }).catch(() => { this._m = 0; });
+  }
+  set hass(h) { h = tabletUser(h) ? tabletLocked(h) : h; this._hass = h; if (this._stack) this._stack.hass = h; this._maybe(false); }   // familytablet ft2: even a wrapper card given the real hass directly hands the tablet the empty one
+  get hass() { return this._hass; }
+  getCardSize() { return 3; }
+}
+if (!customElements.get("hg-auto")) customElements.define("hg-auto", HgAuto);
+
+/* ------------------------------------------------------------------ hg-timeline: "Today & tomorrow" on a time rail */
+const EMO = [[/wax|beauty|hair|nail|salon/i, "💅"], [/lunch|dinner|breakfast|brunch|cafe|restaurant|rashays/i, "🍽️"], [/doctor|psych|dentist|\bgp\b|clinic|hospital|physio|medical|vacc/i, "🩺"],
+  [/school|uni\b|class|excursion/i, "🏫"], [/birthday|party/i, "🎂"], [/flight|airport|trip|holiday/i, "✈️"], [/work|shift/i, "💼"], [/swim|sport|soccer|gym|dance/i, "🏃"]];
+const pickEmoji = t => { for (const [re, e] of EMO) if (re.test(t)) return e; return "🗓️"; };
+const BOCSS = ".bo{min-height:44px;padding:0 16px;border-radius:999px;background:var(--s3);color:var(--tx);font-size:15px;font-weight:800;margin-top:6px;align-self:flex-start}.bo.on{background:rgba(74,222,128,.18);color:#86EFAC}";
+function binBtn(h) { const on = ST(h, "input_boolean.bins_out") === "on"; return `<button type="button" class="bo${on ? " on" : ""}" data-bo aria-pressed="${on}">${on ? "✅ Bins are out" : "Bins out ✓"}</button>`; }
+const BINC = { garbage: ["Red", "#F87171"], general: ["Red", "#F87171"], rubbish: ["Red", "#F87171"], recycling: ["Yellow", "#FBBF24"], recycle: ["Yellow", "#FBBF24"], organic: ["Green", "#4ADE80"], organics: ["Green", "#4ADE80"], garden: ["Green", "#4ADE80"] };
+class HgTimeline extends HgEl {
+  onPop(k) { if (k === "fold") { this._open = !this._open; this.touch(); } }
+  pinOf(r) { const h = this._hass, tz = tzOf(h), d0 = ymd(new Date(), tz), d1 = ymd(new Date(Date.now() + 864e5), tz), t = String(r.title || "").toLowerCase();   // glass5 g6d: the life sync's pin for this row (title + date)
+    return lifePins(h).find(p => (p.date === d0 || p.date === d1) && p.title && (t === String(p.title).toLowerCase() || t.startsWith(String(p.title).toLowerCase() + " · "))) || null; }
+  pinBtn(r) { const p = this.pinOf(r); return p ? `<button type="button" class="tk" data-tk="pin:${esc(p.id)}" aria-label="${esc("Added by the life sync: " + p.title + ". Details and undo")}">📌</button>` : ""; }
+  pinDetail(r) { const p = this.pinOf(r); if (!p || this._pin !== String(p.id)) return ""; const can = lifeHook(this._hass, "life_undo");
+    return `<div class="tr" style="min-height:44px;--c:var(--off)"><span class="tt"></span><span class="dt" style="visibility:hidden"></span><span class="tx"><small style="white-space:normal">${esc("📌 added by the life sync" + (p.src ? " from " + p.src : "") + (lifeD(p.added) ? " on " + lifeD(p.added) : "") + (can ? "" : " · undo comes with life L9"))}</small></span><span class="acts">${can ? `<button type="button" class="pill" data-tk="pinundo:${esc(p.id)}">Undo</button>` : ""}</span></div>`; }
+  pinTap(k, btn) { const h = this._hass;   // 📌 = show / hide the details row; Undo = script.life_undo with the shared 5-second undo bar first
+    if (k.startsWith("pinundo:")) { const id = k.slice(8), p = lifePins(h).find(x => String(x.id) === id); v4tap(btn, "Taking off: " + (p ? p.title : "event"), () => h.callService("script", "life_undo", { id: p ? p.id : id })); return; }
+    const id = k.slice(4); this._pin = this._pin === id ? null : id; this.touch(); }
+  onTap(k, yes, btn) { if (k.startsWith("pin")) return this.pinTap(k, btn); if (!k.startsWith("din:")) return; const slot = +k.slice(4);   // the same op the v3 Meals card and Needs list send
+    v4tap(btn, yes ? "Dinner OK" : "Swapping dinner", () => this._hass.callService("script", "meal_op", { op: yes ? "mp_approve" : "mp_swap", slot })); }
+  watch() { return [...(this._c.calendars || []).map(c => c.entity), "sensor.bins_next_days", "sensor.bins_next_types", "input_boolean.bins_out", "sensor.lifeos_mealplan"]; }
+  config() { this._ev = null; this._t = 0; }
+  connectedCallback() { this._iv = setInterval(() => { this._load(); this.touch(); }, 30000); }
+  disconnectedCallback() { clearInterval(this._iv); }
+  async _load() {
+    const h = this._hass, now = Date.now(); if (!h || this._loading || (this._ev && now - this._t < 300000)) return;
+    this._loading = true;
+    try {
+      const q = `start=${encodeURIComponent(new Date(now - 864e5).toISOString())}&end=${encodeURIComponent(new Date(now + 3 * 864e5).toISOString())}`;
+      const uid = h.user && h.user.id;
+      const res = await Promise.all((this._c.calendars || []).filter(c => !c.only || c.only === uid).map(c => h.callApi("GET", `calendars/${c.entity}?${q}`).then(r => (r || []).map(ev => Object.assign({ cal: c }, ev)), () => [])));
+      this._ev = res.flat(); this._t = Date.now();
+    } finally { this._loading = false; this.touch(); }
+  }
+  rows() {
+    const h = this._hass, tz = tzOf(h), now = new Date(), today = ymd(now, tz), tmr = ymd(new Date(+now + 864e5), tz), al = this._c.aliases || {}, rows = [], seen = new Set();
+    const nowStamp = +now;
+    for (const ev of this._ev || []) {
+      const raw = (ev.summary || "(no title)").trim(), a = al[raw] || {}, title = a.title || raw.replace(/\s+@\s+.*$/, "").trim(), icon = a.icon || pickEmoji(title), col = (ev.cal && ev.cal.color) || "var(--plan)";
+      const sd = ev.start && ev.start.date, dk = raw + "|" + (sd || (ev.start && ev.start.dateTime)); if (seen.has(dk)) continue; seen.add(dk);
+      if (sd) {
+        const ed = (ev.end && ev.end.date) || sd, hits = d => sd <= d && d < ed;
+        if (hits(today)) rows.push({ b: 0, t: 0, label: "All day", dot: col, icon, title });
+        else if (hits(tmr)) rows.push({ b: 7, t: 0, label: dow(new Date(+now + 864e5), tz), dot: col, icon, title });
+        continue;
+      }
+      if (!(ev.start && ev.start.dateTime)) continue;
+      const s = new Date(ev.start.dateTime), e = new Date(((ev.end && ev.end.dateTime) || ev.start.dateTime)), day = ymd(s, tz);
+      if (day === today) {
+        const st = +e <= nowStamp ? "done" : +s <= nowStamp ? "cur" : "up";
+        rows.push({ b: st === "done" ? 1 : st === "cur" ? 1.5 : 4, t: +s, label: hm(s, tz), dot: col, icon, title, st, sub: st === "cur" ? "on now · until " + hm(e, tz) : "", s0: +s, e0: +e });   // glass5 g1: s0/e0 for the v4 rings (v3 ignores them)
+      } else if (day === tmr) rows.push({ b: 8, t: +s, label: dow(s, tz), dot: col, icon, title: title + " · " + hm(s, tz) });
+    }
+    const done = rows.filter(r => r.b === 1).sort((a, b) => a.t - b.t); done.slice(0, Math.max(0, done.length - 2)).forEach(r => rows.splice(rows.indexOf(r), 1));   // keep only the 2 most recent done items
+    rows.push({ b: 2, now: true, label: "Now · " + hm(now, tz) });
+    const bd = num(ST(h, "sensor.bins_next_days"), 99);
+    if (bd <= 1) {
+      const chips = String(ST(h, "sensor.bins_next_types") || "").split(",").map(s => s.trim()).filter(Boolean).map(s => { const k = Object.keys(BINC).find(x => s.toLowerCase().includes(x)); return k ? { w: BINC[k][0], c: BINC[k][1], full: s } : { w: s, c: "#8E9AB3", full: s }; });
+      rows.push({ b: 5, t: 0, label: bd === 0 ? "Today" : "Tonight", dot: "var(--warn)", icon: "🗑️", title: bd === 0 ? "Bins out today" : "Bins out", chips, bo: true });
+    }
+    const tm = AT(h, "sensor.lifeos_mealplan", "tomorrow_menu");
+    if (tm && tm.d === tmr && Array.isArray(tm.pack)) {
+      const g = tm.pack.find(p => p.who === "girls");
+      if (g && g.items && g.items.length) {
+        const parts = g.items.map(s => s.replace(/\s*\([^)]*\)/g, "").trim()); if (/ice brick/i.test(g.extra || "")) parts.push("ice brick"); if (/no nuts/i.test(g.extra || "")) parts.push("no nuts");
+        rows.push({ b: 6, t: 0, label: "7:30 pm", dot: "var(--mango)", icon: "🎒", title: "Pack for " + dow(new Date(+now + 864e5), tz), sub: parts.join(" · ") });
+      }
+    }
+    return rows.sort((a, b) => a.b - b.b || a.t - b.t).slice(0, 10);
+  }
+  render() {
+    if (!this._ev) this._load();
+    const rows = this._ev ? this.rows() : [], path = this._c.planPath || "/hg-plan/plan";
+    const body = !this._ev ? `<div class="ld">Loading your day…</div>` : rows.map((r, i) => {
+      const last = i === rows.length - 1;
+      if (r.now) return `<span class="lb nw">${esc(r.label || "Now")}</span><div class="rl"><span class="dt nd"></span>${last ? "" : '<span class="ln"></span>'}</div><div class="ct"><span class="nl"></span></div>`;
+      const dn = r.st === "done";
+      return `<span class="lb${dn ? " dn" : ""}">${esc(r.label)}</span><div class="rl"><span class="dt" style="background:${dn ? "var(--line)" : r.dot}"></span>${last ? "" : '<span class="ln"></span>'}</div>
+        <div class="ct${dn ? " dn" : ""}"><span class="ic" aria-hidden="true">${r.icon}</span><div class="tx"><span class="ti">${esc(r.title)}${dn ? '<span class="vh"> (done)</span>' : ""}</span>${r.sub ? `<span class="su">${esc(r.sub)}</span>` : ""}
+        ${r.chips ? `<span class="cp">${r.chips.map(c => `<span class="bin" style="background:${c.c}" aria-label="${esc(c.full)} bin">${esc(c.w)}</span>`).join("")}</span>` : ""}${r.bo ? binBtn(this._hass) : ""}</div></div>`;
+    }).join("");
+    this.shadowRoot.innerHTML = `<style>${TOK}
+      section{border-radius:24px;padding:20px;background:var(--s1);display:flex;flex-direction:column;gap:14px}
+      .hd{display:flex;align-items:baseline;justify-content:space-between}h2{font-size:24px;font-weight:600}
+      .pl{display:flex;align-items:center;min-height:48px;margin:-14px -8px;padding:0 8px;font-size:15px;font-weight:700;color:var(--plan)}
+      .g{display:grid;grid-template-columns:80px 18px minmax(0,1fr);align-items:stretch}
+      .lb{font-size:15px;font-weight:700;color:var(--tx2);padding:8px 0;white-space:nowrap}.lb.dn{color:var(--tx3)}.lb.nw{color:var(--now);font-weight:800;white-space:normal;line-height:1.15}
+      .rl{display:flex;flex-direction:column;align-items:center}.dt{width:12px;height:12px;border-radius:999px;margin-top:12px;flex:none}
+      .dt.nd{width:16px;height:16px;margin-top:10px;background:var(--now);box-shadow:0 0 0 5px rgba(94,234,212,.2)}.ln{flex:1;width:2px;background:var(--line)}
+      .ct{padding:8px 0 8px 8px;display:flex;align-items:center;gap:10px;min-width:0}.ct.dn{color:var(--tx3)}.ct.dn .ti{text-decoration:line-through}
+      .nl{height:2px;flex:1;background:linear-gradient(90deg,var(--now),transparent)}
+      .ic{font-size:22px;flex:none}.tx{display:flex;flex-direction:column;min-width:0}.ti{font-size:17px;font-weight:700;overflow-wrap:anywhere}.ct.dn .ti{font-weight:600}
+      .su{font-size:14px;font-weight:600;color:var(--tx2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.cp{display:flex;gap:6px;margin-top:4px}
+      .bin{font-size:14px;font-weight:800;padding:3px 10px;border-radius:999px;color:#0B1020}${BOCSS}
+      .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.ld{font-size:17px;color:var(--tx2);padding:8px 0}
+      </style><section aria-label="Today and tomorrow"><div class="hd"><h2 class="o">Today &amp; tomorrow</h2><a class="pl" href="${esc(path)}" data-go="${esc(path)}">Plan ›</a></div>
+      <div class="g">${body}</div></section>`;
+    this.wireLinks();
+  }
+}
+
+/* ------------------------------------------------------------------ hg-stat: small tiles (lights / heater / garage / inside) and the girls card */
+const AC = { mode: "input_select.aircon_mode", temp: "input_number.aircon_temp", last: "input_text.aircon_last_sent", at: "input_datetime.aircon_last_sent_at" }, AC_WATCH = [AC.mode, AC.temp, AC.last, AC.at, "script.aircon_send", "script.aircon_off", "input_select.aircon_protocol"];   // plan aircon 22/11
+const AC_MODES = ["Cool", "Heat", "Dry", "Fan"], AC_LOCK = {};   // AC_LOCK[button] = { until, txt }: a re-render inside the 3 s after a tap keeps the button held (attack pass 22/11: double-tap)
+const HEATER = "climate.bedroom_kogan_smarthometm_premium_oil_heater", GARAGE = "binary_sensor.garage_roller_door_contact", INSIDE = "sensor.living_area_temperature_temperature";
+const KID_COL = { aleenah: "var(--grape)", raniyah: "var(--mango)" };
+class HgStat extends HgEl {
+  lightIds() {   // INDIVIDUAL lights only: not groups (they carry an entity_id attribute), not indicator LEDs. Cached 60 s so a busy hass feed stays cheap.
+    const h = this._hass, t = Date.now();
+    if (!this._ids || t - this._idt > 60000) {
+      const ex = new RegExp(this._c.exclude || "indicator|quick_");
+      this._ids = Object.keys(h.states).filter(e => e.startsWith("light.") && !(h.states[e].attributes || {}).entity_id && !ex.test(e)); this._idt = t;
+    }
+    return this._ids;
+  }
+  watch() {
+    switch (this._c.preset) { case "lights": return this.lightIds(); case "heater": return [HEATER]; case "garage": return [GARAGE]; case "inside": return [INSIDE]; case "girls": return ["sensor.lifeos_girls"]; default: return []; }
+  }
+  tile() {
+    const h = this._hass;
+    switch (this._c.preset) {
+      case "lights": { const n = this.lightIds().filter(e => h.states[e].state === "on").length; return { e: "💡", v: String(n), l: "lights on", on: n > 0, a: n + " lights on" }; }
+      case "heater": { const s = ST(h, HEATER), on = !!s && s !== "off" && s !== "unavailable" && s !== "unknown"; return { e: "🔥", v: s === "unavailable" ? "offline" : !s ? "—" : on ? "On" : "Off", l: s === "unavailable" ? "heater ⚠️" : "heater", warm: on, warn: s === "unavailable", a: "Heater " + (s === "unavailable" ? "offline" : on ? "on" : "off") }; }
+      case "garage": { const s = ST(h, GARAGE), open = s === "on"; return { e: "🚗", v: !s || s === "unavailable" ? "—" : open ? "Open" : "Shut", l: open ? "garage ⚠️" : "garage", bad: open, a: "Garage " + (open ? "open" : "shut") }; }
+      case "inside": { const t = insideOf(h) == null ? NaN : insideOf(h); return { e: "🏠", v: isNaN(t) ? "—" : Math.round(t) + "°", l: "living room", a: isNaN(t) ? "Living room temperature unknown" : "Living room " + Math.round(t) + " degrees" }; }
+      default: return { e: "❔", v: "—", l: this._c.preset || "?" };
+    }
+  }
+  render() {
+    const c = this._c;
+    if (c.preset === "girls") return this.girls();
+    const t = this.tile(), bg = t.bad ? "#3B2226" : t.on ? "#283058" : t.warm ? "#3A2A24" : "var(--s1)";
+    const inner = `<span class="e" aria-hidden="true">${t.e}</span><span class="v o"${t.bad ? ' style="color:var(--bad)"' : t.warn ? ' style="color:var(--warn);font-size:22px"' : ""}>${esc(t.v)}</span><span class="l">${esc(t.l)}</span>`;
+    this.shadowRoot.innerHTML = `<style>${TOK}
+      .t{border-radius:20px;background:${bg};padding:14px 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:96px}
+      .e{font-size:28px;line-height:1}.v{font-size:22px;font-weight:700;line-height:1}.l{font-size:14px;font-weight:700;color:var(--tx2);text-align:center}
+      </style>${c.href ? `<a class="t" href="${esc(c.href)}" data-go="${esc(c.href)}" aria-label="${esc(t.a || t.l)}">${inner}</a>` : `<div class="t" role="img" aria-label="${esc(t.a || t.l)}">${inner}</div>`}`;
+    this.wireLinks();
+  }
+  girls() {
+    const K = AT(this._hass, "sensor.lifeos_girls", "kids") || {}, c = this._c;
+    const rows = KIDS.filter(k => K[k]).map(k => `<div class="k" role="img" aria-label="${esc(K[k].name)}: ${num(K[k].tokens)} tokens"><span class="in o" style="background:${KID_COL[k]}">${esc(K[k].name[0])}</span><span class="tk">⭐ ${num(K[k].tokens)}</span></div>`).join("");
+    this.shadowRoot.innerHTML = `<style>${TOK}
+      .t{display:flex;flex-direction:column;gap:10px;border-radius:24px;padding:18px;background:#3D2633;min-height:100%}
+      .h{font-size:15px;font-weight:800;color:var(--family)}.k{display:flex;align-items:center;gap:10px}
+      .in{width:40px;height:40px;border-radius:14px;color:#0B1020;font-size:20px;font-weight:700;display:flex;align-items:center;justify-content:center}.tk{font-size:18px;font-weight:800}
+      </style><a class="t" href="${esc(c.href || "#")}" data-go="${esc(c.href || "")}" aria-label="Girls tokens"><span class="h">👨‍👩‍👧‍👧 GIRLS</span>${rows}</a>`;
+    this.wireLinks();
+  }
+}
+
+/* ------------------------------------------------------------------ hg-ring: money-this-month tile (outer = budget used, inner = month elapsed) */
+class HgRing extends HgEl {
+  watch() { return ["sensor.lifeos_money"]; }
+  render() {
+    const h = this._hass, M = (h.states["sensor.lifeos_money"] || {}).attributes || {}, c = this._c;
+    const pct = Math.max(0, num(M.pct)), el = Math.max(0, Math.min(100, num(M.month_pct_elapsed))), left = num(M.days_left, NaN);
+    const C1 = 2 * Math.PI * 26, C2 = 2 * Math.PI * 15, d1 = C1 * Math.min(100, pct) / 100, d2 = C2 * el / 100, ok = pct <= el;
+    const first = !this._shown && !RM(); this._shown = true;
+    const status = (ok ? "✅ On track" : "⚠️ Ahead of pace") + (isNaN(left) ? "" : " · " + left + " days left");
+    this.shadowRoot.innerHTML = `<style>${TOK}
+      a{display:flex;flex-direction:column;gap:10px;border-radius:24px;padding:18px;background:#3A3524;min-height:100%}
+      .h{font-size:15px;font-weight:800;color:var(--money)}.m{display:flex;align-items:center;gap:12px}.p{font-size:28px;font-weight:700;line-height:1.1}.u{font-size:14px;font-weight:700;color:var(--tx2)}
+      .s{font-size:15px;font-weight:700}.a{transition:stroke-dasharray .18s cubic-bezier(.2,.8,.2,1)}
+      </style><a href="${esc(c.href || "#")}" data-go="${esc(c.href || "")}"><span class="h">💰 MONEY</span><div class="m">
+      <svg width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="${Math.round(pct)} percent of budget used, ${Math.round(el)} percent of month gone"><circle cx="32" cy="32" r="26" fill="none" stroke="#0B1020" stroke-width="9"/>
+        <circle class="a" id="r1" cx="32" cy="32" r="26" fill="none" stroke="#FCD34D" stroke-width="9" stroke-linecap="round" stroke-dasharray="${first ? 0 : d1.toFixed(1)} ${C1.toFixed(1)}" transform="rotate(-90 32 32)"/>
+        <circle class="a" id="r2" cx="32" cy="32" r="15" fill="none" stroke="#4ADE80" stroke-width="3" stroke-linecap="round" stroke-dasharray="${first ? 0 : d2.toFixed(1)} ${C2.toFixed(1)}" transform="rotate(-90 32 32)" opacity=".8"/></svg>
+      <div><div class="p o">${Math.round(pct)}%</div><div class="u">used</div></div></div><span class="s">${esc(status)}</span></a>`;
+    if (first) requestAnimationFrame(() => requestAnimationFrame(() => {
+      const r1 = this.shadowRoot.getElementById("r1"), r2 = this.shadowRoot.getElementById("r2");
+      if (r1) r1.setAttribute("stroke-dasharray", `${d1.toFixed(1)} ${C1.toFixed(1)}`); if (r2) r2.setAttribute("stroke-dasharray", `${d2.toFixed(1)} ${C2.toFixed(1)}`); }));
+    this.wireLinks();
+  }
+}
+
+/* ------------------------------------------------------------------ hg-weather: now + hourly sparkline + 3-day range bars + "what the girls wear" */
+const WEMO = { sunny: "☀️", "clear-night": "🌙", cloudy: "☁️", partlycloudy: "⛅", rainy: "🌧️", pouring: "🌧️", snowy: "❄️", fog: "🌫️", windy: "💨", lightning: "⛈️", "lightning-rainy": "⛈️", hail: "🌨️", exceptional: "⚠️" };
+const WLBL = { sunny: "Sunny", "clear-night": "Clear", cloudy: "Cloudy", partlycloudy: "Partly cloudy", rainy: "Rainy", pouring: "Pouring", snowy: "Snowy", fog: "Foggy", windy: "Windy", lightning: "Stormy", "lightning-rainy": "Stormy", hail: "Hail", exceptional: "Severe weather" };
+const wEmo = (c, p) => (c === "rainy" && num(p) < 50) ? "🌦️" : (WEMO[c] || "☁️");
+const fmtH = n => { n = +n; return n === 0 ? "12am" : n < 12 ? n + "am" : n === 12 ? "12pm" : (n - 12) + "pm"; };
+const TSTOPS = [[8, [125, 211, 252]], [16, [74, 222, 128]], [23, [253, 224, 71]], [28, [251, 146, 60]]];
+const tcol = t => { if (t <= TSTOPS[0][0]) return TSTOPS[0][1]; for (let i = 1; i < TSTOPS.length; i++) if (t <= TSTOPS[i][0]) { const [t0, a] = TSTOPS[i - 1], [t1, b] = TSTOPS[i], k = (t - t0) / (t1 - t0); return a.map((x, j) => Math.round(x + (b[j] - x) * k)); } return TSTOPS[TSTOPS.length - 1][1]; };
+const gradFor = (lo, hi) => "linear-gradient(90deg," + [0, .33, .66, 1].map(k => { const c = tcol(lo + (hi - lo) * k); return `rgb(${c[0]},${c[1]},${c[2]}) ${Math.round(k * 100)}%`; }).join(",") + ")";
+const kidEmo = t => /rain|umbrella/i.test(t) ? "☔" : /jumper|jacket|coat|warm|winter|cold/i.test(t) ? "🧥" : /summer|hot|hat|sun/i.test(t) ? "☀️" : "👕";
+class HgWeather extends HgEl {
+  watch() { return ["sensor.lifeos_weather"]; }
+  render() {
+    const h = this._hass, W = (h.states["sensor.lifeos_weather"] || {}).attributes || {};
+    const now = W.now || {}, daily = W.daily || [], hourly = (W.hourly || []).slice(0, 12), today = daily[0] || {};
+    let cond = now.cond || (hourly[0] || {}).c || "cloudy"; const temp = num(now.temp, NaN), hr = hourOf(h);
+    if ((hr < 6 || hr >= 19) && cond === "sunny") cond = "clear-night";
+    // sparkline
+    let spark = "", labels = "";
+    if (hourly.length > 1) {
+      const ts = hourly.map(x => num(x.t)), mx = Math.max(...ts), mn = Math.min(...ts), span = mx - mn || 1, step = 340 / (hourly.length - 1);
+      const pts = ts.map((t, i) => [6 + i * step, 8 + (mx - t) / span * 62]), line = pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(0) + " " + p[1].toFixed(0)).join(" ");
+      const last = hourly[hourly.length - 1], aria = `Temperature ${ts[0] >= ts[ts.length - 1] ? "falls" : "rises"} from ${Math.round(ts[0])} degrees now to ${Math.round(ts[ts.length - 1])} degrees at ${fmtH(last.h)}`;
+      spark = `<svg viewBox="0 0 372 78" width="100%" role="img" aria-label="${esc(aria)}" style="display:block"><defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FDE047" stop-opacity=".45"/><stop offset="1" stop-color="#7DD3FC" stop-opacity="0"/></linearGradient></defs>
+        <path d="${line} L${pts[pts.length - 1][0].toFixed(0)} 78 L6 78 Z" fill="url(#tg)"/><path d="${line}" fill="none" stroke="#FDE047" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="${pts[0][0]}" cy="${pts[0][1].toFixed(0)}" r="6" fill="#5EEAD4" stroke="#0B1020" stroke-width="3"/></svg>`;
+      const ix = [0, 3, 6, 9, hourly.length - 1];
+      labels = `<div class="hl" aria-hidden="true">${ix.map((i, n) => `<span>${n === 0 ? "now" : fmtH(hourly[i].h)}</span>`).join("")}</div>`;
+    }
+    // 3-day range bars, scaled across the whole week like Apple's
+    const lo = Math.min(...daily.map(d => num(d.lo, 99))), hi = Math.max(...daily.map(d => num(d.hi, -99))), rg = (hi - lo) || 1;
+    const bars = daily.slice(1, 4).map(d => { const l = num(d.lo), u = num(d.hi), left = (l - lo) / rg * 100, w = (u - l) / rg * 100;
+      return `<div class="rb" role="img" aria-label="${esc(d.d)}: low ${Math.round(l)}, high ${Math.round(u)} degrees${num(d.p) ? ", " + d.p + " percent rain" : ""}"><span class="dy">${esc(d.d)}</span><span class="em" aria-hidden="true">${wEmo(d.c, d.p)}</span><span class="lo">${Math.round(l)}°</span>
+        <div class="tr"><div class="fl" style="left:${left.toFixed(0)}%;width:${Math.max(6, w).toFixed(0)}%;background:${gradFor(l, u)}"></div></div><span class="hi">${Math.round(u)}°</span></div>`; }).join("");
+    // what the girls wear tomorrow
+    const kt = String(W.kids_tomorrow || "").trim();
+    const kids = kt ? kt.split(/\s*[+·]\s*/).filter(Boolean).map(s => { s = s.replace(/^pack\s+(the\s+)?/i, "").trim(); return `<span class="cp"><span aria-hidden="true">${kidEmo(s)}</span> ${esc(cap(s))}</span>`; }).join("") : "";
+    this.shadowRoot.innerHTML = `<style>${TOK}
+      section{border-radius:24px;padding:20px;background:linear-gradient(180deg,#1E3550 0%,var(--s1,#121A2E) 85%);display:flex;flex-direction:column;gap:14px}
+      .tp{display:flex;align-items:center;justify-content:space-between;gap:10px}.l{display:flex;align-items:center;gap:12px}.big{font-size:52px;line-height:1}
+      .tn{font-size:56px;font-weight:700;line-height:1}.cd{font-size:15px;font-weight:700;color:var(--tx2)}.r{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+      .rn{font-size:15px;font-weight:800;color:var(--info)}.wd{font-size:15px;font-weight:700;color:var(--tx2)}
+      .hl{display:flex;justify-content:space-between;font-size:14px;font-weight:700;color:var(--tx2);margin-top:-8px}
+      .rbs{display:flex;flex-direction:column;gap:8px}.rb{display:grid;grid-template-columns:44px 28px 34px minmax(0,1fr) 34px;gap:8px;align-items:center;font-size:15px;font-weight:700}
+      .em{font-size:20px}.lo{color:var(--tx2);text-align:right}.hi{font-weight:800}.tr{height:8px;border-radius:999px;background:var(--s3);position:relative}.fl{position:absolute;height:8px;border-radius:999px}
+      .wear{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:16px;background:rgba(11,16,32,.6)}.wear>span{font-size:30px;line-height:1}
+      .wt{font-size:17px;font-weight:800}.cps{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.cp{font-size:14px;font-weight:700;padding:5px 10px;border-radius:999px;background:var(--s3)}
+      </style><section aria-label="Weather">
+      <div class="tp"><div class="l"><span class="big" aria-hidden="true">${wEmo(cond, today.p)}</span><div><div class="tn o">${isNaN(temp) ? "—" : Math.round(temp) + "°"}</div>
+        <div class="cd">${esc(WLBL[cond] || "")}${today.hi != null ? " · ↑" + Math.round(num(today.hi)) + "°" + (today.lo != null ? " ↓" + Math.round(num(today.lo)) + "°" : "") : ""}</div></div></div>
+        <div class="r">${today.p != null ? `<span class="rn" aria-label="${num(today.p)} percent chance of rain">💧 ${num(today.p)}%</span>` : ""}${now.wind != null ? `<span class="wd" aria-label="Wind ${Math.round(num(now.wind))} ${esc(now.wunit || "km/h")}">💨 ${Math.round(num(now.wind))} ${esc(now.wunit || "km/h")}</span>` : ""}</div></div>
+      ${spark}${labels}<div class="rbs">${bars}</div>
+      ${kids ? `<div class="wear"><span aria-hidden="true">👕</span><div><div class="wt">Girls tomorrow</div><div class="cps">${kids}</div></div></div>` : ""}${this._c.href ? `<div style="font-size:15px;font-weight:800;color:var(--info)">7 days and what to wear ›</div>` : ""}</section>`;
+    const sec = this.shadowRoot.querySelector("section"), go = this._c.href;
+    if (go && sec) { sec.style.cursor = "pointer"; sec.setAttribute("role", "link"); sec.tabIndex = 0; sec.addEventListener("click", () => HG.go(go)); sec.addEventListener("keydown", e => { if (e.key === "Enter") HG.go(go); }); }
+  }
+}
+
+/* ================================================================== PLAN tab (18/10/2026): week strip, dinners, food, counts, coming up, calendar, meals, recipe, cooking, lists, ideas */
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+const pad = n => String(n).padStart(2, "0");
+const addD = (s, n) => { const d = new Date(s + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const wd = s => new Date(s + "T12:00:00Z").toLocaleDateString("en-AU", { weekday: "short", timeZone: "UTC" });
+const cookLbl = (cook, today) => !cook || cook === today ? "tonight" : addD(today, 1) === cook ? "tomorrow" : wd(cook);   // hgbugs1: the plate label follows the cook day, not always "tonight"
+const wdLong = s => new Date(s + "T12:00:00Z").toLocaleDateString("en-AU", { weekday: "long", timeZone: "UTC" });
+const mon3 = s => new Date(s + "T12:00:00Z").toLocaleDateString("en-AU", { month: "short", timeZone: "UTC" });
+const GRAD = [["#7C2D12", "#EA580C"], ["#3B0764", "#7E22CE"], ["#064E3B", "#059669"], ["#1E3A8A", "#2563EB"], ["#831843", "#DB2777"], ["#713F12", "#CA8A04"]];
+const grad = id => { let n = 0; for (const c of String(id || "")) n = (n * 31 + c.charCodeAt(0)) >>> 0; const g = GRAD[n % GRAD.length]; return `linear-gradient(135deg,${g[0]},${g[1]})`; };
+const MPA = h => (h.states["sensor.lifeos_mealplan"] || {}).attributes || {};
+const mealOp = async (h, d, ok) => { try { await h.callService("script", "meal_op", d); if (ok) HG.toast(ok); } catch (e) { HG.toast("Not saved: " + (e.message || e)); } };
+const openRecipe = async (h, id) => { if (!id) return; try { await h.callService("script", "meal_open", { id }); } catch (e) { /* the page still opens; it shows whatever is selected */ } HG.go("/hg-plan/recipe"); };
+const isMeal = n => /\b\d\/\d\s*$/.test(n.text) || /^(lunch for the week|lunch batch)/i.test(n.text) || /leftover/i.test(n.text);
+
+/* "Just say it" parser, ported from v1 glass-kit.js (Sydney, DD/MM) */
+function parseSay(input, now = new Date()) {
+  let s = " " + String(input || "").replace(/\s+/g, " ") + " ";
+  const out = {}; const cut = re => { s = s.replace(re, " "); };
+  let m;
+  if ((m = s.match(/\$\s?(\d+(?:[.,]\d{1,2})?)/))) { out.amount = parseFloat(m[1].replace(",", ".")); cut(m[0]); }
+  if ((m = s.match(/\bfor\s+(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours)\b/i) || s.match(/\b(\d+(?:\.\d+)?)\s*(h|hr|hrs|hours)\b/i))) { out.hours = parseFloat(m[1]); cut(m[0]); }
+  else if ((m = s.match(/\bfor\s+(\d+)\s*(m|min|mins|minutes)\b/i))) { out.hours = Math.round(parseInt(m[1]) / 15) / 4; cut(m[0]); }
+  if (/\ball[ -]?day\b/i.test(s)) { out.hours = 0; out.allDay = true; cut(/\ball[ -]?day\b/i); }
+  if ((m = s.match(/\b(?:at\s+)?(\d{1,2})(?::|\.)?(\d{2})?\s?(am|pm|a\.m\.|p\.m\.)(?=\W)/i))) {
+    let hh = parseInt(m[1]) % 12; if (/p/i.test(m[3])) hh += 12; out.time = `${pad(hh)}:${m[2] || "00"}`; cut(m[0]);
+  } else if ((m = s.match(/\b(?:at\s+)?([01]?\d|2[0-3])[:.]([0-5]\d)\b/))) { out.time = `${pad(m[1])}:${m[2]}`; cut(m[0]); }
+  else if ((m = s.match(/\b(noon|midday)\b/i))) { out.time = "12:00"; cut(m[0]); }
+  else if ((m = s.match(/\b(?:in the |this )?(morning|arvo|afternoon|evening|tonight)\b/i))) {
+    out.time = { morning: "09:00", arvo: "15:00", afternoon: "15:00", evening: "18:00", tonight: "19:00" }[m[1].toLowerCase()];
+    if (/tonight/i.test(m[1])) { const t = new Date(now); t.setHours(0, 0, 0, 0); out.date = t; } cut(m[0]); }
+  const base = new Date(now); base.setHours(0, 0, 0, 0);
+  if ((m = s.match(/\b(today)\b/i))) { out.date = new Date(base); cut(m[0]); }
+  else if ((m = s.match(/\b(tomorrow|tmrw|tmr)\b/i))) { out.date = new Date(base.getTime() + 864e5); cut(m[0]); }
+  else if ((m = s.match(/\bin\s+(\d+)\s+(day|days|week|weeks)\b/i))) { const n = parseInt(m[1]) * (/week/i.test(m[2]) ? 7 : 1); out.date = new Date(base.getTime() + n * 864e5); cut(m[0]); }
+  else if ((m = s.match(/\bnext week\b/i))) { out.date = new Date(base.getTime() + 7 * 864e5); cut(m[0]); }
+  else if ((m = s.match(/\b(\d{1,2})[\/.-](\d{1,2})(?:[\/.-](\d{2,4}))?\b/))) {
+    let y = m[3] ? parseInt(m[3]) : base.getFullYear(); if (y < 100) y += 2000; const d = new Date(y, parseInt(m[2]) - 1, parseInt(m[1]));
+    if (!m[3] && d < base) d.setFullYear(y + 1); out.date = d; cut(m[0]);
+  } else if ((m = s.match(new RegExp("\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(" + MONTHS.join("|") + ")[a-z]*\\b", "i")) ||
+             s.match(new RegExp("\\b(" + MONTHS.join("|") + ")[a-z]*\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b", "i")))) {
+    const a = /\d/.test(m[1]) ? [m[1], m[2]] : [m[2], m[1]]; const mo = MONTHS.indexOf(a[1].slice(0, 3).toLowerCase());
+    const d = new Date(base.getFullYear(), mo, parseInt(a[0])); if (d < base) d.setFullYear(d.getFullYear() + 1); out.date = d; cut(m[0]);
+  } else if ((m = s.match(new RegExp("\\b(next\\s+|this\\s+|on\\s+)?(" + DAYS.map(d => d.slice(0, 3)).join("|") + ")[a-z]*\\b", "i")))) {
+    const want = DAYS.findIndex(d => d.startsWith(m[2].toLowerCase().slice(0, 3))); let add = (want - base.getDay() + 7) % 7;
+    if (add === 0 && !/this/i.test(m[1] || "")) add = 7;
+    out.date = new Date(base.getTime() + add * 864e5); cut(m[0]);
+  }
+  s = s.replace(/\b(on|at|for|by|this|the)\s*$/i, " ").replace(/^\s*(on|at|for|by)\b/i, " ");
+  out.title = s.replace(/\s+/g, " ").replace(/\s+([,.])/g, "$1").replace(/^[\s,.-]+|[\s,.-]+$/g, "");
+  if (out.title) out.title = out.title[0].toUpperCase() + out.title.slice(1);
+  return out;
+}
+
+/* calendar events for a date range, cached 2 min, merged across calendars */
+const CALCACHE = new Map();
+async function calEvents(h, cals, fromD, toD) {
+  const key = cals.map(c => c.entity).join() + "|" + fromD + "|" + toD, hit = CALCACHE.get(key);
+  if (hit && Date.now() - hit.t < 120000) return hit.v;
+  const q = `start=${encodeURIComponent(addD(fromD, -1) + "T12:00:00Z")}&end=${encodeURIComponent(addD(toD, 1) + "T12:00:00Z")}`;
+  const res = await Promise.all(cals.map(c => h.callApi("GET", `calendars/${c.entity}?${q}`).then(r => (r || []).map(ev => Object.assign({ cal: c }, ev)), () => [])));
+  const v = res.flat(); CALCACHE.set(key, { t: Date.now(), v }); return v;
+}
+const EMJ = /^(\p{Extended_Pictographic}️?(?:‍\p{Extended_Pictographic}️?)*)\s*/u;
+function normEv(ev, tz, al) {
+  const raw = (ev.summary || "(no title)").trim(), a = (al || {})[raw] || {}, title = a.title || raw.replace(/\s+@\s+.*$/, "").trim();
+  const emo = EMJ.exec(title), text = emo ? title.slice(emo[0].length) : title, sd = ev.start && ev.start.date;
+  const meal = /\b\d\/\d\s*$/.test(text) || /^(lunch for the week|lunch batch)/i.test(text) || /leftover/i.test(text);   // meal-planner calendar entries carry no emoji
+  const icon = a.icon || (emo ? emo[1] : meal ? (/lunch/i.test(text) ? "🥗" : "🍽️") : pickEmoji(title));
+  const red = !!(ev.red || ev.st === "bad"), st = ev.st;   // fitmore3: keep urgent marker across normEv
+  if (sd) return { allDay: true, d0: sd, d1: (ev.end && ev.end.date) || addD(sd, 1), icon, text, col: ev.cal.color, cal: ev.cal, raw, uid: ev.uid, rid: ev.recurrence_id, rrule: ev.rrule, desc: ev.description, loc: ev.location, red, st };
+  if (!(ev.start && ev.start.dateTime)) return null;
+  const s = new Date(ev.start.dateTime), e = new Date((ev.end && ev.end.dateTime) || ev.start.dateTime);
+  return { allDay: false, s, e, d0: ymd(s, tz), icon, text, col: ev.cal.color, cal: ev.cal, raw, uid: ev.uid, rid: ev.recurrence_id, rrule: ev.rrule, desc: ev.description, loc: ev.location, red, st };
+}
+const onDay = (n, d) => n.allDay ? (n.d0 <= d && d < n.d1) : n.d0 === d;
+/* load + normalise + de-duplicate (the same event can sit in two calendars) */
+async function loadEvents(h, cals, aliases, fromD, toD) {
+  const tz = tzOf(h), seen = new Set(), out = [];
+  for (const ev of await calEvents(h, cals, fromD, toD)) { const n = normEv(ev, tz, aliases); if (!n) continue; const k = n.raw + "|" + (n.allDay ? n.d0 : +n.s); if (seen.has(k)) continue; seen.add(k); out.push(n); }
+  return out;
+}
+
+const CAL4CSS = `#form:empty,#v4b:empty{display:none}#v4b{display:flex;flex-direction:column;gap:12px}
+#form .fm{border-radius:24px;padding:18px;background:var(--s2);border:1px solid var(--plan);display:flex;flex-direction:column;gap:12px}
+#form .fh{display:flex;justify-content:space-between;align-items:center}#form .fh h3{margin:0;font-size:22px;font-weight:600}
+#form .x{min-width:48px;min-height:48px;border-radius:999px;background:var(--s3);font-size:20px;font-weight:800}
+#form .lab,#evs .lab{font-size:14px;font-weight:800;letter-spacing:.05em;color:var(--tx2);text-transform:uppercase;margin-bottom:6px;display:block}
+#form input.tx,#evs input.tx{width:100%;min-height:52px;border-radius:16px;border:1px solid var(--line);background:var(--s3);color:var(--tx);font:700 17px Manrope,system-ui,sans-serif;padding:0 14px;outline:none}
+#form input.tx:focus,#evs input.tx:focus{border-color:var(--plan)}
+#form .pv{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;min-height:6px}#form .pl{font-size:14px;font-weight:800;padding:5px 10px;border-radius:999px;background:#C084FC22;color:var(--grape)}
+#form .st{display:flex;flex-wrap:wrap;gap:8px;padding:2px 2px 6px}#form .st::-webkit-scrollbar{display:none}
+#form .dy{flex:0 0 60px;min-height:72px;border-radius:16px;background:var(--s3);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+#form .dy b{font-size:20px;font-weight:700}#form .dy span{font-size:14px;font-weight:700;color:var(--tx2)}#form .dy.on{background:var(--s4);outline:2px solid var(--plan)}
+#form .cr{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#form .cp{min-height:48px;padding:0 14px;border-radius:999px;background:var(--s3);font-size:15px;font-weight:800;display:flex;align-items:center;gap:8px}
+#form .cp.on{background:var(--s4);outline:2px solid var(--plan)}#form .cp .dt{width:10px;height:10px;border-radius:99px}
+#form .sv{min-height:56px;border-radius:999px;background:var(--plan);color:#16121B;font-size:18px;font-weight:800;width:100%}#form .sv[disabled]{opacity:.5}
+#form .er,#evs .er{font-size:15px;font-weight:700;color:var(--bad)}
+#evs .sb{position:fixed;inset:0;z-index:20;background:var(--s1);display:flex;flex-direction:column}
+#evs .sh{width:100%;max-width:none;flex:1;min-height:0;overflow:hidden;border-radius:0;background:var(--s1);padding:calc(14px + env(safe-area-inset-top)) 18px calc(8px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;box-sizing:border-box}#evs .hd,.hd.ev{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}#evs .x{flex:none;width:52px;height:52px;border-radius:50%;background:var(--s3);font-size:22px;font-weight:800}
+#evs .sh h3{font-size:22px;font-weight:600;margin:0}#evs .sh .sub{font-size:15px;font-weight:600;color:var(--tx2)}
+#evs .bt{min-height:52px;padding:0 16px;border-radius:999px;background:var(--s3);color:var(--tx);font-size:16px;font-weight:800}#evs .bt.go{background:var(--plan);color:#16121
