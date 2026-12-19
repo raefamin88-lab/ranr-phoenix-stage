@@ -1,0 +1,493 @@
+c: "info", b: `<div class="dash">not linked yet</div><p>Link the Google Health or Fitbit integration in Home Assistant and this shows last night's sleep and your steps. Health is shared between Mum and Dad.</p>` };
+  const sl = num(g.state), steps = num(a.steps, NaN);
+  return { t: "😴 Health", c: "info", b: `<div class="ringrow">${v4ring(Math.min(100, sl / 7 * 100), L.sleepSt, 90, sl.toFixed(1), "h sleep")}${v4ring(isNaN(steps) ? null : Math.min(100, steps / 100), "ok", 90, isNaN(steps) ? "" : (steps / 1000).toFixed(1) + "k", "steps")}</div>`
+    + `<p>${a.slept ? "Last night " + esc(a.slept) : "Last night"}${a.rhr != null ? " · resting heart rate " + esc(num(a.rhr)) : ""}. Goal: 7 hours.</p>` }; };
+SHEETS4.work = (h, arg) => { const who = lifeWho4(h, arg), L = meLife4(h, who), w = L.w, a = (w && w.attributes) || {};
+  if (!w) return { t: "📚 Work + study", c: "ok", b: `<div class="dash">not linked yet</div><p>CPD hours, courses and shifts come from the NSW Ambulance emails once the life sync reads them. Times only, never work details.</p>` };
+  const cd = num(w.state), due = num(a.cpd_due, NaN), cs = Array.isArray(a.courses) ? a.courses : [];
+  return { t: "📚 Work + study", c: "ok", b: `<div class="ringrow">${v4ring(isNaN(due) || !due ? null : Math.min(100, cd / due * 100), L.cpdSt === "off" ? "ok" : L.cpdSt, 90, String(Math.round(cd)), isNaN(due) ? "CPD h" : "of " + Math.round(due) + " CPD h")}<div>${a.due_date ? `<p>Due ${esc(a.due_date)}</p>` : ""}${a.next_shift ? `<p>Next shift ${esc(a.next_shift)}</p>` : ""}</div></div>`
+    + (cs.length ? rows4(cs.slice(0, 6).map(c => row4("📅", c.t, [c.at, c.h ? c.h + " h" : ""].filter(Boolean).join(" · "), "", ""))) : v4calm("No courses or dates found yet")) }; };
+SHEETS4.askdoc = (h, a, card) => { if (!docReady4(h)) return null;   // Raef only, and only when the Doc script and the Chrome status both exist
+  const g = docGate4(h), chrome = !g.why, ans = h.states["sensor.life_doc_answer"], aa = (ans && ans.attributes) || {};
+  return { t: "🚑 Ask Doc", c: "info", b: `<input class="qi" id="dq" type="text" maxlength="255" placeholder="e.g. adrenaline dose 6 yo anaphylaxis" aria-label="Ask Doc a question"${chrome ? "" : " disabled"}><button type="button" class="pill big" id="ds" style="--c:var(--info)"${chrome ? "" : " disabled"}>Ask Doc</button>`
+    + (g.why ? `<p>${esc(g.why)}.${g.running ? "" : " Open Chrome there and try again."}</p>` : "") + `<p>Never patient details. Doc reads the live CPG in Chrome and gives the value with its source page and the P1 check, never from memory.</p>`
+    + (ans && !/^(unknown|unavailable)$/.test(ans.state) ? `<div class="gh">last answer${aa.answered_at ? " · " + esc(String(aa.answered_at).slice(11, 16)) : ""}${aa.status === "done" && aa.live_checked === false ? " · not checked on the live CPG" : ""}</div>${row4(g.failed ? "🟡" : "🚑", String(ans.state).slice(0, 200), [aa.source, aa.p1].filter(Boolean).join(" · "), "", "")}` + (aa.answer && aa.status === "done" ? `<p style="white-space:pre-wrap">${esc(String(aa.answer).slice(0, 2500))}</p>` : "") : ""),
+    w: r => { const q = r.getElementById("dq"), b = r.getElementById("ds"); if (!q || !b) return;
+      b.addEventListener("click", async () => { const t = (q.value || "").trim(); if (t.length < 3) { HG.toast("Type a question first"); return; } b.disabled = true;
+        try { await h.callService("script", "life_ask_doc", { question: t.slice(0, 255) }); HG.toast("Asked Doc: the answer shows here"); q.value = ""; } catch (e) { HG.toast("Not sent: " + (e.message || e)); } b.disabled = false; }); } }; };
+SHEETS4.sources = h => { const s = h.states["sensor.life_sources"], a = (s && s.attributes) || {}, src = Array.isArray(a.sources) ? a.sources : null; if (!isRaef(h)) return null;
+  if (!s || !src || !src.length) return { t: "🌱 Life sources", c: "me", b: `<div class="dash">life sources not reporting yet</div>` };
+  return { t: "🌱 Life sources", c: "me", b: rows4(src.map(x => row4(v4dot(["ok", "soon", "bad"].includes(x.st) ? x.st : "off"), x.n + (x.at ? " · " + x.at : ""), x.note || "", "", ""))) + `<p>Facts live in the private life repo; every write has an undo word in the 7 pm wrap.</p>` }; };
+function shifts4(card, h) {   // Raef's shifts Mon..Sun this week (his calendar "Raef" events with "shift" in the title, as the People page), or null while loading / no calendars in the card config
+  const cals = card._c && card._c.calendars; if (!cals || !cals.length) return null;
+  const tz = tzOf(h), t = ymd(new Date(), tz), dn = (new Date(t + "T12:00:00Z").getUTCDay() + 6) % 7, mon = addD(t, -dn);
+  if (!card._ev && !card._ld) { card._ld = true; loadEvents(h, cals, card._c.aliases, mon, addD(mon, 6)).then(ev => { card._ev = ev; }, () => { card._ev = []; }).then(() => { card._ld = false; card.touch(); }); }
+  if (!card._ev) return null;
+  const isR = n => n.cal && n.cal.name === "Raef" && /shift/i.test(n.text);
+  return { t, days: Array.from({ length: 7 }, (_, i) => addD(mon, i)).map(d => ({ d, on: card._ev.some(n => onDay(n, d) && isR(n)) })) };
+}
+const ankiOf = h => { const s = h.states["sensor.anki_today"]; return s && !/^(unknown|unavailable)$/.test(s.state) ? { min: num(s.state), target: Math.max(1, num((s.attributes || {}).target_min, 10)) } : null; };
+const stepWord4 = s => ({ todo: "not started", doing: "working on it", tap: "needs your tap", you: "your job", blocked: "stuck", done: "done" }[s] || s);
+const stepCol4 = s => ({ doing: "info", tap: "soon", you: "soon", blocked: "bad", done: "ok" }[s] || "off");
+/* ---- the Hub sheets (Raef only: HgMe/HgHub only open them for Raef) */
+const rows4 = list => `<div>${list.join("")}</div>`;
+SHEETS4["hub:needs"] = h => { const A = hubA(h); if (!A) return { t: "🙋 Needs you", c: "soon", b: v4calm("The Hub feed has not arrived yet") };
+  const W = A.waiting || [], P = A.plans || [], jobs = P.filter(p => p.s === "you" || p.s === "tap"), idle = P.filter(p => !p.go);
+  const rs = W.map(w => row4(v4dot(stDot4(w.c)), w.t, w.who, w.link, stDot4(w.c))).concat(jobs.map(p => row4(v4dot("soon"), "Your job: " + (p.jb || p.nx), p.t, "plan:" + p.id, "soon")), idle.map(p => row4(v4dot("info"), p.t + " is waiting for your start", "say start", "plan:" + p.id, "info")));
+  return { t: "🙋 Needs you", c: "soon", b: rs.length ? rows4(rs) : v4calm("Nothing is waiting for you") }; };
+SHEETS4["hub:plans"] = h => { const P = (hubA(h) || {}).plans; if (!P) return { t: "🗂️ Plans", c: "me", b: v4calm("No plan data yet") };
+  const d = P.reduce((a, p) => a + p.d, 0), n = P.reduce((a, p) => a + p.n, 0);
+  return { t: "🗂️ Plans · " + d + " of " + n + " steps done", c: "me", b: rows4(P.map(p => row4(v4dot(stepCol4(p.s) === "off" ? "ok" : stepCol4(p.s)), p.t, p.d + " of " + p.n + (p.nx ? " · next: " + p.nx : ""), "plan:" + p.id, stepCol4(p.s)))) }; };
+SHEETS4.plan = (h, id) => { const p = ((hubA(h) || {}).plans || []).find(x => x.id === id); if (!p) return null;
+  const st = (p.st || []).map((s, i) => row4(i === 0 ? "▶" : "•", s.t, stepWord4(s.s), "", stepCol4(s.s)).replace('class="rl"', i === 0 ? 'class="rl nw"' : 'class="rl"'));
+  return { t: p.t, c: "me", b: `<div class="meter" style="grid-template-columns:1fr auto"><span class="bar"><i style="width:${p.n ? p.d / p.n * 100 : 0}%;--c:var(--ok)"></i></span><span class="v">${p.d}/${p.n}</span></div>${p.go ? "" : `<p>Waiting for you to say start.</p>`}${rows4(st)}<button type="button" class="pill" data-pop="hub:plans">‹ All plans</button>` }; };
+SHEETS4["hub:todo"] = h => { const T = (hubA(h) || {}).todo; if (!T) return { t: "✅ To-do", c: "plan", b: v4calm("No to-do data yet") };
+  const it = (T.items || []).slice(0, 12);
+  return { t: "✅ To-do · " + num(T.open) + " open", c: "plan", b: `<p>${num(T.r)} red · ${num(T.y)} yellow · ${num(T.b)} blue · parked ${num(T.parked)} · done ${num(T.done)}</p>${rows4(it.map(i => row4(v4dot(stDot4(i.c)), i.t, "#" + i.n + (i.tags ? " · " + i.tags : ""), "https://github.com/raefamin88-lab/RANR/issues/" + i.n, stDot4(i.c))))}${T.open > it.length ? `<a class="pill" href="https://github.com/raefamin88-lab/RANR/issues" target="_blank" rel="noopener noreferrer">+${T.open - it.length} more on GitHub</a>` : ""}` }; };
+SHEETS4["hub:bots"] = h => { const A = hubA(h) || {}, C = A.credits, mem = ((h.states["sensor.crew_status"] || {}).attributes || {}).members || [], loops = A.loops || [];
+  const chips = ((C && C.caps) || []).map(c => `<span class="pill"><span class="dotx" data-st="${c.s === "bad" ? "bad" : c.s === "warn" ? "soon" : "ok"}"></span>${esc(String(c.b).split(" · ")[0])}</span>`).join("");
+  return { t: "🤖 Bots", c: "me", b: (chips ? `<div class="gh">daily cap</div><div class="pills">${chips}</div>` : "") + `<div class="gh">last runs</div>` + (mem.length ? rows4(mem.slice(0, 8).map(m => row4(v4dot(m.ok === true ? "ok" : m.ok === false ? "soon" : "off"), crewNice(h, m), (m.last ? m.last + " · " : "") + String(m.head || "").slice(0, 100), "", ""))) : v4calm("No crew report yet"))
+    + `<div class="gh">open loops · ${loops.length}</div>` + (loops.length ? rows4(loops.map(l => row4("•", l, "", "", ""))) : v4calm("No open loops")) + `<button type="button" class="pill" data-hgo="/hg-me/crew">▶ Run now / ⏸ pause: the Crew page ›</button>` }; };
+SHEETS4["hub:house"] = h => { const H = (hubA(h) || {}).health; if (!H) return { t: "🏠 House", c: "house", b: v4calm("No health report yet") };
+  return { t: "🏠 House · " + (H.ha_summary || ""), c: "house", b: ((H.problems || []).length ? rows4(H.problems.map(x => row4(v4dot("bad"), x, "", "", "bad"))) : v4calm("No problems found")) + `<div class="gh">PC jobs · ${num(H.jobs_total)}</div>` + ((H.warn || []).length ? rows4(H.warn.map(x => row4(v4dot(x.state === "warn" ? "soon" : "bad"), x.label || x.name, x.note || x.state || "", "", x.state === "warn" ? "soon" : "bad"))) : v4calm("All jobs fine")) }; };
+SHEETS4["hub:credits"] = h => { const cd = hubCredits(h), C = cd.C; if (isNaN(cd.pct)) return { t: "💳 Credits", c: "money", b: v4calm("Credits are not reporting yet") };
+  const sp = C && C.split;
+  return { t: "💳 Credits", c: "money", b: `<p><b>${Math.round(cd.pct)}%</b> of the week · line ${Math.round(cd.line)}%</p>` + (sp ? `<div class="gh">split</div>${v4meter([["bots", sp.bots], ["builders", sp.builders], ["Ollie", sp.foreman], ["you", sp.raef]])}` : "")
+    + (C && (C.top || []).length ? `<div class="gh">top ${C.top.length}</div>${rows4(C.top.map(x => row4("💳", String(x.b).split(" · ").slice(0, 2).join(" · "), "$" + num(x.u).toFixed(2), "", "")))}` : "")
+    + (C && (C.caps || []).length ? `<div class="gh">caps</div>${rows4(C.caps.map(x => row4(v4dot(x.s === "bad" ? "bad" : x.s === "warn" ? "soon" : "ok"), String(x.b).split(" · ")[0], "today " + num(x.t) + "% of " + num(x.c) + "%", "", "")))}` : "")
+    + (C && (C.fixes || []).length ? `<div class="gh">fixed by itself</div>${rows4(C.fixes.map(x => row4("🔧", String(x.b).split(" · ")[0], x.w + (x.u ? " · say: " + x.u : ""), "", "")))}` : "") }; };
+SHEETS4["hub:where"] = h => { const W = (hubA(h) || {}).where || []; return { t: "📍 Where things are", c: "me", b: W.length ? W.map(g => `<div class="gh">${esc(g.group)}</div>${rows4((g.rows || []).map(r => row4("📍", r[0], r[1], r[2], "")))}`).join("") : v4calm("Nothing listed") }; };
+SHEETS4["hub:decisions"] = h => { const D = (hubA(h) || {}).decisions || [];
+  return { t: "📝 Decisions", c: "me", b: (D.length ? rows4(D.map(d => row4("📝", d, "", "", ""))) : v4calm("None yet")) + `<a class="pill" href="https://github.com/raefamin88-lab/RANR/blob/master/docs/decisions.md" target="_blank" rel="noopener noreferrer">All decisions on GitHub ›</a>` }; };
+SHEETS4["hub:commands"] = h => { const W = (hubA(h) || {}).wants || [];
+  return { t: "⌨️ Commands", c: "me", b: `<input class="qi" id="cq" type="search" placeholder="Search the commands…" aria-label="Search the commands"><div id="cr">${W.length ? `<div class="gh">things you might want</div>${rows4(W.map(w => row4(w.i || "💬", w.q, w.say, "", "")))}` : ""}</div>`,
+    w: r => { const q = r.getElementById("cq"), out = r.getElementById("cr"); if (!q) return;
+      const load = () => SH4.cmds ? Promise.resolve(SH4.cmds) : fetch("/local/glass/commands.json").then(x => x.ok ? x.json() : Promise.reject(new Error("no file"))).then(j => (SH4.cmds = j));
+      q.addEventListener("input", () => { const v = q.value.trim().toLowerCase(); if (v.length < 2) return;
+        load().then(j => { const hits = j.groups.flatMap(g => g.items).filter(i => i.join(" ").toLowerCase().includes(v)).slice(0, 10);
+          out.innerHTML = hits.length ? rows4(hits.map(i => row4("⌨️", i[0], i[2], "", ""))) : `<p>No command matches “${esc(v)}”.</p>`; }, () => { out.innerHTML = v4calm("The commands list is not on the phone yet"); }); }); } }; };
+SHEETS4.ask = (h, a, card) => ({ t: "🤖 Ask Claude", c: "me", b: askCard(h, card._aq, true), w: r => askWire({ shadowRoot: r, get _aq() { return card._aq; }, set _aq(v) { card._aq = v; } }, h) });
+SHEETS4.search = (h, a, card) => { const isR = isRaef(h), IDX = card._c && card._c.index && card._c.index.length ? card._c.index : PAGES;
+  let rec = []; try { rec = JSON.parse(localStorage.getItem("hg_recent") || "[]"); } catch (e) { /* none */ } rec = rec.filter(x => PT[x.p]).slice(0, 3);
+  const quick = [["🧾", "Bills", "/hg-money/bills"], ["📖", "Recipes", "/hg-plan/recipe"], ["⭐", "Tokens", "/hg-family/rewards"], ["📷", "Cameras", "/hg-house/security"], ["🎙️", "Fieldy", "/hg-plan/ideas"]];
+  return { t: "🔍 Search everything", c: "me", b: `<input class="qi" id="sq" type="search" placeholder="Search… bills, lunchbox, garage" aria-label="Search"><div id="sr"><div class="pills">${quick.map(([e, t, p]) => `<button type="button" class="pill" data-hgo="${p}">${e} ${t}</button>`).join("")}</div>${rec.length ? `<div class="gh">recent</div>${rows4(rec.map(x => row4(PT[x.p][1], PT[x.p][0], ago(x.t), x.p, "")))}` : ""}</div>`,
+    w: r => { const q = r.getElementById("sq"), out = r.getElementById("sr"); if (!q) return;
+      q.addEventListener("input", () => { const words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean); if (!words.length) return;
+        const score = p => { const t = p[0].toLowerCase(), k = (" " + p[3]).toLowerCase(); let sc = 0; for (const w of words) { if (t.startsWith(w)) sc += 4; else if (t.includes(w)) sc += 3; else if (k.includes(" " + w)) sc += 2; else if (k.includes(w)) sc += 1; else return 0; } return sc; };
+        const hits = IDX.map(p => [score(p), p]).filter(x => x[0] > 0).sort((a2, b2) => b2[0] - a2[0]).map(x => x[1]).filter(p => (isR || !RAEF_ONLY_PATHS.includes(p[2])) && !(ollieOn(h) && p[2] === "/hg-me/room") && !(p[2] === "/hg-me/line" && !lineSt(h)) && (isParent(h) || (p[2] !== VAULT_PATH && p[2] !== "/hg-me/photos"))).slice(0, 8);
+        out.innerHTML = hits.length ? rows4(hits.map(p => row4(p[1], p[0], "", p[2], ""))) : `<p>Nothing found for “${esc(q.value)}”. Try bills, garage or lunchbox.</p>`; v4wireGo(out); }); } }; };
+SHEETS4.order = (h, a, card) => ({ t: "↕️ My order on Now", c: "now", b: nowOrderHtml(h, "Cards on Now", "Move cards up or down, or hide the ones you don't use. Saved for you on this phone."), w: r => wireNowOrder(r, h, () => openSheet4("order")) });
+SHEETS4.recent = (h) => { let rec = []; try { rec = JSON.parse(localStorage.getItem("hg_recent") || "[]"); } catch (e) { /* none */ } rec = rec.filter(x => PT[x.p]).slice(0, 8);
+  return { t: "🕘 Recent", c: "me", b: rec.length ? rows4(rec.map(x => row4(PT[x.p][1], PT[x.p][0], ago(x.t), x.p, ""))) : v4calm("Nothing visited yet") }; };
+class HgMe extends HgEl {
+  onTap(k, yes, btn) { const key = k.slice(k.indexOf(":") + 1), it = Appr.items(this._hass).find(x => x.key === key); if (!it) return;   // same queue and 5-second undo as the Needs list
+    Appr.queue([[it, yes ? "yes" : "no"]]); }
+  onPop(k) { if (k === "ollie") { ollieOpen(); return; } pop4(this, k); }
+  watch() { return [OLLIE_ENT, ...ME4W, "input_boolean.quiet_hours", "todo.my_tasks", "sensor.lifeos_reports", "sensor.lifeos_mealplan", "input_text.reward_req_aleenah", "input_text.reward_req_raniyah", "sensor.lifeos_vault", "sensor.lifeos_vault_shared", "sensor.lifeos_photos", "sensor.lifeos_finance", ...PLANT_W, ...WASH_W, ...ASKW]; }
+  render() {
+    const h = this._hass, who = ((h.user && h.user.name) || "").split(" ")[0] || "You", q = (this._q || "").trim().toLowerCase(), isR = h.user && h.user.id === RAEF_UID;
+    const ok = needYesN(Appr.items(h)), todo = num(ST(h, alWho(h) === "nusrat" ? "todo.nusrat_alam_s_list" : "todo.my_tasks")), ideas = (AT(h, "sensor.lifeos_reports", "plans_queue") || []).filter(p => p.status === "suggested" && !p.tap && planMine(h, p)).length;
+    let rec = []; try { rec = JSON.parse(localStorage.getItem("hg_recent") || "[]"); } catch (e) { /* none */ } rec = rec.filter(x => PT[x.p]).slice(0, 3);
+    const IDX = this._c.index && this._c.index.length ? this._c.index : PAGES, words = q.split(/\s+/).filter(Boolean);
+    const score = p => { const t = p[0].toLowerCase(), k = (" " + p[3]).toLowerCase(); let sc = 0; for (const w of words) { if (t.startsWith(w)) sc += 4; else if (t.includes(w)) sc += 3; else if (k.includes(" " + w)) sc += 2; else if (k.includes(w)) sc += 1; else return 0; } return sc; };
+    const hits = q ? IDX.map(p => [score(p), p]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]).map(x => x[1]).filter(p => (isR || !RAEF_ONLY_PATHS.includes(p[2])) && !(ollieOn(h) && p[2] === "/hg-me/room") && !(p[2] === "/hg-me/line" && !lineSt(h)) && (isParent(h) || (p[2] !== VAULT_PATH && p[2] !== "/hg-me/photos"))).slice(0, 8) : [];
+    const link = (ic, t, p, extra) => `<a href="${esc(p)}" data-go="${esc(p)}" class="row" style="color:var(--tx)"><span aria-hidden="true" style="font-size:24px">${ic}</span><span class="t">${esc(t)}</span><span class="s">${extra || "›"}</span></a>`;
+    const chip = (ic, t, p) => `<a href="${esc(p)}" data-go="${esc(p)}" style="min-height:48px;display:inline-flex;align-items:center;padding:0 16px;border-radius:999px;background:var(--s2);font-size:15px;font-weight:800;white-space:nowrap">${ic} ${t}</a>`;
+    const tile = (ic, n, l, p) => `<a href="${esc(p)}" data-go="${esc(p)}" aria-label="${n} ${esc(l)}" style="border-radius:22px;padding:16px 8px;background:var(--s2);display:flex;flex-direction:column;align-items:center;gap:2px;min-height:48px"><span style="font-size:28px" aria-hidden="true">${ic}</span><span class="o" style="font-size:28px;font-weight:700">${n}</span><span class="s" style="text-align:center">${esc(l)}</span></a>`;
+    this.shadowRoot.innerHTML = `<style>${TOK}${MECSS}</style><div class="wrap">
+      <header style="padding:4px 4px 8px;display:flex;align-items:center;gap:14px"><span class="o" style="width:56px;height:56px;border-radius:999px;background:var(--me);color:#0B1020;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:700;flex:none" aria-hidden="true">${esc(who[0] || "?")}</span>
+        <div style="display:flex;flex-direction:column"><h1 class="o" style="font-size:40px;font-weight:700;line-height:1.05">Me</h1><span class="s" style="font-weight:700">${esc(who)} · your stuff and settings</span></div></header>
+      <label style="min-height:56px;border-radius:999px;background:var(--s1);border:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 18px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#F9A8D4" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="q" type="search" value="${esc(this._q || "")}" placeholder="Search… bills, lunchbox, garage" aria-label="Search" style="flex:1;min-width:0;background:none;border:0;outline:0;color:var(--tx);font:700 17px Manrope,system-ui,sans-serif"></label>
+      ${q ? `<section class="c" aria-live="polite">${hits.length ? hits.map(p => link(p[1], p[0], p[2])).join("") : `<span class="s">Nothing found for “${esc(this._q)}”. Try a different word, like bills, garage or lunchbox.</span>`}</section>` : `
+      ${isR ? `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">${tile("📘", "The Hub", "", "/hg-me/hub")}${ollieOn(h) ? "" : tile("🍽️", "Kitchen Table", "", "/hg-me/room")}${tile("🤖", "Crew", "", "/hg-me/crew")}</div>` : tile("🤖", "Crew", "", "/hg-me/crew")}
+      ${isParent(h) ? phBtn() : ""}
+      <div style="display:flex;flex-wrap:wrap;gap:8px;padding-bottom:2px">${chip("🧾", "Bills", "/hg-money/bills")}${chip("📖", "Recipes", "/hg-plan/recipe")}${chip("⭐", "Tokens", "/hg-family/rewards")}${chip("📷", "Cameras", "/hg-house/security")}${chip("🎙️", "Fieldy", "/hg-plan/ideas")}</div>
+      ${isParent(h) ? askCard(h, this._aq) : ""}
+      <section class="c"><h2 class="o">My stuff</h2><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">${tile("👍", ok, "to OK", "/hg-now/needs")}${tile("✅", todo, "my to-dos", "/hg-plan/lists")}${tile("💡", ideas, ideas === 1 ? "Fieldy idea" : "Fieldy ideas", "/hg-plan/ideas")}</div></section>
+      ${isParent(h) ? (() => { const V = vaultSt(h), A = (V && V.attributes) || {}, nv = V && V.state !== "unavailable" ? num(V.state, 0) : null;
+        return `<a href="${VAULT_PATH}" data-go="${VAULT_PATH}" class="c" style="color:var(--tx);flex-direction:row;align-items:center;gap:12px;min-height:72px"><span aria-hidden="true" style="font-size:30px">🔐</span><span style="flex:1;min-width:0;display:flex;flex-direction:column"><b style="font-size:18px">Vault</b><span class="s">IDs, renewals, insurance, goals, if something happens</span></span><span style="font-size:15px;font-weight:800;color:${nv ? "var(--warn)" : "var(--ok)"}">${nv == null ? "›" : nv ? nv + " to check" : "✅ all good"}</span></a>`; })() : ""}
+      ${isParent(h) ? phRecent(h) : ""}
+      ${rec.length ? `<section class="c"><h2 class="o">🕘 Recent</h2>${rec.map(x => link(PT[x.p][1], PT[x.p][0], x.p, ago(x.t))).join("")}</section>` : ""}
+      ${nowOrderHtml(h, "↕️ My order on Now", "Move cards up or down, or hide the ones you don't use. Saved for you on this phone." + (isR ? " Nusrat's phone starts with her calendar, the girls, meals and shopping, her to-dos and her approvals; she can change hers too." : ""))}
+      <section class="c"><h2 class="o">⚙️ Settings</h2><div class="row" style="flex-wrap:wrap"><span aria-hidden="true" style="font-size:24px">🔠</span><div class="t">Text size</div>${textSizeSeg(h)}</div>
+        ${link("✨", "Motion & confetti", "/hg-me/settings", (prefOn("hg_motion", true) ? "on" : "off") + " · " + (prefOn("hg_confetti", true) ? "on" : "off") + " ›")}${isNus(h) ? link("🔔", "My alerts", MYA_PATH, mySummary(h)) : link("🔔", "Phone alerts", "/hg-me/settings", (ST(h, "input_boolean.quiet_hours") === "on" ? "quiet 9 pm–6 am" : "quiet hours off") + " ›")}${link("❓", "What the colours mean", "/hg-me/help")}${isR ? link("🛠️", "Admin", "/hg-me/admin", "Raef only ›") : ""}</section>`}</div>`;
+    wireNowOrder(this.shadowRoot, h, () => this.touch()); wireTextSize(this, h);
+    const qi = this.shadowRoot.getElementById("q");
+    qi.addEventListener("input", () => { this._q = qi.value; const pos = qi.selectionStart; this.render(); const n = this.shadowRoot.getElementById("q"); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* search type */ } });
+    if (this._c.focus && !this._f) { this._f = 1; }
+    askWire(this, h);
+    this.wireLinks();
+  }
+}
+
+function textSizeSeg(h) {   // A / A+ / A++, saved per person on this phone (used on Me and Settings)
+  let tx = "a"; try { tx = localStorage.getItem(txKey(h)) || "a"; } catch (e) { /* normal */ }
+  return `<div role="radiogroup" aria-label="Text size" style="display:flex;gap:8px;width:100%;flex-basis:100%">${[["a", "A", 17], ["b", "A+", 20], ["c", "A++", 23]].map(([k, l, f]) => `<button type="button" class="ts" data-k="${k}" role="radio" aria-checked="${tx === k}" aria-label="Text size ${l}" style="flex:1;min-height:52px;padding:0 10px;border-radius:16px;font-weight:800;font-size:${f}px;background:${tx === k ? "var(--me)" : "var(--s3)"};color:${tx === k ? "#0B1020" : "var(--tx)"}">${l}</button>`).join("")}</div>`;
+}
+function wireTextSize(el, h) {
+  el.shadowRoot.querySelectorAll(".ts").forEach(b => b.addEventListener("click", () => { try { localStorage.setItem(txKey(h), b.dataset.k); } catch (e) { HG.toast("This browser can't save settings"); } const host = el.getRootNode().host; if (host) applyTextSize(host, h); el.touch(); }));
+}
+const TPUSH = [["digest", "⏰", "Morning digest", "7:30 am: what is on your list today"], ["before", "⏱️", "Before timed to-dos", "a nudge 10 minutes before"], ["nudge", "🌆", "6 pm overdue nudge", "only if something is overdue"], ["gmail", "📧", "Gmail suggestions", "new mail → Needs you (read-only, only you see them)"]];
+const tpushEnt = (who, k) => k === "gmail" ? "input_boolean.todo_gmail_" + who : "input_boolean.todo_push_" + who + "_" + k;
+/* notifytoggles 08/11/2026: Me › Settings › Notifications. One row per notification id (sensor.notify_prefs rows from fleet/notify/registry.json), grouped by bot, two chips per row
+ * (Raef / Nusrat): tap your own chip to cycle on → red only → digest → off. Safety rows cannot be turned off (the chip says Always; tap it for loud / soft). Nusrat sees and edits only her own chip on the
+ * rows she can get; Raef sees both and edits his. Real data only: no sensor, no section. Hook for Gum Creek Village: HG.notifyRowsFor(h, "Name") returns one bot's rows; HG.notifyChips(h, row, el) draws them. */
+const NF_MODES = { on: ["🔔", "On"], red: ["🔴", "Red only"], digest: ["📮", "Digest"], off: ["🔕", "Off"] };
+const NF_CSS = `.nfb{margin:10px 0 2px;font-weight:800;font-size:15px;opacity:.9}.nfr{padding:8px 0;border-top:1px solid rgba(255,255,255,.08)}.nft{font-size:14px;line-height:1.25}.nfn{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:9px;background:var(--me,#7C5CFF);color:#0B1020;font-size:11px;font-weight:900}
+.nfc{display:flex;gap:8px;margin-top:6px}.nfp{flex:1;min-height:46px;border-radius:14px;padding:4px 6px;font-weight:800;font-size:14px;line-height:1.15;background:var(--s3,#222a44);color:var(--tx,#fff);text-align:center}.nfp[disabled]{opacity:.55}.nfp.mine{outline:2px solid var(--me,#7C5CFF)}.nfp small{display:block;font-weight:600;font-size:11px;opacity:.85}
+.nfm{font-size:11px;opacity:.7;margin-top:3px}.nfo{width:100%;min-height:46px;border-radius:14px;margin:8px 0;font-weight:800;font-size:15px;background:var(--s3,#222a44);color:var(--tx,#fff)}`;
+const nfAgo = iso => { if (!iso) return "never"; const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000); return isNaN(m) ? "never" : m < 1 ? "just now" : m < 90 ? m + " min ago" : m < 2880 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " d ago"; };
+function nfData(h) {
+  const e = h.states["sensor.notify_prefs"]; if (!e) return null;
+  const a = e.attributes || {}, rows = a.rows || [], prefs = a.prefs || {}, loud = a.loud || {}, han = a.ha_n || {};
+  const cut = new Date(Date.now() - 14 * 864e5).toISOString().slice(5, 10);
+  const stat = (r, w) => { const p = (r.stats || {})[w] || {}, x = ((han[r.id] || {})[w]) || {}, hd = Object.entries(x.d || {}).filter(([k]) => k >= cut).reduce((n, [, v]) => n + v, 0);
+    const last = [p.last || "", x.last || ""].sort().pop(); return { n: (p.n || 0) + hd, last }; };
+  const mode = (r, w) => w === "raef" && r.safety ? "on" : (r.lock || {})[w] ? "off" : ((prefs[w] || {})[r.id] || (r.m || {})[w] || "on");
+  const lvl = (r, w) => ((loud[w] || {})[r.id]) || (r.loud || {})[w] || "loud";
+  const gl = Array.isArray(a.grp_list) ? a.grp_list : [], gst = (a.groups || {}).nusrat || {};
+  const grp = r => { const g = r.grp && gl.find(x => x.id === r.grp); return g ? { name: g.name, emoji: g.emoji || "🔔", on: r.grp in gst ? gst[r.grp] === "on" : g.default === "on" } : null; };   // her group switch, shown to Raef read-only
+  return { rows, stat, mode, lvl, grp };
+}
+function notifyHtml(el, h) {
+  const D = nfData(h); if (!D) return "";
+  if (!isRaef(h)) return `<style>${NF_CSS}</style><span class="lab">🔔 notifications</span><div class="nfm" style="font-size:13px;opacity:.85">Your alert switches are on one page: a few big On/Off switches and Pause all for today.</div><button type="button" class="nfo" data-hgo="${MYA_PATH}">🔔 My alerts</button>`;   // nusratpush 22/11
+  const me = alWho(h), isR = isRaef(h), ov = el._nfOv = el._nfOv || {}, open = !!el._nfOpen;
+  const rows = D.rows.filter(r => isR || (r.aud !== "raef" && !r.retired));
+  const nNew = rows.filter(r => r.new).length;
+  let html = `<style>${NF_CSS}</style><span class="lab">🔔 notifications</span><div class="nfm" style="font-size:13px;opacity:.85">${isR ? "Your switch and Nusrat's for every kind of push." : "Your switch for every push you can get."} Tap yours to change it.${nNew ? ` <b>${nNew} new</b>` : ""}</div>
+    <button type="button" class="nfo" data-nf="open" aria-expanded="${open}">${open ? "Hide the list" : `Show all ${rows.length} notifications`}</button>`;
+  if (!open) return html;
+  let last = "";
+  for (const r of rows) {
+    if (r.bot !== last) { html += `<div class="nfb">${esc(r.bot)}</div>`; last = r.bot; }
+    const chips = (isR ? ["raef", "nusrat"] : ["nusrat"]).map(w => {
+      const mineP = w === me && w === "raef", o = ov[r.id + "|" + w], m = o && Date.now() - o.t < 9000 ? o.v : D.mode(r, w), locked = !!(r.lock || {})[w] || r.safety, mi = NF_MODES[m] || NF_MODES.on;
+      const gp = w === "nusrat" ? D.grp(r) : null, lab = w === "nusrat" && gp ? `${gp.emoji} ${gp.on ? "On" : "Off"}<small>her ${esc(gp.name)} switch</small>` : r.safety && w === "raef" ? `🔒 Always<small>${D.lvl(r, w) === "soft" ? "soft" : "loud"}${mineP ? " · tap" : ""}</small>` : (r.lock || {})[w] ? `—<small>not for ${w === "nusrat" ? "Nusrat" : "Raef"}</small>` : `${mi[0]} ${mi[1]}`;
+      return `<button type="button" class="nfp${mineP ? " mine" : ""}" data-nf="${mineP && !(r.lock || {})[w] ? "set" : ""}" data-id="${esc(r.id)}" data-w="${w}" ${mineP && !(r.lock || {})[w] ? "" : "disabled"} aria-label="${esc(r.what)} for ${w}: ${esc(r.safety ? "always on" : mi[1])}"><b style="font-size:11px;opacity:.8">${w === "nusrat" ? "Nusrat" : "Raef"}</b><br>${lab}</button>`;
+    }).join("");
+    const meta = (isR ? ["raef", "nusrat"] : ["nusrat"]).map(w => { const st = D.stat(r, w); return `${w === "nusrat" ? "Nusrat" : "Raef"}: ${st.last ? nfAgo(st.last) : "never sent"} · 14 d ${st.n}`; }).join("  |  ");
+    html += `<div class="nfr"><div class="nft">${esc(r.what)}${r.new ? `<span class="nfn">new</span>` : ""}</div><div class="nfc">${chips}</div><div class="nfm">${meta}</div></div>`;
+  }
+  return html;
+}
+function notifyWire(el, h) {
+  const root = el.shadowRoot, D = nfData(h); if (!D) return;
+  root.querySelectorAll("[data-nf]").forEach(b => b.addEventListener("click", () => {
+    const k = b.dataset.nf;
+    if (k === "open") { el._nfOpen = !el._nfOpen; return el.touch(); }
+    if (k !== "set") return;
+    const r = D.rows.find(x => x.id === b.dataset.id), w = b.dataset.w; if (!r || w !== alWho(h)) return;
+    const ov = el._nfOv = el._nfOv || {};
+    if (r.safety) { const nv = D.lvl(r, w) === "soft" ? "loud" : "soft"; ov[r.id + "|" + w] = { v: "on", t: Date.now() };
+      h.callService("script", "notify_pref_loud", { person: w, id: r.id, level: nv }).then(() => HG.toast("Safety alerts are now " + nv)).catch(x => HG.toast("Not saved: " + (x.message || x))); return; }
+    const cyc = r.red || D.mode(r, w) === "red" ? ["on", "red", "digest", "off"] : ["on", "digest", "off"], cur = (ov[r.id + "|" + w] && Date.now() - ov[r.id + "|" + w].t < 9000 ? ov[r.id + "|" + w].v : D.mode(r, w)), nx = cyc[(cyc.indexOf(cur) + 1) % cyc.length];
+    ov[r.id + "|" + w] = { v: nx, t: Date.now() }; el.touch(); setTimeout(() => el.touch(), 9200);
+    h.callService("script", "notify_pref_set", { person: w, id: r.id, mode: nx }).then(() => HG.toast(NF_MODES[nx][1] + ": " + r.what.slice(0, 40))).catch(x => { delete ov[r.id + "|" + w]; HG.toast("Not saved: " + (x.message || x)); el.touch(); });
+  }));
+}
+HG.notifyRowsFor = (h, name) => { const D = nfData(h); return D ? D.rows.filter(r => (r.bot || "").includes(name)) : []; };
+/* nusratpush 22/11/2026 (Raef: "Reduce pushes to Nusrat and make them switchable between off and on in her settings that she can customise"): Me > 🔔 My alerts.
+ * ONE screen: a few big On/Off switches (the groups in fleet/notify/registry.json, published in sensor.notify_prefs: grp_list, groups, pause) and "Pause all for today".
+ * Only Nusrat edits it (script.notify_group_set / notify_pause_set check her HA user too). "about N a week" = the real 14-day counts (PC sent log + HA counts). Raef's detailed switches stay in Settings. */
+const MYA_PATH = "/hg-me/myalerts", isNus = h => !!(h && h.user && h.user.id === NUSRAT_UID);
+function myaData(h) {
+  const e = h.states["sensor.notify_prefs"]; if (!e) return null;
+  const a = e.attributes || {}, list = Array.isArray(a.grp_list) ? a.grp_list : [], st = (a.groups || {}).nusrat || {}, rows = Array.isArray(a.rows) ? a.rows : [], han = a.ha_n || {};
+  const cut = new Date(Date.now() - 14 * 864e5).toISOString().slice(5, 10);
+  const ha = id => Object.entries((((han[id] || {}).nusrat) || {}).d || {}).filter(([k]) => k >= cut).reduce((n, [, v]) => n + (+v || 0), 0);
+  const groups = list.map(g => { const n = (+g.n14 || 0) + rows.filter(r => r.grp === g.id).reduce((s, r) => s + ha(r.id), 0);
+    return { id: g.id, emoji: g.emoji || "🔔", name: g.name || g.id, line: g.line || "", on: g.id in st ? st[g.id] === "on" : g.default === "on", week: n ? Math.max(1, Math.round(n / 2)) : 0 }; });
+  let nowS = ""; try { nowS = new Date().toLocaleString("sv-SE", { timeZone: tzOf(h) }).replace(" ", "T").slice(0, 16); } catch (e2) { nowS = ""; }
+  const pz = String((a.pause || {}).nusrat || "");
+  return { groups, pause: pz && nowS && pz > nowS ? pz : "" };
+}
+const mySummary = h => { const D = myaData(h); if (!D || !D.groups.length) return "›"; const n = D.groups.filter(g => g.on).length; return (D.pause ? "paused" : n + " on · " + (D.groups.length - n) + " off") + " ›"; };
+const myTime = iso => { const m = /T(\d\d):(\d\d)$/.exec(iso || ""); if (!m) return ""; const H = +m[1]; return (H % 12 || 12) + ":" + m[2] + (H < 12 ? " am" : " pm"); };
+class HgMyAlerts extends HgEl {
+  watch() { return ["sensor.notify_prefs"]; }
+  render() {
+    const h = this._hass, ov = this._ov = this._ov || {}, head = v4hd("🔔 My alerts", "me", "", ME_PATH);
+    if (!isNus(h)) { v4me(this, head + `<div class="note">This page is Nusrat's own. Your detailed alert switches are in Settings.</div><div class="pills"><button type="button" class="pill" data-hgo="/hg-me/settings">⚙️ Settings</button></div>`, "settings"); return; }
+    const D = myaData(h);
+    if (!D || !D.groups.length) { v4me(this, head + v4calm("Your alert switches are not ready yet. Try again in a few minutes."), "settings"); return; }
+    const fresh = k => { const o = ov[k]; return o && Date.now() - o.t < 9000 ? o : null; };
+    const sw = (id, v, label) => `<button type="button" class="sw${v ? " on" : ""}" role="switch" data-ma="${esc(id)}" aria-checked="${v}" aria-label="${esc(label)}"></button>`;
+    const pz = fresh("__pause") ? (ov.__pause.v ? (D.pause || "paused") : "") : D.pause, paused = !!pz;
+    const rows = D.groups.map(g => { const o = fresh(g.id), on = o ? o.v : g.on, cnt = g.week ? "about " + g.week + " a week" : "none lately";
+      return `<div class="sl"><span><b style="color:var(--tx)">${esc(g.emoji + " " + g.name)}</b><span class="s" style="display:block;font-weight:600">${esc(g.line)} · ${cnt}</span></span>${sw(g.id, on, g.name + " " + (on ? "on" : "off"))}</div>`
+        + (g.id === "safety" && !on ? `<div class="note" data-ma-note="safety" style="padding:2px 0 6px">Only Raef's phone rings for smoke or leaks.</div>` : ""); }).join("");
+    v4me(this, head + `<style>.mya .sl{padding:3px 0;min-height:56px}.mya .s{font-size:12px;line-height:1.25}.mya b{font-size:16px;line-height:1.2}.mapz{display:flex;align-items:center;gap:10px;min-height:56px;padding:2px 0}.mapz .t{flex:1;min-width:0;font-weight:800;font-size:15px;color:var(--tx)}.mapz .s{display:block;font-weight:600;font-size:12px;color:var(--tx2)}.mapb{min-height:48px;padding:0 16px;border-radius:16px;font-weight:800;font-size:15px;background:var(--me,#7C5CFF);color:#0B1020}</style>`
+      + `<div class="mapz"><span class="t">${paused ? "⏸️ Paused until " + esc(myTime(pz) || "6:00 am") : "⏸️ Pause all for today"}<span class="s">${paused ? "Only Safety rings (if it is on)." : "Quiet until 6 am tomorrow. Safety still rings if it is on."}</span></span><button type="button" class="mapb" data-ma="__pause" aria-pressed="${paused}">${paused ? "Back on now" : "Pause"}</button></div>`
+      + `<div class="mya">` + rows + `</div>`, "settings");
+    this.shadowRoot.querySelectorAll("[data-ma]").forEach(b => b.addEventListener("click", () => {
+      const id = b.dataset.ma, ovr = this._ov;
+      if (id === "__pause") { const want = !paused; ovr.__pause = { v: want, t: Date.now() }; this.touch(); setTimeout(() => this.touch(), 9200);
+        h.callService("script", "notify_pause_set", { person: "nusrat", mode: want ? "on" : "off" }).then(() => HG.toast(want ? "Paused until 6 am" : "Alerts are back on")).catch(x => { delete ovr.__pause; HG.toast("Not saved: " + (x.message || x)); this.touch(); }); return; }
+      const g = D.groups.find(x => x.id === id); if (!g) return;
+      const cur = fresh(id) ? ovr[id].v : g.on, want = !cur;
+      ovr[id] = { v: want, t: Date.now() }; this.touch(); setTimeout(() => this.touch(), 9200);
+      h.callService("script", "notify_group_set", { person: "nusrat", group: id, mode: want ? "on" : "off" }).then(() => HG.toast(g.name + (want ? " is on" : " is off"))).catch(x => { delete ovr[id]; HG.toast("Not saved: " + (x.message || x)); this.touch(); });
+    }));
+  }
+}
+class HgSettings extends HgEl {
+  renderV4() {   // glass5 g6: Look / text size / colours as segments, switches in rows, pills for order / recent / help / admin. Same storage keys, entities and services as v3.
+    const h = this._hass, lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }, ov = this._ov = this._ov || {};
+    const on = (k, d) => lsGet(k, d ? "on" : "off") !== "off", qh = ST(h, "input_boolean.quiet_hours") === "on", qOn = ov.q && Date.now() - ov.q.t < 9000 ? ov.q.v : qh, who = alWho(h), raef = isRaef(h);
+    const sw = (id, v, label) => `<button type="button" class="sw${v ? " on" : ""}" role="switch" data-sw="${id}" aria-checked="${v}" aria-label="${esc(label)}"></button>`;
+    const sl = (label, ctl) => `<div class="sl"><span>${label}</span>${ctl}</div>`;
+    const push = TPUSH.filter(t => h.states[tpushEnt(who, t[0])]);
+    const vbSw = vbSwitchable(h), vbNow = b => Array.isArray(b.on_for) && b.on_for.includes("raef"),   // reviewfix18: the switch shows only what the roster (the PC) says; a tap shows "waiting" until the roster confirms it
+      vbWait = b => { const o = VB.ov[b.key]; if (o && vbNow(b) === o.v) { delete VB.ov[b.key]; return null; } return o && Date.now() - o.t < VB_OV_MS ? o : null; };
+    let tx = "a"; try { tx = localStorage.getItem(txKey(h)) || "a"; } catch (e) { /* normal */ }
+    v4me(this, v4hd("⚙️ Settings", "me", "<span>saved on this phone</span>", ME_PATH) + `<style>${MECSS}${ME4CSS}</style><span class="lab">👀 look</span>`   // sbonly: Look switch removed so nobody can switch back
+      + sl("Colours", v4seg("Colours", [["pal:warm", "🌅 Warm"], ["pal:cool", "🌊 Cool"]], "pal:" + palette())) + sl("Eye comfort", sw("eye", eyeOn(), "Eye comfort")) + (ollieMine(h) ? sl("🦉 Ollie bubble", sw("ol", ollieLook(), "Ollie bubble")) : "")
+      + sl("Motion · confetti · buzz", `<span style="display:flex;gap:6px">${sw("mo", on("hg_motion", true), "Motion")}${sw("cf", on("hg_confetti", true), "Confetti")}${sw("bz", lsGet("hg_buzz", "off") === "on", "Buzz on tap")}</span>`)
+      + (vbSw.length ? `<span class="lab">🐨 village helpers</span>` + vbSw.map(b => sl(`<b style="color:var(--tx);font-size:15px">${esc((b.emoji || "🐾") + " " + (b.name || b.key))}</b><span class="s" style="display:block;font-weight:600">the ${esc(b.animal || "helper")} · ${vbWait(b) ? "waiting for the PC…" : vbNow(b) ? "answers you" : "switched off"}</span>`, sw("vb_" + b.key, vbNow(b), (b.name || b.key) + " on or off"))).join("") : "")   // vbv3: Raef only (vbSwitchable is empty for anyone else)
+      + `<span class="lab">🔔 alerts</span>` + sl("Quiet hours 9 pm – 6 am", sw("qh", qOn, "Quiet hours")) + sl("Red badges on tabs", sw("bd", on("hg_badges", true), "Red badges on tabs"))
+      + push.map(t => sl(`<b style="color:var(--tx);font-size:15px">${esc(t[2])}</b><span class="s" style="display:block;font-weight:600">${esc(t[3])}</span>`, sw("tp_" + t[0], ST(h, tpushEnt(who, t[0])) === "on", t[2]))).join("")   // hgdecide 12/11 (Raef tap: "One row per switch, name beside it"): name and a plain line on the left, the switch on the right, 44 px tall
+      + notifyHtml(this, h)
+      + `<div class="pills"><button type="button" class="pill" data-pop="order">↕️ my Now order</button><button type="button" class="pill" data-pop="recent">🕘 recent</button><button type="button" class="pill" data-hgo="/hg-me/help">❓ help</button>${raef ? `<button type="button" class="pill" data-hgo="/hg-me/admin">🛠️ admin</button>` : ""}</div>`, "settings");
+    const r = this.shadowRoot, set = (k, v) => { try { localStorage.setItem(k, v ? "on" : "off"); } catch (e) { HG.toast("This browser can't save settings"); } window.dispatchEvent(new Event("hg-pref")); this.touch(); };
+    const flip = { eye: () => set("hg_eye", !eyeOn()), mo: () => set("hg_motion", !on("hg_motion", true)), cf: () => { const was = on("hg_confetti", true); set("hg_confetti", !was); if (!was) HG.celebrate(); },
+      ol: () => set("hg_ollie", !ollieLook()), bz: () => { const was = lsGet("hg_buzz", "off") === "on"; set("hg_buzz", !was); if (!was) { try { navigator.vibrate && navigator.vibrate(12); } catch (e) { /* no vibration */ } } }, bd: () => set("hg_badges", !on("hg_badges", true)),
+      qh: () => { const want = !qOn; ov.q = { v: want, t: Date.now() }; this.touch(); setTimeout(() => this.touch(), 9200);
+        Appr.queue([[{ key: "qh:" + Date.now(), title: "Quiet hours " + (want ? "on" : "off"), yesWord: want ? "Turned on" : "Turned off", yes: { s: "input_boolean." + (want ? "turn_on" : "turn_off"), d: { entity_id: "input_boolean.quiet_hours" } }, no: null }, "yes"]]); } };
+    notifyWire(this, h);
+    r.querySelectorAll("[data-sw]").forEach(b => b.addEventListener("click", () => { const k = b.dataset.sw; if (flip[k]) return flip[k]();
+      if (k.startsWith("vb_") && vbSw.some(x => x.key === k.slice(3))) { const key = k.slice(3), bot = vbSw.find(x => x.key === key); if (vbWait(bot)) return; if (VB.pend) { HG.toast("A helper is still answering. Try again in a moment."); return; }   // the village script runs one thing at a time: a tap now would be dropped silently
+        const want = !vbNow(bot), nm = (bot.name || key), clear = () => { delete VB.ov[key]; this.touch(); };   // vbv3: the PC flips it for Raef only and publishes the roster again
+        VB.ov[key] = { v: want, t: Date.now() }; this.touch(); setTimeout(() => this.touch(), VB_OV_MS + 200);
+        act51(nm + (want ? " on" : " off"), () => vbCall(h, { bot: key, q: "switch", switch: want ? "on" : "off", ts: Date.now() }).then(r => { if (!r.ok) throw new Error(String(r.message || "the PC did not confirm").replace(/^village_ask:\s*/, "").replace(/,\s*refused$/, "")); }).catch(x => { clear(); throw x; }), clear); return; }   // Undo (villagefix2) clears the wait at once: nothing was sent
+      if (k.startsWith("tp_")) { const e = tpushEnt(who, k.slice(3)); b.setAttribute("aria-checked", String(b.getAttribute("aria-checked") !== "true")); b.classList.toggle("on"); h.callService("input_boolean", "toggle", { entity_id: e }).catch(x => { HG.toast("Not saved: " + (x.message || x)); this.touch(); }); } }));
+  }
+  onSeg(key) { const h = this._hass, i = key.indexOf(":"), k = key.slice(0, i), v = key.slice(i + 1);   // sbonly: Look choice removed
+    if (k === "pal") { if (v === palette()) return; try { localStorage.setItem("hg_palette", v); } catch (e) { HG.toast("This browser can't save settings"); return; } window.dispatchEvent(new Event("hg-pref")); HG.toast(v === "warm" ? "Warm look on" : "Cool look on"); }
+    else if (k === "tx") { try { localStorage.setItem(txKey(h), v); } catch (e) { HG.toast("This browser can't save settings"); } const host = this.getRootNode().host; if (host) applyTextSize(host, h); this.touch(); } }
+  onPop(k) { pop4(this, k); }
+  watch() { return [OLLIE_ENT, "input_boolean.quiet_hours", "sensor.notify_prefs", VB_ROSTER, ...["raef", "nusrat"].flatMap(w => TPUSH.map(t => tpushEnt(w, t[0])))]; }
+  render() {
+    return this.renderV4();
+  }
+}
+
+class HgHelp extends HgEl {
+  renderV4() {   // glass5 g6: the colour and shape key, what the pictures mean, the picture credit line (OpenMoji)
+    const sw = c => `<span class="dotx" style="--c:var(${c});width:20px;height:20px"></span>`, r = (ic, t, m) => `<div class="rl" style="cursor:default"><span class="ic" aria-hidden="true">${ic}</span><span><div class="t">${t}</div>${m ? `<div class="m">${m}</div>` : ""}</span><span></span></div>`;
+    v4me(this, v4hd("❓ What things mean", "me", "", ME_PATH) + `<span class="lab">status always has a shape and a word</span>` + v4traffic([["Fine", "ok", ""], ["Soon", "soon", ""], ["Late / alarm", "bad", ""], ["Info", "info", ""], ["Off", "off", ""]])
+      + `<span class="lab">each tab has a colour</span><div class="pills">${[["--now", "Now"], ["--plan", "Plan"], ["--money", "Money"], ["--family", "Family"], ["--house", "House"], ["--me", "Me"]].map(([c, t]) => `<span class="pill" style="border-color:var(${c})">${t}</span>`).join("")}</div>`
+      + `<div>${r(v4avatar("aleenah", 28), "Aleenah is purple", "")}${r(v4avatar("raniyah", 28), "Raniyah is orange", "")}${r("◔", "Rings", "progress towards a goal")}${r("▭", "Strips", "time through the day")}${r("◉", "Dots", "✓ fine · • soon · ! late")}${r("▬", "Bars", "money or credits against a line")}${r("👆", "Gestures", "swipe right = yes, left = no · ‹ = back · a yes can be undone for 5 seconds")}</div>`
+      + `<div class="note">Pictures are OpenMoji (CC BY-SA 4.0), openmoji.org. Weather and food pictures are free-licence photos; sources are listed in the app's picture folder.</div>`, "help");
+  }
+  render() {
+    return this.renderV4();
+  }
+}
+
+/* 19/10: Zigbee pairing. Opening needs "Are you sure?" and closes itself after 3 minutes (Zigbee2MQTT does that). */
+function zigHtml(el, h) {
+  const s = h.states["switch.zigbee2mqtt_bridge_permit_join"]; if (!s || s.state === "unavailable") return "";
+  const on = s.state === "on", b = (z, t, bg, fg) => `<button type="button" data-z="${z}" style="flex:1;min-height:52px;border-radius:999px;background:${bg};color:${fg};font-size:16px;font-weight:800">${t}</button>`;
+  return `<section class="c"><h2 class="o">📡 Zigbee pairing</h2>` + (on ? `<div class="row"><span class="t">Pairing is open<span class="s">closes by itself in a few minutes</span></span><span class="ok w">🟠 open</span></div><div style="display:flex">${b("close", "Close it now", "var(--s3)", "var(--tx)")}</div>`
+    : el._zc ? `<span style="font-size:16px;font-weight:800">Are you sure? New devices will be able to join for about 3 minutes.</span><div style="display:flex;gap:10px">${b("yes", "Yes, open it", "var(--ok)", "#0B1020")}${b("no", "No", "var(--s3)", "var(--tx)")}</div>`
+    : `<div class="row"><span class="t">Pairing is closed<span class="s">only open it when adding a new Zigbee device</span></span><span class="ok">✅ closed</span></div><div style="display:flex">${b("ask", "Open pairing…", "var(--s3)", "var(--tx)")}</div>`) + `</section>`;
+}
+function zigWire(el, h) {
+  el.shadowRoot.querySelectorAll("[data-z]").forEach(b => b.addEventListener("click", () => { const z = b.dataset.z;
+    if (z === "ask") { el._zc = true; el.touch(); return; } if (z === "no") { el._zc = false; el.touch(); return; }
+    el._zc = false; el.touch(); const open = z === "yes";
+    Appr.queue([[{ key: "zigpair:" + Date.now(), title: open ? "Zigbee pairing open" : "Zigbee pairing closed", yesWord: open ? "Pairing open for 3 min" : "Pairing closed", yes: { s: "mqtt.publish", d: { topic: "zigbee2mqtt/bridge/request/permit_join", payload: JSON.stringify({ time: open ? 180 : 0 }) } }, no: null }, "yes"]]); }));
+}
+/* 24/10/2026 Builder: "run it now" tiles (Raef-only Admin page). Each one only ASKS: script.ranr_ask puts an Approve/Decline on his phone and the command runs after his tap (K7 payload list in RESUME). */
+const RUNNOW = [
+  ["🍲", "Plan meals", "🍲 Mia · meal planner · crew", "tile-meals", "Plan the meals now?", "Runs the meal planner once (uses Claude credits).", "F:\\Python312\\python.exe F:\\RANR\\claude-jobs\\run_job.py crew-meals --mode auto --kind answer --reason \"Raef tapped Plan meals\"", "Nothing to undo: it only writes a meal plan you can change."],
+  ["📸", "Sort photos", "📸 Polly · photo sorter · crew", "tile-photos", "Sort the photos now?", "Runs the photo sorter once (uses Claude credits).", "F:\\Python312\\python.exe F:\\RANR\\claude-jobs\\run_job.py crew-photos --mode auto --kind answer --reason \"Raef tapped Sort photos\"", "Nothing is deleted; sorting can be undone from the Photos page."],
+  ["👂", "Fieldy ears now", "👂 Ellie · pendant listener · timer", "tile-ears", "Read Fieldy now?", "Reads the latest Fieldy conversations once and drafts plans for you to tap (uses Claude credits).", "F:\\Python312\\python.exe F:\\RANR\\claude-jobs\\run_job.py fieldy-ears --mode live --kind answer --reason \"Raef tapped Fieldy ears now\"", "Plans only appear as taps; nothing is added to your calendar by itself."],
+  ["🧱", "Rebuild Home Glass", "🧱 Bob · main builder · helper", "tile-glass", "Rebuild Home Glass now?", "Rebuilds and redeploys the Home Glass pages from the repo. No Claude credits. It checks itself and puts the old version back if a page fails.", "F:\\Python312\\python.exe F:\\RANR\\fleet\\tools\\deploy_glass_v2.py", "It rolls back by itself if the check fails; backups are in F:\\RANR\\backups\\dashboards."]];
+const runNowWire = (el, h) => el.shadowRoot.querySelectorAll(".rn").forEach(b => b.addEventListener("click", async () => {
+  const r = RUNNOW[+b.dataset.i]; if (!r) return; const lab = b.querySelector("span:last-child"), was = lab.textContent; lab.textContent = "Asking…";
+  try { await h.callService("script", "ranr_ask", { who_asks: r[2], id: r[3], title: r[4], text: r[5], command: r[6], undo: r[7], ask_for: "raef", expires: 1 }); HG.toast("Asked: Approve it on your phone"); }
+  catch (e) { HG.toast("Not asked: " + (e.message || e)); }
+  lab.textContent = was; }));
+class HgAdmin extends HgEl {
+  renderV4() {   // glass5 g6: traffic row + the life-sources hook + the four run-now tiles (RUNNOW / runNowWire, unchanged) + last deploy + sizes + the v3 Zigbee pairing and backup sections in the v4 frame
+    const h = this._hass; if (!isRaef(h)) return v4me(this, v4calm("This page is private to Raef"), "admin");
+    if (!this._sizes && !this._busy) this.load();
+    const on = e => ST(h, e) === "on", S = this._sizes || [], mx = Math.max(300, ...S.map(x => x[1]));
+    const bk = e => { const s = h.states[e]; if (!s || /^(unknown|unavailable)$/.test(s.state)) return null; const d = new Date(s.state); return isNaN(d) ? null : d; }, last = bk("sensor.backup_last_successful_automatic_backup"), age = last ? (Date.now() - last.getTime()) / 864e5 : null;
+    const zb = h.states["binary_sensor.zigbee2mqtt_bridge_connection_state"], zg = h.states["input_boolean.zigbee_keeper_latched"], D = h.states["sensor.lifeos_lastdeploy"], L = D && D.attributes && D.attributes.last;
+    const tr = v4traffic([["HA", "ok", ""], ["Zigbee", !zb ? "off" : (zb.state !== "on" || (zg && zg.state === "on")) ? "bad" : !zg ? "off" : "ok", ""], ["Backup", age == null ? "off" : age > 3 ? "bad" : "ok", ""], ["Deploy", !L ? "off" : L.ok ? "ok" : "bad", ""],
+      ["Fieldy", !h.states["input_boolean.fieldy_live_enabled"] ? "off" : on("input_boolean.fieldy_live_enabled") ? "ok" : "soon", ""]]);
+    const tiles = `<div class="tiles">${RUNNOW.map((r, i) => `<button type="button" class="tile rn" data-i="${i}" style="--c:var(--me)"><span class="e" aria-hidden="true">${r[0]}</span><span>${esc(r[1])}</span></button>`).join("")}</div><div class="note">each tile asks first: Approve on your phone, the card shows the exact command and the undo</div>`;
+    const dep = L ? row4(L.ok ? "🚀" : "↩️", "Last deploy " + dow(new Date(L.t), tzOf(h)) + " " + hm(new Date(L.t), tzOf(h)), "gate " + L.gates_passed + "/" + L.gates_total + (L.rolled_back ? " · rolled back" : " · no rollback") + (D.attributes.version ? " · " + D.attributes.version : ""), "", L.ok ? "ok" : "bad") : "";
+    const big = S.slice().sort((x, y) => y[1] - x[1])[0], sz = S.length ? v4meter([["biggest: " + big[0] + " " + big[1] + " KB", Math.round(big[1] / mx * 100)]]) : `<div class="dash">measuring the dashboards…</div>`;
+    v4me(this, `<style>${MECSS}${ME4CSS}.bt{height:10px;border-radius:999px;background:var(--s3);overflow:hidden}.ok{font-size:14px;font-weight:800;padding:6px 12px;border-radius:999px;background:rgba(74,222,128,.16);color:#86EFAC}.ok.w{background:rgba(251,191,36,.16);color:#FDE68A}</style>` + v4hd("🛠️ Admin", "me", "<span>Raef only</span>", ME_PATH) + tr + sources4(h) + tiles + `<div>${dep}</div>`
+      + `<span class="lab">📦 dashboard size · goal 300 KB each</span>` + sz + zigHtml(this, h) + backupHtml(h) + `<div class="note">restarts and installs only 02:00 – 04:00</div>`, "admin");
+    zigWire(this, h); runNowWire(this, h);
+  }
+  onPop(k) { pop4(this, k); }
+  watch() { return ["sensor.lifeos_lastdeploy", "switch.zigbee2mqtt_bridge_permit_join", "input_boolean.fieldy_live_enabled", "input_boolean.house_bot_enabled", "input_boolean.zigbee_keeper_latched", "input_boolean.presence_v2_enabled", ...ADMW]; }
+  async load() {
+    if (this._busy) return; this._busy = true; const h = this._hass, out = [];
+    for (const [slug, name] of [["hg-now", "Now"], ["hg-plan", "Plan"], ["hg-money", "Money"], ["hg-family", "Family"], ["hg-house", "House"], ["hg-me", "Me"]]) {
+      try { const c = await h.callWS({ type: "lovelace/config", url_path: slug }); out.push([name, Math.round(JSON.stringify(c).length / 1024), slug === "home-glass"]); } catch (e) { /* not deployed yet */ }
+    }
+    this._sizes = out; this._busy = false; this.touch();
+  }
+  render() {
+    return this.renderV4();
+  }
+}
+
+/* ================================================================== 18/10/2026 pre-switch additions (Raef): My order, Weather & wear page, + Add bill, kid profiles */
+const NUSRAT_UID = "e7a6b7ecdf3a4affba74819e998af2d1";
+const isParent = h => !!(h && h.user && (h.user.id === RAEF_UID || h.user.id === NUSRAT_UID));
+const dmy = d => d ? String(d).replace(/^(\d{4})-(\d\d)-(\d\d)$/, "$3/$2/$1") : "";
+const FORMCSS = `.fm{border-radius:24px;padding:18px;background:var(--s2);border:1px solid var(--cc,var(--me));display:flex;flex-direction:column;gap:12px}.fh{display:flex;justify-content:space-between;align-items:center}.fh h3{margin:0;font-size:22px;font-weight:600}
+  .x{min-width:48px;min-height:48px;border-radius:999px;background:var(--s3);font-size:20px;font-weight:800}.lab{font-size:14px;font-weight:800;letter-spacing:.05em;color:var(--tx2);text-transform:uppercase;margin-bottom:6px;display:block}
+  input.tx{width:100%;box-sizing:border-box;min-height:52px;border-radius:16px;border:1px solid var(--line);background:var(--s3);color:var(--tx);font:700 17px Manrope,system-ui,sans-serif;padding:0 14px;outline:none}input.tx:focus{border-color:var(--cc,var(--me))}
+  .cr{display:flex;flex-wrap:wrap;gap:8px}.cp{min-height:48px;padding:0 14px;border-radius:999px;background:var(--s3);font-size:15px;font-weight:800;display:flex;align-items:center}.cp.on{background:var(--cc,var(--me));color:#0B1020}
+  .sv{min-height:56px;border-radius:999px;background:var(--cc,var(--me));color:#0B1020;font-size:18px;font-weight:800}.er{font-size:15px;font-weight:700;color:var(--bad)}`;
+
+/* ------------------------------------------------------------------ hg-vault: the Life Vault page (Raef + Nusrat, EQUAL access). Labels and dates only. */
+const vSafe = v => String(v == null ? "" : v).replace(/\d[\d ]{4,}\d/g, m => "··" + m.replace(/\s/g, "").slice(-4));   // a run of 6+ digits is never shown: keep the last 4 only
+const vE = v => esc(vSafe(v));
+const VAULT_PATH = "/hg-me/vault", VAULT_SETUP = "http://192.168.86.27:8090/vault/setup", VAULT_POST = "http://192.168.86.27:8090/vault/post";
+const driveOk = u => /^https:\/\/(drive|docs)\.google\.com\//.test(u || "");
+const vAsk = (x, action, word, extra) => Appr.queue([[{ key: "vault:" + x.t + ":" + x.id, title: x.what, yesWord: word, yes: { s: "script.lifeos_vault", d: Object.assign({ action, t: x.t, id: x.id }, extra || {}) }, no: null }, "yes"]]);
+const VCSS = `.wrap{display:flex;flex-direction:column;gap:12px}.c{border-radius:24px;padding:18px;background:var(--s1);display:flex;flex-direction:column;gap:10px}h2{font-size:22px;font-weight:600}.s{font-size:14px;font-weight:600;color:var(--tx2)}
+  .bk{align-self:flex-start;min-height:48px;display:flex;align-items:center;font-size:17px;font-weight:800;color:var(--me);margin-left:-4px;padding-right:12px}
+  .row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--s3);min-height:56px;font-size:16px;font-weight:700}.row:last-child{border-bottom:0}.row .t{flex:1;min-width:0;display:flex;flex-direction:column}.row .e{font-size:26px;flex:none}
+  .bad{color:var(--bad)}.warn{color:var(--warn)}.ok{color:var(--ok)}.lil{color:#B7A6FF}
+  .chip{font-size:13px;font-weight:800;padding:5px 10px;border-radius:999px;background:var(--s3);color:var(--tx2);flex:none;white-space:nowrap}.chip.l{background:rgba(183,166,255,.18);color:#D9D0FF}
+  .lk{min-height:48px;display:inline-flex;align-items:center;font-size:15px;font-weight:800;color:#B7A6FF}
+  .sg{border-radius:20px;padding:14px;background:var(--s2);border:1px solid rgba(183,166,255,.45);display:flex;flex-direction:column;gap:8px}
+  .bt{display:flex;flex-wrap:wrap;gap:8px}.vb{min-height:48px;padding:0 16px;border-radius:999px;background:var(--s3);font-size:15px;font-weight:800;display:inline-flex;align-items:center;justify-content:center}.vb.y{background:#B7A6FF;color:#0B1020}
+  .bar{height:10px;border-radius:999px;background:var(--s3);overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,#B7A6FF,var(--me))}
+  .hero{border-radius:32px;padding:22px 20px;background:linear-gradient(160deg,#3A2F66 0%,var(--s1,#121A2E) 75%);border:1px solid #5B4B9A;display:flex;flex-direction:column;gap:6px}
+  ${FORMCSS}`;
+class HgVault extends HgEl {
+  watch() { return ["sensor.lifeos_vault", "sensor.lifeos_vault_shared"]; }
+  connectedCallback() { this._un = Appr.sub(() => this.touch()); }
+  disconnectedCallback() { if (this._un) this._un(); }
+  when(n) { return n === 0 ? "TODAY" : n < 0 ? (-n) + " day" + (n === -1 ? "" : "s") + " ago" : "in " + n + " day" + (n === 1 ? "" : "s"); }
+  at(iso) { const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(iso || ""); if (!m) return ""; const hr = +m[4]; return m[3] + "/" + m[2] + " " + ((hr % 12) || 12) + ":" + m[5] + (hr < 12 ? " am" : " pm"); }
+  render() {
+    const h = this._hass, isR = h.user && h.user.id === RAEF_UID, st = vaultSt(h);
+    const head = `<a class="bk" href="${ME_PATH}" data-go="${ME_PATH}">‹ Me</a><header style="padding:0 4px 4px"><h1 class="o" style="font-size:34px;font-weight:700;line-height:1.1">🔐 Vault</h1></header>`;
+    const shell = body => { v4me(this, `<style>${VCSS}${ME4CSS}</style>` + v4hd("🔐 Vault", "me", `<span>${isR ? "you + Nusrat" : "shared with you"}</span>`, ME_PATH) + `<div class="wrap">${body.replace(/<button type="button" data-ph[\s\S]*$/, "")}</div>`, "vault");   // glass5 g6 (the add-photo button and recent photos live on the Photos page in v4): v4 frame, same sections
+      this.wireLinks(); };
+    if (!isParent(h)) return shell(`<section class="c"><span class="s">This page is private to Raef and Nusrat.</span></section>`);
+    if (!isR && !st) return shell(`<section class="c"><h2 class="o">Vault is getting ready</h2><span class="s">Raef has shared it with you. It shows up here within a few minutes.</span></section>`);
+    if (!st || st.state === "unavailable" || st.state === "unknown") return shell(`<section class="c"><h2 class="o">Vault is offline</h2><span class="s">The PC may be asleep. It comes back by itself.</span></section>`);
+    const A = st.attributes || {}, n = num(st.state, 0), bk = A.backup || {};
+    const sug = (A.suggested || []).filter(x => !Appr.gone.has("vault:" + x.t + ":" + x.id)).sort((a, b) => a.id - b.id), RM = redOf("me", h);   // RM (redmarks 30/10): what the Me badge counts, a dot on each
+    const photo = u => driveOk(u) ? `<a class="lk" href="${esc(u)}" target="_blank" rel="noopener">📄 Photo</a>` : "";
+    const icon = { documents: "📄", insurance: "🛡️", accounts: "🏦", work_items: "💼", emergency_info: "🆘", person_facts: "📝" };
+    const sect = (ic, t, body, sub) => `<section class="c"><h2 class="o">${ic} ${t}</h2>${sub ? `<span class="s">${sub}</span>` : ""}${body}</section>`;
+    const hero = `<section class="hero"><span class="s" style="font-weight:800;color:#D9D0FF">VAULT${isR ? (vaultShared(h) ? " · ✨ Nusrat sees this too" : "") : " · shared with you"}</span>${n ? `<span class="o" style="font-size:56px;font-weight:700;line-height:1">${n}</span><span style="font-size:18px;font-weight:700">to check</span>` : `<span class="o" style="font-size:36px;font-weight:700">All good ✅</span>`}
+      <span class="s ${bk.ok ? "" : "bad"}" style="font-size:15px">${bk.ok ? "🔒 Locked backup OK" + (this.at(bk.at) ? " · " + this.at(bk.at) : "") : "🔴 Backup NOT OK – Claude will look"}</span></section>
+      ${!A.key_protected && isR ? `<a class="c warn" href="${VAULT_SETUP}" target="_blank" rel="noopener" style="min-height:56px;font-size:16px;font-weight:800">🟡 Set the vault master password (one time, home Wi-Fi)</a>` : ""}`;
+    const sgHtml = sug.length ? `<section class="c" style="border:1px solid rgba(183,166,255,.5)"><h2 class="o">✨ New from photos – check these</h2><span class="s">Made from your photos. Nothing is final until you tap ✅.</span>
+      ${sug.map(x => { const k = x.t + ":" + x.id, fix = this._fix === k, tc = x.t === "documents" || x.t === "person_facts", dc = x.t === "documents" || x.t === "insurance" || x.t === "work_items";
+        if (fix) return `<div class="fm" style="--cc:#B7A6FF" data-k="${esc(k)}"><div class="fh"><h3 class="o">✏️ Fix</h3><button type="button" class="x" data-a="cx" aria-label="Cancel">✕</button></div>
+          <label><span class="lab">Name</span><input class="tx" id="f-t" value="${esc(String(x.what).replace(/\s\.\.\.\d+$/, ""))}" maxlength="80"></label>
+          ${tc ? `<label><span class="lab">Whose</span><input class="tx" id="f-p" value="${esc(x.who)}" maxlength="40"></label>` : ""}
+          ${dc ? `<label><span class="lab">Date (renew by)</span><input class="tx" id="f-d" type="date" value="${esc(String(x.date || "").slice(0, 10))}"></label>` : ""}
+          <button type="button" class="sv" data-a="sv" style="background:#B7A6FF">Save and confirm</button></div>`;
+        return `<div class="sg" data-k="${esc(k)}"><div style="display:flex;gap:10px;align-items:center"><span class="e" style="font-size:28px" aria-hidden="true">${redHas(RM, "vault:" + x.t + ":" + x.id) ? RDOT : ""}${icon[x.t] || "🔐"}</span><div class="t" style="display:flex;flex-direction:column;min-width:0"><b style="font-size:17px">${vE(x.what)}</b>
+          <span class="s">${[x.who ? vE(x.who) : "", x.date ? "date read " + dmy(x.date) : "", x.kind ? vE(x.kind) : ""].filter(Boolean).join(" · ")}</span></div></div>
+          <div class="bt">${photo(x.drive_url)}<button type="button" class="vb y" data-a="ok">✅ Looks right</button><button type="button" class="vb" data-a="fx">✏️ Fix</button><button type="button" class="vb" data-a="no">🗑️ Not a vault thing</button></div></div>`; }).join("")}</section>` : "";
+    const due = (A.due || []).slice().sort((a, b) => a.days - b.days);
+    const dueHtml = sect("⏰", "Coming up", due.length ? due.map(d => `<div class="row"><span class="e" aria-hidden="true">${redHas(RM, "vaultdue:" + d.src + d.id + ":" + d.date) ? RDOT : ""}${d.kind === "birthday" ? "🎂" : "🔁"}</span><span class="t">${vE(d.what)}<span class="s ${d.days < 0 ? "bad" : d.days <= 7 ? "warn" : ""}">${this.when(d.days)} · ${dmy(d.date).slice(0, 5)}</span></span></div>`).join("") : `<span class="s">Nothing expiring soon 🎉</span>`);
+    const docs = A.documents || [], docHtml = docs.length ? sect("🪪", "Documents &amp; IDs", docs.map(d => `<div class="row"><span class="e" aria-hidden="true">📄</span><span class="t">${vE(d.title)}<span class="s">${[d.person ? vE(d.person) : "", d.expiry_date ? "renew by " + dmy(d.expiry_date) : ""].filter(Boolean).join(" · ")}</span></span>${!d.confirmed ? `<span class="chip">suggested</span>` : d.scan_locked ? `<span class="chip l">🔒 scan locked</span>` : ""}${photo(d.drive_url)}</div>`).join("")) : "";
+    const ac = A.accounts || [], acHtml = ac.length ? sect("🏦", "Accounts", ac.map(a => `<div class="row"><span class="e" aria-hidden="true">🏦</span><span class="t">${vE(a.nickname || a.institution)}${a.last4 ? " ··" + vE(a.last4) : ""}<span class="s">${[a.kind, a.purpose].filter(Boolean).map(vE).join(" · ")}</span></span></div>`).join("")) : "";
+    const ins = A.insurance || [], inHtml = ins.length ? sect("🛡️", "Insurance", ins.map(i => `<div class="row"><span class="e" aria-hidden="true">🛡️</span><span class="t">${vE(i.provider)}${i.covers ? " – " + vE(i.covers) : ""}<span class="s">${i.renewal_date ? "renews " + dmy(i.renewal_date) : ""}</span></span></div>`).join("")) : "";
+    const wk = A.work || [], wkHtml = wk.length ? sect("💼", "Work", wk.map(w => `<div class="row"><span class="e" aria-hidden="true">💼</span><span class="t">${vE(w.title)}${w.kind ? " (" + vE(w.kind) + ")" : ""}<span class="s">${[w.expiry_date ? "renew by " + dmy(w.expiry_date) : "", w.hours ? w.hours + " h" : ""].filter(Boolean).join(" · ")}</span></span></div>`).join("")) : "";
+    const gl = A.goals || [], glHtml = sect("🎯", "Goals", gl.length ? gl.map(g => { const p = Math.max(0, Math.min(100, num(g.progress, 0))); return `<div class="row" style="flex-direction:column;align-items:stretch;gap:6px"><div style="display:flex;justify-content:space-between;gap:8px"><span>${vE(g.title)}</span><span class="s">${g.target_date ? "by " + dmy(g.target_date) : ""}</span></div><div class="bar" role="img" aria-label="${p}% done"><i style="width:${p}%"></i></div></div>`; }).join("") : `<span class="s">No goals yet – tell Claude one (e.g. "save $5k for a holiday by June")</span>`);
+    const em = A.emergency || [], emHtml = sect("🆘", "If something happens", em.length ? em.map(e => `<div class="row"><span class="t">${vE(e.label)}<span class="s">${vE(e.value)}</span></span></div>`).join("") : `<span class="s">Empty – Claude will ask a few questions to fill this</span>`);
+    const sc = A.secrets || [], scHtml = sect("🔐", "Secrets locker", `${sc.map(x => `<div class="row"><span class="e" aria-hidden="true">🔑</span><span class="t">${vE(x.label)}</span></div>`).join("")}
+      <a class="vb y" href="${VAULT_POST}" target="_blank" rel="noopener" style="align-self:flex-start">Post a secret</a><span class="s">home Wi-Fi only · To read one: READ-SECRETS at the PC.</span>`, `${sc.length} secret${sc.length === 1 ? "" : "s"} and ${num(A.scans, 0)} scan${num(A.scans, 0) === 1 ? "" : "s"} locked. Only the master password opens them.`);
+    shell(hero + sgHtml + dueHtml + docHtml + acHtml + inHtml + wkHtml + glHtml + emHtml + scHtml + `${phBtn()}${phRecent(h)}`);
+    const r = this.shadowRoot, byK = k => sug.find(x => x.t + ":" + x.id === k);
+    r.querySelectorAll(".sg").forEach(c => { const x = byK(c.dataset.k); if (!x) return;
+      c.querySelector('[data-a="ok"]').addEventListener("click", () => vAsk(x, "confirm", "Confirmed"));
+      c.querySelector('[data-a="no"]').addEventListener("click", () => vAsk(x, "dismiss", "Removed suggestion"));
+      c.querySelector('[data-a="fx"]').addEventListener("click", () => { this._fix = c.dataset.k; this.touch(); }); });
+    r.querySelectorAll(".fm").forEach(f => { const x = byK(f.dataset.k); if (!x) return;
+      f.querySelector('[data-a="cx"]').addEventListener("click", () => { this._fix = null; this.touch(); });
+      f.querySelector('[data-a="sv"]').addEventListener("click", () => { const g = id => { const e = f.querySelector(id); return e ? e.value.trim() : ""; };
+        this._fix = null; vAsk(x, "edit", "Saved", { title: g("#f-t"), person: g("#f-p"), date: g("#f-d") }); }); });
+  }
+}
+
+/* ------------------------------------------------------------------ 📸 Add a photo (18/10): shrink on the phone, then upload THROUGH Home Assistant's own login (media_source upload) */
+const PH = { hint: "auto", busy: false, files: [], msg: "", h: null };
+const PH_HINTS = [["pantry", "🥫 Pantry"], ["document", "🪪 Document"], ["receipt", "🧾 Receipt"], ["auto", "🤷 Let Claude decide"]];
+const PHB = "min-height:56px;border-radius:999px;background:var(--me);color:#0B1020;font-size:18px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;width:100%";
+const phBtn = hint => `<button type="button" data-ph="${hint || ""}" style="${PHB}">📸 Add a photo</button>`;
+const PH_ICON = { pantry: "🥫", document: "📄", receipt: "🧾", other: "🖼️" };
+function phRecent(h) {
+  const A = (h.states["sensor.lifeos_photos"] || {}).attributes || {}, all = A.recent || [], und = all.filter(r => /\(undone\)\s*$/.test(String(r.result || ""))); let rows = all;
+  if (und.length > 1) { const first = und[0], sum = { kind: first.kind, who: first.who, at: first.at, result: String(first.result || "").split(/\s*[··�]\s*/)[0] + " · " + und.length + " attempts undone" }; let put = false; rows = all.filter(r => { if (!und.includes(r)) return true; if (put) return false; put = true; return true; }).map(r => r === first ? sum : r); }
+  if (!isRaef(h)) rows = rows.filter(r => r.kind !== "receipt");   // glass5 g6: receipts are Raef's
+  rows = rows.slice(0, 5);
+  const when = iso => { const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(iso || ""); if (!m) return ""; const hr = +m[4]; return m[3] + "/" + m[2] + " " + ((hr % 12) || 12) + ":" + m[5] + (hr < 12 ? " am" : " pm"); };
+  return `<section class="c"><h2 class="o">📸 Recent photos</h2>${rows.length ? rows.map(r => `<div class="row"><span aria-hidden="true" style="font-size:24px">${PH_ICON[r.kind] || "🖼️"}</span><span class="t">${esc(r.result || "Sorting…")}<span class="s">${esc([r.who, when(r.at)].filter(Boolean).join(" · "))}</span></span>${driveOk(r.drive_url) ? `<a href="${esc(r.drive_url)}" target="_blank" rel="noopener" class="s" style="min-height:48px;display:flex;align-items:center;font-weight:800;color:#B7A6FF">📄 Open</a>` : ""}</div>`).join("") : `<span class="s">No photos yet. Tap 📸 Add a photo.</span>`}<button type="button" data-hgo="${PANP}" style="min-height:48px;display:flex;align-items:center;font-size:16px;font-weight:800;color:var(--me)">🥫 See pantry stock ›</button></section>`;
+}
+function phEl() { let e = document.getElementById("hg-photo"); if (!e) { e = document.createElement("div"); e.id = "hg-photo"; document.body.appendChild(e); } return e; }
+function phDraw() {
+  const e = phEl(), on = PH.files.length ? PH.files.filter(f => f.s === "done").length / PH.files.length : 0;
+  e.innerHTML = `<style>#hg-photo{position:fixed;inset:0;z-index:96;display:${PH.open ? "block" : "none"};font-family:Manrope,system-ui,sans-serif;color:var(--hg-g-text,#F2F5FA)}
+    #hg-photo .bd{position:absolute;inset:0;background:rgba(0,0,0,.55)}#hg-photo .sh{position:absolute;inset:0;max-width:none;margin:0;max-height:none;overflow:hidden;background:var(--hg-g-s2,#18223A);border-radius:0;padding:calc(14px + env(safe-area-inset-top)) 16px calc(8px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px;box-sizing:border-box}
+    #hg-photo h2{margin:0;font-size:26px;font-weight:700}#hg-photo .hd{display:flex;justify-content:space-between;align-items:center}#hg-photo .x{width:48px;height:48px;border-radius:999px;background:var(--hg-g-s3,#1F2A45);font-size:20px;font-weight:800;color:var(--hg-g-text,#F2F5FA);border:0}
+    #hg-photo .cr{display:flex;flex-wrap:wrap;gap:8px}#hg-photo .cp{min-height:48px;padding:0 14px;border-radius:999px;background:var(--hg-g-s3,#1F2A45);color:var(--hg-g-text,#F2F5FA);border:0;font:800 15px Manrope,system-ui,sans-serif}#hg-photo .cp.on{background:#F9A8D4;color:#0B1020}
+    #hg-photo .big{min-height:60px;border-radius:999px;border:0;background:#F9A8D4;color:#0B1020;font:800 18px Manrope,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}#hg-photo .big.alt{background:var(--hg-g-s3,#1F2A45);color:var(--hg-g-text,#F2F5FA)}
+    #hg-photo .s{font-size:14px;font-weight:600;color:var(--hg-g-tx2,#C3CCDD)}#hg-photo .f{display:flex;align-items:center;gap:12px;min-height:48px;font-size:16px;font-weight:700}
+    #hg-photo .ring{width:34px;height:34px;border-radius:999px;flex:none;background:conic-gradient(#F9A8D4 calc(var(--p)*1%),var(--hg-g-line,#33415F) 0);display:flex;align-items:center;justify-content:center}#hg-photo .ring i{width:24px;height:24px;border-radius:999px;background:var(--hg-g-s2,#18223A)}
+    #hg-photo .er{color:#F87171}</style><div class="bd" id="phbd"></div>
+    <section class="sh" role="dialog" aria-modal="true" aria-label="Add a photo"><div class="hd"><h2>📸 Add a photo</h2><button type="button" class="x" id="phx" aria-label="Close">✕</button></div>
+      <span class="s">What is it? (optional)</span><div class="cr">${PH_HINTS.concat(isRaef(PH.h) ? [["roster", "📅 Roster"]] : []).map(([k, t]) => `<button type="button" class="cp ${PH.hint === k ? "on" : ""}" data-hint="${k}">${t}</button>`).join("")}</div>
+      <label class="big" for="phc">📷 Take a photo</label><input id="phc" type="file" accept="image/*" capture="environment" hidden>
+      <label class="big alt" for="phg">🖼️ Choose from gallery</label><input id="phg" type="file" accept="image/*" multiple hidden>
+      ${PH.files.length ? `<div>${PH.files.map(f => `<div class="f"><span class="ring" style="--p:${f.s === "done" ? 100 : f.s === "sending" ? 55 : 0}"><i></i></span><span style="flex:1;min-width:0">${esc(f.n)}<br><span class="s ${f.s === "err" ? "er" : ""}">${f.s === "done" ? "Sent ✅" : f.s === "sending" ? "Sending…" : f.s === "err" ? esc(f.why) : "Waiting…"}</span></span></div>`).join("")}</div>` : ""}
+      ${PH.msg ? `<span class="s" style="font-size:16px;font-weight:800;color:#86EFAC">${esc(PH.msg)}</span>` : `<span class="s">Up to 10 at once. It goes to Home Assistant over its own secure login, then the PC sorts it. Pantry photos only add stock (you get an Undo).</span>`}</section>`;
+  const q = s => e.querySelector(s);
+  q("#phbd").addEventListener("click", phClose); q("#phx").addEventListener("click", phClose);
+  e.querySelectorAll("[data-hint]").forEach(b => b.addEventListener("click", () => { PH.hint = b.dataset.hint; phDraw(); }));
+  ["#phc", "#phg"].forEach(s => q(s).addEventListener("change", ev => { const fl = Array.from(ev.target.files || []); ev.target.value = ""; phSend(fl); }));
+  if (PH.open) HG.fp(e.querySelector(".sh"), "photo", { keep: ".hd" }); else HG.fpClose("photo");   // noscroll 17/11: full-screen, paged
+}
+function phClose() { if (PH.busy) return; PH.open = false; PH.files = []; PH.msg = ""; phDraw(); }
+async function phShrink(file) {
+  let bmp; try { bmp = await createImageBitmap(file); } catch (e) { bmp = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = URL.createObjectURL(file); }); }
+  const w = bmp.width, h = bmp.height, k = Math.min(1, 2560 / Math.max(w, h)), c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(h * k);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  return await new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error("shrink")), "image/jpeg", 0.85));
+}
+async function phUpload(h, blob, name) {
+  const fd = new FormData(); fd.append("media_content_id", "media-source://media_source/local/hg_inbox"); fd.append("file", new File([blob], name, { type: "image/jpeg" }));
+  const path = "/api/media_source/local_source/upload"; let r;
+  try { r = h.fetchWithAuth ? await h.fetchWithAuth(path, { method: "POST", body: fd }) : await fetch(path, { method: "POST", body: fd, headers: { Authorization: "Bearer " + ((h.auth && (h.auth.accessToken || (h.auth.data && h.auth.data.access_token))) || "") } }); }
+  catch (e) { throw new Error("No connection to Home Assistant – check your signal and try again"); }
+  if (!r.ok) { let t = ""; try { t = (await r.text()).replace(/<[^>]*>/g, "").slice(0, 100); } catch (e) { /* no body */ }
+    throw new Error(r.status === 401 || r.status === 403 ? "Home Assistant said no – open the app again to log in" : r.status === 413 ? "That photo is too big" : "Home Assistant said " + r.status + (t ? ": " + t : "")); }
+}
+async function phSend(list) {
+  const h = PH.h; if (PH.busy || !h || !list.length) return;
+  list = list.slice(0, 10); PH.busy = true; PH.msg = ""; PH.files = list.map(f => ({ n: f.name || "photo", s: "wait", why: "" })); phDraw();
+  const who = h.user && h.user.id === RAEF_UID ? "raef" : h.user && h.user.id === NUSRAT_UID ? "nusrat" : "other";
+  const stamp = new Date().toLocaleString("sv-SE", { timeZone: tzOf(h) }).replace(/\D/g, "").replace(/^(\d{8})(\d{6})$/, "$1-$2");
+  let ok = 0;
+  for (let i = 0; i < list.length; i++) {
+    PH.files[i].s = "sending"; phDraw();
+    try { const blob = await phShrink(list[i]); await phUpload(h, blob, `${stamp}_${who}_${PH.hint}_${i + 1}.jpg`); PH.files[i].s = "done"; ok++; }
+    catch (e) { PH.files[i].s = "err"; PH.files[i].why = e.message === "shrink" ? "Couldn't read that photo" : (e.message || "Not sent"); }
+    phDraw();
+  }
+  PH.busy = false;
+  if (ok) { PH.msg = ok === list.length ? "Got it – sorting now" : ok + " of " + list.length + " sent – the rest didn't go"; try { HG.toast("Got it – sorting now"); } catch (e) { /* toast optional */ } phDraw(); if (ok === list.length) setTimeout(() => { if (!PH.busy) phClose(); }, 1600); }
+}
+HG.photo = { open(h, hint) { PH.h = h; PH.hint = ["pantry", "document", "receipt", "board"].includes(hint) || (hint === "roster" && isRaef(
