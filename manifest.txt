@@ -1,1 +1,2 @@
 PKG 000-selftest pkg-000-selftest.sh 961dd627466e2e67490b9f843d7ebdff6e5435c2b7c95678132289f4e0f2b4d3
+PKG 001-reportfix pkg-001-reportfix.sh 2e87626eaeeadf2265c3e8e1347aa17371fb212e844cb254ec7ce30d23efb4f7
