@@ -2,3 +2,4 @@ PKG 000-selftest pkg-000-selftest.sh 961dd627466e2e67490b9f843d7ebdff6e5435c2b7c
 PKG 001-reportfix pkg-001-reportfix.sh 2e87626eaeeadf2265c3e8e1347aa17371fb212e844cb254ec7ce30d23efb4f7
 PKG 002-durable pkg-002-durable.sh b040fc4323b8126e14a544d58b2384bfa167c1829cfe6b7c2ff6bd9214d5ece9
 PKG 003-localonly pkg-003-localonly.sh 76b087509f50857846ab955087477549a6b0d51be5b8d488f802bff3ae411cbd
+PKG 005-f1f2-check pkg-005-f1f2-check.sh 24812db45af32ad3d26d6674b215fa64625afec2fb4446b307a8d56f73e285cf
