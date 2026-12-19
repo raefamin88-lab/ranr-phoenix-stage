@@ -1,0 +1,569 @@
+ged", v: dow(t, tz) + " " + hm(t, tz), go: "/hg-house/security" });
+      return { rows, all: { label: "Open security", go: "/hg-house/security" } }; } },
+  { id: "plugs", kind: "chart", title: "🔌 Plugs today", area: "house", watch: ["sensor.lifeos_power"],
+    read: h => { const s = h.states["sensor.lifeos_power"], a = (s && s.attributes) || {}; if (!houseOk_house51(s) || a.today_kwh == null || !isFinite(+a.today_kwh)) return null;
+      const wk = Array.isArray(a.week_kwh) ? a.week_kwh.map(Number).filter(n => isFinite(n)) : [];
+      return { ans: (+a.today_kwh).toFixed(1) + " kWh", sub: "plugs only", ch: wk.length > 1 ? spark51(wk, tzOf(h)) : "" }; },
+    panel: h => { const pl = (AT(h, "sensor.lifeos_power", "plugs") || []).filter(x => x && x.today != null && isFinite(+x.today)).sort((a, b) => b.today - a.today).slice(0, 3);
+      return { rows: pl.map(x => ({ t: "🔌 " + String(x.n || "Plug").replace(/\s*\/\s*Zigbee\b/i, "").replace(/\bZigbee\b/i, "").trim(), v: (+x.today).toFixed(1) + " kWh", go: "/hg-house/energy" })), body: `<p class="house-note">${om51("Smart plugs only, not the whole house.")}</p>`, all: { label: "Open energy", go: "/hg-house/energy" } }; } },
+  { id: "upkeep", kind: "pic", title: "🧰 Upkeep", area: "house", watch: ["sensor.life_family_upkeep"],
+    read: h => { const rows = lifeUpRows(h); if (!rows) return null; if (!rows.length) return { ans: "None due", w: 1, sub: "all clear", vis: stk51("🧰") }; const f = rows[0], d = f.d;
+      return { ans: d == null ? "Soon" : d < 0 ? "Overdue" : d === 0 ? "Today" : d + (d === 1 ? " day" : " days"), w: 1, sub: f.x.title || "home job", vis: stk51(f.x.icon || "🧰") }; },
+    panel: h => ({ rows: (lifeUpRows(h) || []).slice(0, 4).map(q => ({ t: (q.x.icon || "🧰") + " " + (q.x.title || "Job"), v: lifeIn(q.d), go: "/hg-house/upkeep" })), all: { label: "All upkeep", go: "/hg-house/upkeep" } }) },
+  { id: "plants", kind: "pic", title: "🪴 Plants", area: "house", watch: ["input_text.plants_with_word", "binary_sensor.kalanchoe_needs_water", "sensor.kalanchoe_days_since_watered", "sensor.kalanchoe_soil_moisture", "sensor.garvenia_soil_moisture", "binary_sensor.garvenia_dry", "sensor.cineraria_soil_moisture", "sensor.nemesia_soil_moisture"],
+    read: h => { if (!h.states[PLANTS[0].need]) return null; const S = PLANTS.map(p => [p, plantState(h, p)]), live = S.filter(x => !x[1].off), rank = { now: 3, soon: 2, wet: 2, fine: 1 }, w = live.sort((a, b) => rank[b[1].word] - rank[a[1].word])[0];
+      return w ? { ans: w[1].big, w: 1, sub: w[0].n + " · soil " + w[1].soil + "%", vis: stk51(w[1].word === "now" ? "🥀" : w[1].word === "soon" ? "💧" : "🪴") } : { ans: "No word", w: 1, sub: "the plant sensors are quiet", vis: stk51("⚪") }; },
+    panel: h => { const S = PLANTS.map(p => [p, plantState(h, p)]), rows = S.filter(x => !x[1].off).map(([p, s]) => ({ t: s.tag + " " + p.n, v: s.big + " · " + s.soil + "%", go: "/hg-house/house" })), kal = S[0][1], quiet = S.filter(x => x[1].off).map(x => x[0].n);
+      if (!kal.off && plantDays51(kal)) rows.push({ t: "💧 Last watered", v: plantDays51(kal), go: "/hg-house/house" });
+      if (!kal.off && kal.stuckH) rows.push({ t: "🕐 Soil number last moved", v: kal.stuckH + " h ago", go: "/hg-house/house" });
+      if (quiet.length) rows.push({ t: "⚪ No word: " + quiet.join(", "), go: "/hg-house/house" });
+      const lo = num(AT(h, PLANTS[0].need, "on_at_or_below"), 25), hi = num(AT(h, PLANTS[0].need, "off_above"), 35);
+      return { rows, body: `<p class="house-note">${quiet.length ? "No number for " + esc(quiet.join(", ")) + " (sensor quiet). " : ""}Kalanchoe: dry at ${lo}%, OK above ${hi}%.</p>`, all: { label: "All plants", go: "/hg-house/house" } }; } });
+const plantDays51 = s => s.days == null ? "" : s.days < 1 ? "today" : Math.round(s.days) + (Math.round(s.days) === 1 ? " day ago" : " days ago");
+SUM51.house = h => { const garage = ST(h, "binary_sensor.garage_roller_door_contact") === "on", n = devProblems(h).length + redHouseRows(h, redOf("house", h)).length,   /* sbfix V4: the real count, not the badge sensor */ L = houseLights_house51(h).filter(x => x.on).length;
+  const word = garage ? "Garage open" : n > 0 ? n + " to check" : "All OK", tail = L ? " · " + L + (L === 1 ? " light on" : " lights on") : "";
+  return isRaef(h) ? (garage ? "🔴 " : n > 0 ? "🟡 " : "🟢 ") + word + tail : "👀 View only · " + (garage ? "garage open" : n > 0 ? n + " to check" : "all OK"); };
+/* glass51 cards: me */
+/* glass51 s7-me + s8-nusrat: Raef's Me (who "raef": Hub, Health, CPD, Ask Doc, Alerts, Next shift) and Nusrat's own Me (who "nusrat": Next shift, Sleep, CPD, Alerts, Vault, Photos).
+ * Honest data (build plan): the life_* sensors are dashed until the life sync posts them; Ask Doc is dashed until script.life_ask_doc + binary_sensor.pc_chrome_open exist.
+ * Rule 6 (31/10: work + health are now shared both ways): Nusrat never gets the Hub, Kitchen Table, Admin, Tally or Zigbee (her cards read her own life_nusrat_* only and her alerts drop Raef-only ones). */
+let askQ_me51 = "", sugQ_me51 = "", lastDocQ_me51 = "";
+const live_me51 = s => s && !/^(unknown|unavailable)$/.test(s.state) ? s : null;
+const shiftParts_me51 = ns => { const m = /^(\S+)\s+(.+)$/.exec(String(ns || "").trim()); if (!m) return [String(ns || "").trim(), "next shift"];
+  if (/^tomorrow$/i.test(m[1])) return [new Date(Date.now() + 864e5).toLocaleDateString("en-AU", { weekday: "short", timeZone: "Australia/Sydney" }), "tomorrow " + m[2]];   // 28/10 live dry run: "Tomorrow" was cut 2 px on the card
+  return [m[1], m[2]]; };
+const coursesRows_me51 = a => (Array.isArray(a.courses) ? a.courses : []).slice(0, 4).map(c => ({ t: "📚 " + (c.t || "Course"), v: [c.at, c.h ? c.h + " h" : ""].filter(Boolean).join(" · ") }));
+/* 31/10 Next shift pop-up (Raef 21:40): the card opens every rostered shift from today (day, name, start-end, hours, days off after), the totals (next 14 days + this month: hours,
+ * shifts, nights, days off), clashes with family events / plans, and when the roster was uploaded + how far ahead it goes. Shift times only: the name comes from the start time, never from
+ * work details. Both parents see each other's; a plan's title in a clash shows only to its owner. Sensor attrs from life_push.shift_detail; no sensor details = a dashed box, never example data. */
+const SHN_me51 = { "Early morning": "🌅", "Morning": "☀️", "Late morning": "🌤️", "Afternoon": "🌇", "Night": "🌙" };
+const DOWN_me51 = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MON_me51 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const dayLab_me51 = (iso, today) => { if (!/^\d{4}-\d{2}-\d{2}/.test(String(iso || ""))) return ""; const d = String(iso).slice(0, 10); if (d === today) return "Today"; if (d === addD(today, 1)) return "Tomorrow";
+  const t = new Date(d + "T12:00:00Z"); return DOWN_me51[t.getUTCDay()] + " " + t.getUTCDate() + " " + MON_me51[t.getUTCMonth()]; };
+const hrs_me51 = n => { const v = +n; return isFinite(v) ? +v.toFixed(2) + " h" : ""; };
+const tot_me51 = (t, lab) => t && isFinite(+t.hours) ? `<div class="shp-t"><b>${esc(+(+t.hours).toFixed(1) + " h")}</b><span>${esc(lab)}</span><small>${esc([t.n + (t.n === 1 ? " shift" : " shifts"), t.nights + (t.nights === 1 ? " night" : " nights"), t.off + (t.off === 1 ? " day off" : " days off")].join(" · "))}</small></div>` : "";
+const shiftBody_me51 = (a, h, who) => {
+  if (!Array.isArray(a.shifts) || !a.shifts.length) return `<div class="shp-dash">Roster details not posted yet</div>`;
+  const tz = tzOf(h), today = ymd(new Date(), tz), hmNow = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: tz }), T = a.totals || {};
+  const shList = a.shifts.filter(x => !(x && x.d === today && x.start < x.end && x.end <= hmNow));
+  const useShifts = shList.length ? shList : a.shifts;
+  const cap = t => t && t.capped && t.to ? " to " + dayLab_me51(t.to, today) : "";   // the window stops at the roster's last day
+  const tiles = tot_me51(T.fortnight, T.fortnight && T.fortnight.capped ? "from today" + cap(T.fortnight) : "next 14 days") + tot_me51(T.month, (T.month && T.month.label ? T.month.label : "this month") + cap(T.month));
+  const cl = (Array.isArray(a.clashes) ? a.clashes : []).filter(c => c && c.d).map(c => `<li><b>${esc(dayLab_me51(c.d, today))}</b><span>${esc(c.at ? c.at + " " : "")}${esc(String(c.what || ""))}</span></li>`).join("");
+  const rows = useShifts.map(x => `<li><b>${esc(dayLab_me51(x.d, today))}</b><span>${om51(SHN_me51[x.name] || "🚑")} ${esc(x.name || "Shift")}</span><em>${esc(x.start + "–" + x.end)} · ${esc(hrs_me51(x.hours))}</em>${x.off != null ? `<small>${x.off ? x.off + (x.off === 1 ? " day off after" : " days off after") : "back to back"}</small>` : ""}</li>`).join("");
+  const up = a.roster_uploaded_at ? `Roster uploaded ${esc(dayLab_me51(String(a.roster_uploaded_at).slice(0, 10), today))} ${esc(String(a.roster_uploaded_at).slice(11, 16))}` : "", until = a.roster_until ? `roster goes up to ${esc(dayLab_me51(a.roster_until, today))}` : "";
+  return `<div class="shp"><div class="shp-tots">${tiles}</div>${cl ? `<h4>⚠️ Clashes</h4><ul class="shp-c">${cl}</ul>` : `<p class="shp-ok">✅ No clashes with family events or plans</p>`}<h4>All shifts</h4><ul class="shp-l">${rows}</ul>`
+    + (up || until ? `<p class="shp-r">📸 ${[up, until].filter(Boolean).join(" · ")}</p>` : "") + `</div>`; };
+const liveShift_me51 = (a, h) => { const ns = a && a.next_shift; if (!ns || !/^(Now|Today)\b/i.test(ns) || !Array.isArray(a.shifts) || !a.shifts.length) return ns;
+  const tz = tzOf(h), today = ymd(new Date(), tz), hmNow = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: tz });
+  const cur = a.shifts.find(x => x && x.d >= today && !(x.d === today && x.start < x.end && x.end <= hmNow)); if (!cur) return ns;
+  const d = cur.d === today ? (cur.start <= hmNow && hmNow < cur.end ? "Now" : "Today") : cur.d === addD(today, 1) ? "Tomorrow" : DOWN_me51[new Date(cur.d + "T12:00:00Z").getUTCDay()];
+  return d + " " + cur.start + "–" + cur.end; };
+V51XCSS.push(`.shp{display:flex;flex-direction:column;gap:2cqi;min-height:0}
+.shp-tots{display:grid;grid-template-columns:1fr 1fr;gap:2cqi}.shp-t{display:flex;flex-direction:column;gap:.6cqi;min-width:0;padding:2.4cqi 3cqi;border-radius:3.4cqi;background:rgba(255,255,255,.08)}
+.shp-t b{font-size:max(20px,6cqi);line-height:1.1}.shp-t span{font-size:max(15px,4cqi);color:#D7DBE2}.shp-t small{font-size:max(15px,3.8cqi);color:#C4C9D2;overflow-wrap:anywhere}
+.shp h4{margin:1cqi 0 0;font-size:max(17px,4.6cqi);color:#F2F4F8;font-weight:700}
+.shp ul{display:flex;flex-direction:column;gap:1.6cqi;margin:0;padding:0;list-style:none}.shp li{display:grid;grid-template-columns:auto 1fr;gap:.4cqi 3cqi;align-items:baseline;padding:2cqi 3cqi;border-radius:3.4cqi;background:rgba(255,255,255,.06);font-size:max(15px,4.2cqi);min-width:0}
+.shp li b{white-space:nowrap}.shp li span,.shp li em,.shp li small{min-width:0;overflow-wrap:anywhere;font-style:normal}.shp li em{grid-column:1/-1}.shp li small{grid-column:1/-1;font-size:max(15px,3.8cqi);color:#C4C9D2}
+.shp-c li{background:rgba(255,190,80,.16)}.shp-ok,.shp-r{margin:0;font-size:max(15px,3.8cqi);color:#C4C9D2;overflow-wrap:anywhere}
+.shp-dash{border:1px dashed #5A606C;border-radius:3.4cqi;min-height:48px;display:flex;align-items:center;justify-content:center;color:#C4C9D2;font-size:max(15px,4cqi);padding:2cqi 3cqi;text-align:center}`);
+const shiftCard_me51 = (id, who, ico) => ({ id, kind: "pic", title: "🚑 Next shift", who, watch: ["sensor.life_" + who + "_work"],
+  read: h => { const w = lifeEnt4(h, who, "work"), ns = w && liveShift_me51(w.attributes || {}, h); if (!ns) return null; const p = shiftParts_me51(ns); return { ans: p[0], sub: p[1], w: 1, vis: om51(ico) }; },
+  panel: h => { const a = (lifeEnt4(h, who, "work") || {}).attributes || {}, rows = [{ t: ico + " Next shift", v: String(liveShift_me51(a, h) || ""), pop: "work:" + who }].concat(coursesRows_me51(a)); return { rows, heroPop: "work:" + who, heroLabel: "Open work and study", body: shiftBody_me51(a, h, who) }; } });   // sbfix T12: the row opens the work sheet
+const sleepCard_me51 = (id, who, title) => ({ id, kind: "pic", title, who, watch: ["sensor.life_" + who + "_health"],
+  read: h => { const g = lifeEnt4(h, who, "health"), sl = g ? num(g.state, NaN) : NaN; if (isNaN(sl)) return null; return { ans: +sl.toFixed(1) + " h", sub: "last night", vis: ring51(Math.min(1, sl / 7), om51("😴")) }; },
+  panel: h => { const g = lifeEnt4(h, who, "health"), a = (g && g.attributes) || {}, sl = g ? num(g.state, NaN) : NaN, steps = num(a.steps, NaN), rows = [];
+    if (!isNaN(sl)) rows.push({ t: "😴 Sleep", v: +sl.toFixed(1) + " h", pct: Math.min(100, sl / 7 * 100) });
+    if (a.slept) rows.push({ t: "🌙 Slept", v: String(a.slept) });
+    if (a.rhr != null) rows.push({ t: "❤️ Resting heart", v: String(num(a.rhr)) });
+    if (!isNaN(steps)) rows.push({ t: "👟 Steps", v: steps.toLocaleString("en-AU") });
+    rows.push({ t: "⭐ Goal", v: "7 h" }); return { rows: rows.map(x => Object.assign({ pop: "health:" + who }, x)), heroPop: "health:" + who, heroLabel: "Open health" }; } });   // 31/10: a row opens the owner's health sheet
+const cpdCard_me51 = (id, who) => ({ id, kind: "chart", title: "📚 CPD", who, watch: ["sensor.life_" + who + "_work"],
+  read: h => { const w = lifeEnt4(h, who, "work"), cd = w ? num(w.state, NaN) : NaN; if (isNaN(cd)) return null; const a = w.attributes || {}, due = num(a.cpd_due, NaN);
+    return { ans: Math.round(cd) + " h", sub: isNaN(due) ? "CPD so far" : "of " + Math.round(due) + (a.due_date ? " by " + a.due_date : ""), ch: isNaN(due) || !due ? "" : bars51([["🎓", cd / due * 100]]) }; },
+  panel: h => { const w = lifeEnt4(h, who, "work"), a = (w && w.attributes) || {}, cd = w ? num(w.state, NaN) : NaN, due = num(a.cpd_due, NaN), rows = [];
+    if (!isNaN(cd) && !isNaN(due) && due) rows.push({ t: "🎓 CPD done", v: Math.round(cd / due * 100) + "%", pct: Math.min(100, cd / due * 100) });
+    if (a.due_date) rows.push({ t: "📅 Due", v: String(a.due_date) });
+    return { rows: rows.concat(coursesRows_me51(a)).map(x => Object.assign({ pop: "work:" + who }, x)), heroPop: "work:" + who, heroLabel: "Open work and study" }; } });   // 31/10: a row opens the owner's work sheet
+/* review fix: Nusrat sees only household alert kinds (an allow-list: a new or PC/crew/device kind stays Raef's), and the word filter stays as a second guard */
+const NUSALERT_me51 = /^(bins?|bill|budget|chore|dinner|meal|school|dojo|absence|plan|event|birthday|reminder|todo|vault|renew|reward|family|weather|plant|garage)$/i;
+const OLD_ALERT_DAYS = 14;   // hgdecide 12/11 (Raef tap: "Move to an 'Old' group after 14 days, one tap to clear"): older alerts leave the main list and the Me count; nothing is deleted
+const alertStamp = i => Date.parse(String(i && (i.t || i.date || i.due || i.when || i.created) || ""));
+const alertIsOld = i => { const t = alertStamp(i); return !isNaN(t) && Date.now() - t > OLD_ALERT_DAYS * 864e5; };
+const alertMineOwner = (h, i) => { const o = String(i && (i.who || i.for || i.owner) || "").toLowerCase(); return !o || /^(both|family|all)$/.test(o) || o === alWho(h); };   // an item that belongs to Nusrat (her Gmail) never shows on Raef's login
+const alertList_me51 = h => { const s = live_me51(h.states["sensor.lifeos_alerts"]); if (!s) return null; const RO = /zigbee|credits?|tally|receipt|kitchen table|\bhub\b/i, it = (s.attributes || {}).items;
+  if (!Array.isArray(it)) return isRaef(h) ? { list: [], n: num(s.state) } : null;   // no item list: Nusrat gets the dashed card, not a made-up "0"
+  const list = it.filter(i => i && !alertIsOld(i) && alertMineOwner(h, i) && (isRaef(h) || (NUSALERT_me51.test(String(i.kind || "")) && !RO.test((i.title || "") + " " + (i.detail || "")))));
+  return { list, n: list.length }; };
+const alertsCard_me51 = (id, who) => ({ id, kind: "pic", title: "🔔 Alerts", who, watch: ["sensor.lifeos_alerts"],
+  read: h => { const A = alertList_me51(h); return A ? { ans: String(A.n), sub: A.n ? "to look at" : "all clear", vis: om51("🔔") } : null; },
+  panel: h => { const A = alertList_me51(h); let rows = A && A.list.length ? A.list.slice(0, 5).map(i => ({ t: "🔔 " + short51(i.title || "Alert", 38), v: /^(high|urgent)$/i.test(i.priority || "") ? "urgent" : "", go: "/hg-me/alerts" })) : [{ t: "✅ Nothing to look at" }];
+    if (who === "nusrat") { const ms = mySummary(h); rows = [{ t: "🔔 My alerts" + (ms !== "›" ? " · " + ms.replace(/ ›$/, "") : ""), go: MYA_PATH }, ...rows.slice(0, 4)]; }   // nusratpush 22/11: her own On/Off alert switches, one row at the top of her Alerts tile (an 11th tile pushed the Me home 14 px off a 360x780 screen)
+    return { rows, all: { label: "All alerts", go: "/hg-me/alerts" } }; } });   // dry run 01/11: six long alert titles pushed "All alerts" off a 360 phone: 5 rows, cut at a word, like Bills (full titles on the Alerts page)
+const hubEmo_me51 = ["🙋", "📋", "✅", "🤖", "🏠", "💳"];
+const hubRead_me51 = h => { if (!hubA(h)) return null; const L = hubLights(h), chk = L.filter(x => x[2] === "soon" || x[2] === "bad").length, ok = L.filter(x => x[2] === "ok").length;
+  return { L, chk, ok }; };
+CARDS51.me.push(
+  { id: "me-hub", kind: "full", title: "📘 Hub", who: "raef", watch: ["sensor.ranr_hub", "sensor.claude_credits", "sensor.crew_status"],
+    read: h => { const R = hubRead_me51(h); if (!R) return null;
+      return { title: "📘 Hub · " + (R.chk ? R.chk + " to check" : "all good"), ans: R.ok + " green", sub: R.chk ? R.chk + " to check" : "nothing to check",
+        inner: `<div class="hub6">${R.L.map((l, i) => `<span class="${l[2] === "bad" ? "rd" : l[2] === "soon" ? "am" : l[2] === "ok" ? "ok" : "me-off"}">${om51(hubEmo_me51[i])}</span>`).join("")}</div>` }; },
+    panel: h => { const R = hubRead_me51(h), RM = redOf("me", h), rows = R ? R.L.map((l, i) => ({ t: hubEmo_me51[i] + " " + l[0], v: l[1] === "–" ? "no data" : l[1], go: "/hg-me/hub" })) : [];
+      if (RM.n) rows.unshift({ t: "🗄️ Vault · " + RM.n + " to check", v: "open", red: true, go: VAULT_PATH });   // redmarks 30/10: Raef's Me has no Vault card, so the Me number lives on the Hub and points here
+      return { rows, all: { label: "Open the Hub", go: "/hg-me/hub" } }; } },
+  sleepCard_me51("me-health", "raef", "❤️ Health"),
+  cpdCard_me51("me-cpd", "raef"),
+  { id: "me-doc", kind: "pic", title: "🩺 Ask Doc", who: "raef", watch: ["script.life_ask_doc", "binary_sensor.pc_chrome_open", "sensor.life_doc_answer"],
+    read: h => { if (!docReady4(h)) return null; const g = docGate4(h); return { ans: g.running ? "Looking" : g.why ? "Doc off" : "Ask", sub: g.running ? "CPG help" : g.why ? "Doc cannot answer" : "CPG help", w: 1, vis: om51("🩺") }; },
+    panel: h => { const g = docGate4(h), on = !g.why, ans = live_me51(h.states["sensor.life_doc_answer"]), rows = [];
+      if (g.why) rows.push({ t: (g.running ? "⏳ " : "💻 ") + g.why });
+      const stale = g.failed && ans && Date.now() - Date.parse(ans.last_updated || ans.last_changed || "") > 60000;   // sbfix V13: an old "could not answer" fades after a minute
+      if (ans && !stale) rows.push(g.failed && lastDocQ_me51 && !g.why ? { t: "🟡 " + String(ans.state).slice(0, 120), act: "Retry", kind: "doc", label: "Asking Doc again", run: hh => hh.callService("script", "life_ask_doc", { question: lastDocQ_me51.slice(0, 255) }) } : { t: (g.failed ? "🟡 " : "🩺 ") + String(ans.state).slice(0, 120), pop: "askdoc" });   // sbfix T13: a Retry tap
+      return { rows, body: `<div class="me-ask"><input class="me-q" type="text" maxlength="255" placeholder="Ask a CPG question" aria-label="Ask Doc a question"${on ? "" : " disabled"}><button type="button" class="me-go"${on ? "" : " disabled"}>Ask Doc</button></div><p class="me-note">Never patient details.</p>`,
+        wire: (root, hh) => { const q = root.querySelector(".me-q"), b = root.querySelector(".me-go"); if (!q || !b) return; q.value = askQ_me51; q.addEventListener("input", () => { askQ_me51 = q.value; });
+          b.addEventListener("click", () => { const t = (q.value || "").trim(); if (t.length < 3) { HG.toast("Type a question first"); return; } b.disabled = true; setTimeout(() => { b.disabled = false; }, 5200);
+            act51("Asking Doc", () => hh.callService("script", "life_ask_doc", { question: t.slice(0, 255) }).then(() => { lastDocQ_me51 = t; askQ_me51 = ""; HG.toast("Asked Doc: the answer shows here"); })); }); } }; } },
+  alertsCard_me51("me-alerts", "raef"),
+  shiftCard_me51("me-shift", "raef", "🚑"),
+  /* Nusrat's own Me (same order as the mock's NUS[5]) */
+  shiftCard_me51("nus-shift", "nusrat", "🏥"),
+  sleepCard_me51("nus-sleep", "nusrat", "😴 Sleep"),
+  cpdCard_me51("nus-cpd", "nusrat"),
+  alertsCard_me51("nus-alerts", "nusrat"),
+  { id: "nus-vault", kind: "pic", title: "🗄️ Vault", who: "nusrat", watch: ["sensor.lifeos_vault_shared"],
+    read: h => { const V = vaultSt(h); if (!V || /^(unknown|unavailable)$/.test(V.state)) return null; const soon = ((V.attributes || {}).due || []).filter(d => d && d.kind !== "birthday" && num(d.days, 999) <= 30);
+      return { ans: String(soon.length), sub: soon.length ? "renewals soon" : "nothing due", vis: om51("🗄️") }; },
+    panel: h => { const V = vaultSt(h), A = (V || {}).attributes || {}, R = redOf("me", h), due = (A.due || []).filter(d => d && d.kind !== "birthday").sort((a, b) => num(a.days) - num(b.days)).slice(0, 6);
+      const sug = (A.suggested || []).filter(x => redHas(R, "vault:" + x.t + ":" + x.id)).map(x => ({ t: "🔐 " + vSafe(x.what), v: "check", red: true, go: VAULT_PATH }));   // redmarks: suggestions the Me badge counts
+      const rows = [...sug, ...due.map(d => ({ t: "🔁 " + vSafe(d.what), v: num(d.days) < 0 ? "overdue" : num(d.days) === 0 ? "today" : "in " + num(d.days) + " d", red: redHas(R, "vaultdue:" + d.src + d.id + ":" + d.date), go: VAULT_PATH }))];
+      return { rows: rows.length ? rows : [{ t: "✅ Nothing due", go: VAULT_PATH }], all: { label: "Open the Vault", go: "/hg-me/vault" } }; } },
+  { id: "nus-photos", kind: "pic", title: "📷 Photos", who: "nusrat", watch: ["sensor.lifeos_photos"],
+    read: h => { const s = live_me51(h.states["sensor.lifeos_photos"]); if (!s) return null; const n = ((s.attributes || {}).recent || []).filter(r => r && r.kind !== "receipt").length;
+      return { ans: String(n), sub: n ? "recent photos" : "none yet", vis: om51("📷") }; },
+    panel: h => { const rec = (AT(h, "sensor.lifeos_photos", "recent") || []).filter(r => r && r.kind !== "receipt").slice(0, 5);
+      return { rows: rec.length ? rec.map(r => ({ t: "📷 " + (r.result || "Sorting…"), v: String(r.who || ""), go: "/hg-me/photos" })) : [{ t: "📷 No photos yet", go: "/hg-me/photos" }], all: { label: "Add a photo", go: "/hg-me/photos" } }; } },
+  /* 14/11 plan onebrain g6 (Raef 04/11: Nusrat may suggest a change to Ollie, ONLY RAEF'S TAP APPROVES): script.ollie_suggest queues her words; the PC saves them as input for Ollie's Sunday reflection. Nothing is changed by this card. */
+  { id: "nus-suggest", kind: "pic",   /* g6fit 14/11: short card title, the long one was cut by 22 px on the home card (the input keeps its full aria-label) */
+    title: "💡 Suggest a change", who: "nusrat", watch: ["script.ollie_suggest"],
+    read: h => { if (!h.states["script.ollie_suggest"]) return null; return { ans: "Tell Ollie", sub: "Raef decides", w: 1, vis: om51("💡") }; },
+    panel: h => ({ rows: [{ t: "🦉 Ollie reads it on Sunday. Only Raef can say yes." }],
+      body: `<div class="me-ask"><input class="me-q" type="text" maxlength="280" placeholder="What should Ollie do differently?" aria-label="Suggest a change to Ollie"><button type="button" class="me-go">Send</button></div><p class="me-note">No passwords or private details. Nothing changes until Raef says yes.</p>`,
+      wire: (root, hh) => { const q = root.querySelector(".me-q"), b = root.querySelector(".me-go"); if (!q || !b) return; q.value = sugQ_me51; q.addEventListener("input", () => { sugQ_me51 = q.value; });
+        b.addEventListener("click", () => { const t = (q.value || "").trim(); if (t.length < 4) { HG.toast("Type your idea first"); return; } b.disabled = true; setTimeout(() => { b.disabled = false; }, 5200);
+          act51("Sending to Ollie", () => hh.callService("script", "ollie_suggest", { text: t.slice(0, 280) }).then(() => { sugQ_me51 = ""; HG.toast("Sent. Raef will see it."); })); }); } }) }
+);
+/* 31/10 ~20:55 (Raef: share work + health both ways): both people's shift, health and CPD cards go to both parents; titles name the person. Alerts, Vault and Photos stay per viewer. */
+[["me-health", "Raef"], ["me-cpd", "Raef"], ["me-shift", "Raef"], ["nus-shift", "Nusrat"], ["nus-sleep", "Nusrat"], ["nus-cpd", "Nusrat"]].forEach(([id, nm]) => { const c = CARDS51.me.find(x => x.id === id); if (c) { c.who = "parents"; c.title += " · " + nm; } });
+SUM51.me = h => { if (isRaef(h)) { const R = hubRead_me51(h); return !R ? "🔵 Hub not linked yet" : R.chk ? "🟡 " + R.chk + " to check in the Hub" : "🟢 Nothing waiting in the Hub"; }
+  const A = alertList_me51(h); return !A ? "🔵 Alerts not linked yet" : A.n ? "🟡 " + A.n + " alert" + (A.n === 1 ? "" : "s") + " to look at" : "🟢 Nothing waiting"; };
+/* the summary line under each tab title opens the first thing that needs a look (Raef 31/10 "All easy ones"); "" = nothing to open */
+SUMGO51.plan = h => { if (!h.states["sensor.lifeos_mealplan"]) return "/hg-plan/calendar"; const M = MPD_plan51(h); return !M.d || M.d.status === "suggested" ? "/hg-plan/meals" : "/hg-plan/calendar"; };
+SUMGO51.money = h => bills_money51(h) ? "/hg-money/bills" : AFFP;
+SUMGO51.family = h => reqs_family51(h).length ? "/hg-family/rewards" : "/hg-family/family";
+SUMGO51.house = h => ST(h, "binary_sensor.garage_roller_door_contact") === "on" ? "/hg-house/security" : "/hg-house/devices";
+SUMGO51.me = h => { if (isRaef(h)) { const R = hubRead_me51(h); return R && R.chk ? "/hg-me/hub" : "/hg-me/alerts"; } return "/hg-me/alerts"; };   // Raef's line talks about the Hub, so it opens the Hub while something waits there
+V51XCSS.push(`.hub6 span.me-off{--s:rgba(255,255,255,.4)}
+.me-ask{display:flex;gap:8px;margin:12px 0 0}
+.me-ask .me-q{flex:1;min-width:0;min-height:44px;border-radius:999px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.12);color:#fff;font:16px Lexend,Manrope,system-ui,sans-serif;padding:0 16px}
+.me-ask .me-go{flex:none;min-height:44px;min-width:44px;padding:0 18px;border-radius:999px;background:#fff;color:#111;font:600 14px Lexend,Manrope,system-ui,sans-serif;text-align:center}
+.me-ask :disabled{opacity:.5}
+.me-note{font-size:12px;color:rgba(255,255,255,.7);margin:8px 0 0}`);
+
+/* global bits (toast, undo bar, confetti canvas live on <body> so they float above any page) */
+if (!document.getElementById("hg-global-css")) {
+  const s = document.createElement("style"); s.id = "hg-global-css";
+  s.textContent = `#hg-toast{position:fixed;left:50%;transform:translate(-50%,12px);bottom:calc(124px + env(safe-area-inset-bottom));max-width:min(90vw,380px);background:var(--hg-g-s4,#27345A);color:var(--hg-g-text,#F2F5FA);font:700 15px Manrope,system-ui,sans-serif;padding:12px 18px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity .15s,transform .16s cubic-bezier(.2,.8,.2,1);z-index:2147483000;text-align:center}
+#hg-toast.on{opacity:1;transform:translate(-50%,0)}
+#hg-undo{position:fixed;left:12px;right:12px;bottom:calc(108px + env(safe-area-inset-bottom));max-width:536px;margin:0 auto;z-index:2147482000;display:none}
+#hg-undo.on{display:block;animation:hgup .16s cubic-bezier(.2,.8,.2,1)}
+#hg-undo .bx{background:var(--hg-g-s4,#27345A);border:1px solid var(--hg-g-infoa,#60A5FA66);border-radius:20px;padding:10px 10px 10px 16px;display:flex;align-items:center;gap:12px;color:var(--hg-g-text,#F2F5FA);font-family:Manrope,system-ui,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.45)}
+#hg-undo .tx{flex:1;min-width:0}#hg-undo .t{font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hg-undo .br{height:3px;background:var(--hg-g-info,#60A5FA);border-radius:2px;margin-top:6px;width:100%}
+#hg-undo button{min-height:48px;min-width:72px;padding:0 18px;border-radius:24px;background:var(--hg-g-info,#60A5FA);color:var(--hg-g-ink,#0B1020);font:800 16px Manrope,system-ui,sans-serif;border:0;cursor:pointer}
+#hg-confetti{position:fixed;inset:0;pointer-events:none;z-index:2147483100}
+@keyframes hgup{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}`;
+  document.head.appendChild(s);
+}
+
+/* ------------------------------------------------------------------ HG: navigation history, toast, confetti */
+const HG = window.HG = window.HG || {};
+HG.version = VERSION;
+/* ------------------------------------------------------------------ noscroll 17/11/2026: the ONE pager. Raef: "I don't want scrolling on home glass so everything needs to be opened in a new window"
+ * (taps: every screen; a full-screen pop-up with a big X; long lists split into pages you swipe or tap Next). Nothing on Home Glass scrolls.
+ * HG.pg(host, { keep, wrap }) turns a fixed-height flex-column box into pages: the host's children (except `keep` selectors, e.g. the title bar with the X) move into
+ * .pgv > .pgi; the pages are cut only BETWEEN rows (never through a row, card or line that fits); a Back / "2 of 3" / Next bar (44 px+) sits under it; a sideways swipe turns the page.
+ * Only the box moves (top offset, no transform, so a position:fixed part keeps working); the box itself never scrolls (overflow hidden, scroll position forced back to 0). One page = no bar. */
+const PG_CSS = `.pgv{overflow:hidden;position:relative;flex:1 1 auto;min-height:0;touch-action:pan-y;overscroll-behavior:none}.pgi{position:relative}
+.pgb{display:flex;align-items:center;justify-content:center;gap:12px;flex:none;min-height:56px;padding:4px 12px;box-sizing:border-box;touch-action:pan-y}.pgb[hidden]{display:none}
+.pgb button{min-width:88px;min-height:48px;padding:0 14px;border-radius:24px;border:1px solid var(--line2,#3A3F4B);background:var(--s2,#1C2030);color:var(--tx,#fff);font:700 15px Manrope,system-ui,sans-serif;cursor:pointer}
+.pgb button[disabled]{opacity:.3;cursor:default}.pgb .pn{min-width:64px;text-align:center;font:700 15px Manrope,system-ui,sans-serif;color:var(--tx,#F4F5F7)}`;
+/* scrollback 22/11/2026 (Raef 22/11 ~16:27: "Reenable scrolling to ha except the main tabs front page"): the pager now has a SCROLL mode, on by default. The front page of each main tab (the six-card home) is never drawn through the pager and still fits one screen.
+ * Every other page and every pop-up that goes through HG.pg scrolls up and down again with its own thumb scroll (no Back/Next bar, nothing cut). Sideways scrolling stays off. HG.pgScroll = false (or { pages: true }) brings the 17/11 paging back (undo).
+ * HG.isFront(path) says whether a page address is a main tab front page: a front page is never a scroll box (a pop-up opened from it still scrolls). */
+const PG_SC_CSS = `.pgv.sc{overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}.pgv.sc>.pgi{box-sizing:border-box}`;
+HG.pgCss = PG_CSS + PG_SC_CSS;
+HG.pgScroll = true;
+HG.isFront = p => /^\/?hg-([a-z0-9]+)\/\1\/?$/.test(String(p == null ? location.pathname : p).split(/[?#]/)[0]);   // the ONE "is this a main tab front page?" test (/hg-now/now, /hg-money/money ...); the gate and the dry run use the same rule
+/* noscroll 17/11: the phone's Back button closes the open pop-up. A pop-up that opens pushes one history step (same address); Back (popstate) closes it; X takes that step back itself.
+ * A pop-up closed to GO somewhere (a link inside it) leaves its step behind, so the new page is never lost to a history.back(). */
+const BK = { list: new Set(), skip: 0 };
+HG.backOpen = st => { try { history.pushState({ hgpop: 1 }, "", location.href); st.hist = true; } catch (e) { st.hist = false; } BK.list.add(st); };
+HG.backDone = st => { BK.list.delete(st); try { BK.skip++; history.back(); } catch (e) { BK.skip = 0; } };
+window.addEventListener("popstate", () => { if (BK.skip > 0) { BK.skip--; return; } for (const st of [...BK.list]) if (st.hist) { st.hist = false; BK.list.delete(st); if (st.onBack) st.onBack(); } });
+const PGK = {}, PGM = new WeakMap();   // key -> the page a pop-up was on, kept across a redraw of the SAME open pop-up (a closed one is forgotten); PGM tracks active pager per host
+const PG_MODAL = ".sheet,.ov,.sh4,.fp3,.sb:not(img),#lb,#cb,#sheet.on";
+/* redpage 17/11/2026 (Raef 17/11: "A 🔴 is never hidden"): on a paged pop-up every row that carries a red dot (.rdot) moves ahead of the plain rows beside it, and a section holding reds ahead of its sibling sections. Only the slots that same-kind siblings (same tag + class) already
+ * occupy are re-used, so a heading, a title or a button never moves; the order inside the reds and inside the rest is kept; nothing moves when the reds are already first (a page with no reds is unchanged). Light DOM only; a shadow root's own rows stay as drawn. */
+const redFirst = inner => { try { const dots = [...inner.querySelectorAll(".rdot")]; if (!dots.length) return; const groups = new Map(), doc = inner.ownerDocument;
+  for (const d of dots) for (let e = d.parentElement; e && e !== inner; e = e.parentElement) { const par = e.parentElement; if (!par) break; const k = e.localName + "|" + e.className; let g = groups.get(par); if (!g) groups.set(par, g = new Set()); g.add(k); }
+  for (const [par, keys] of groups) for (const k of keys) { const peers = [...par.children].filter(c => c.localName + "|" + c.className === k); if (peers.length < 2) continue;
+    const has = c => !!c.querySelector(".rdot"), want = peers.filter(has).concat(peers.filter(c => !has(c))); if (want.every((c, i) => c === peers[i])) continue;
+    const slots = peers.map(c => { const m = doc.createComment(""); par.insertBefore(m, c); return m; }); want.forEach((c, i) => par.insertBefore(c, slots[i])); slots.forEach(m => m.remove()); } } catch (e) { /* never block a page on this */ } };
+HG.pg = (host, o = {}) => {
+  if (!host) return null;
+  const prev = host._pg || PGM.get(host);
+  if (prev) {
+    if (prev.vp && prev.vp.parentNode === host) { host._pg = prev; prev.layout(); return prev; }
+    if (prev.dispose) prev.dispose();
+  }
+  const doc = host.ownerDocument, root = host.getRootNode();
+  const hostRoot = root && root.nodeType === 11 ? root : doc.head; if (!hostRoot.querySelector("style[data-pg]")) { const st = doc.createElement("style"); st.setAttribute("data-pg", "1"); st.textContent = HG.pgCss; hostRoot.appendChild(st); }
+  const keep = o.keep ? [...host.children].filter(c => c.matches(o.keep)) : [], tail = o.tail ? [...host.children].filter(c => c.matches(o.tail)) : [];   // keep = fixed above the pages (title + X); tail = fixed under the bar (a main button)
+  const vp = doc.createElement("div"), inner = doc.createElement("div"), bar = doc.createElement("div");
+  const SC = !o.pages && HG.pgScroll !== false;   // scrollback 22/11: scroll mode (the default) vs the 17/11 pages
+  vp.className = "pgv" + (SC ? " sc" : ""); inner.className = "pgi"; vp.appendChild(inner); bar.className = "pgb"; bar.hidden = true;
+  if (SC) inner.style.paddingBottom = o.barRight ? "96px" : "calc(20px + env(safe-area-inset-bottom))";   // the last row clears the owl button / the tab bar / the screen edge
+ if (o.barRight) bar.style.paddingRight = o.barRight + "px";   // barRight: room for the owl button on a full page
+  bar.innerHTML = `<button type="button" data-pb="-1" aria-label="Back one page">‹ Back</button><span class="pn" role="status" aria-live="polite"></span><button type="button" data-pb="1" aria-label="Next page">Next ›</button>`;
+  [...host.children].filter(c => !keep.includes(c) && !tail.includes(c) && c.localName !== "style").forEach(c => inner.appendChild(c));
+  host.appendChild(vp); host.appendChild(bar); tail.forEach(c => host.appendChild(c));
+  const S = { idx: 0, starts: [0], ends: [0], n: 1 }, MO_OPT = { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["class", "src", "hidden", "open", "data-v4"] };   // never "style": the pager sets styles itself
+  let seenRoots = new WeakSet();
+  const MO = window.MutationObserver ? new MutationObserver(() => later()) : null;   // rows that move without the total height changing (a font or picture arrives, a card re-draws) are measured again
+  const go = i => { if (SC) { vp.scrollTop = Math.max(0, i || 0); return; } i = Math.max(0, Math.min(S.n - 1, i)); S.idx = i; paint(); };   // scrollback 22/11: in scroll mode "page" = pixels scrolled, so a pop-up that redraws (HG.fp, keepPg) keeps its place
+  const hasModal = () => { const w = n => { if (!n) return false; if (n.nodeType === 1 && n.matches && n.matches(PG_MODAL) && n.getBoundingClientRect().height > 0) return true;
+      if (n.shadowRoot && w(n.shadowRoot)) return true; for (const c of (n.children || [])) if (w(c)) return true; return false; }; return w(inner); };
+  const paint = () => { if (SC) { inner.style.transform = ""; inner.style.top = "0px"; vp.style.clipPath = ""; const modal = !!o.fit && hasModal(); host.style.zIndex = modal ? "80" : ""; if (modal) host.setAttribute("data-pg-modal", ""); else host.removeAttribute("data-pg-modal");
+      bar.hidden = true; host.dataset.pages = "1"; host.dataset.page = "1"; host.dataset.hard = "0"; host.dataset.scroll = "1"; host.removeAttribute("data-noswipe"); vp.removeAttribute("data-noswipe"); return; }
+    const H = vp.clientHeight, s = S.starts[S.idx] || 0, e = S.ends[S.idx] || 0, modal = !!o.fit && hasModal();
+    inner.style.transform = ""; inner.style.top = -s + "px"; vp.style.clipPath = S.n > 1 && !modal ? `inset(0 0 ${Math.max(0, H - (e - s) + 1)}px 0)` : ""; vp.scrollTop = 0; vp.scrollLeft = 0;
+    host.style.zIndex = modal ? "80" : ""; if (modal) host.setAttribute("data-pg-modal", ""); else host.removeAttribute("data-pg-modal");
+    const pn = bar.querySelector(".pn"); const rm = S.n > 1 ? (S.reds || []).filter(y => y >= (S.ends[S.idx] || 0) - 1).length : 0; pn.textContent = S.n > 1 ? S.idx + 1 + " of " + S.n + (rm ? " · 🔴 " + rm + " more" : "") : "";   // redpage 17/11: a red row is never hidden: the bar says how many are on later pages
+    const [b, n] = bar.querySelectorAll("button"); b.disabled = S.idx === 0; n.disabled = S.idx >= S.n - 1;
+    if (o.onPage) o.onPage(S.idx);
+    host.dataset.pages = String(S.n); host.dataset.page = String(S.idx + 1); host.dataset.hard = String(S.hard || 0); if (S.n > 1) { host.setAttribute("data-noswipe", ""); vp.setAttribute("data-noswipe", ""); } else { host.removeAttribute("data-noswipe"); vp.removeAttribute("data-noswipe"); } };
+  const cuts = (els, s, H) => {   // the page end for a page that starts at s: the lowest clean cut at or above s+H, trying a stricter "do not cut anything under X px" first
+    const lim = s + H, cand = []; for (const x of els) { if (x.t > s + H * .2 && x.t <= lim + .5) cand.push(x.t); if (x.b > s + H * .2 && x.b <= lim + .5) cand.push(x.b); } cand.sort((a, b) => b - a);
+    for (const fill of [.7, .2]) for (const frac of [.9, .5, .25]) { const m = H * frac; for (const y of cand) { if (y < s + H * fill) break; if (!els.some(x => x.b - x.t <= m && x.t < y - 1 && x.b > y + 1)) return y; } }   // a page is at least 70% full when it can be (cut between rows inside a card, not a gap), else at least 20%
+    S.hard = (S.hard || 0) + 1; return lim; };   // no clean cut anywhere: a hard cut (counted, so the dry run can list it)
+  let busy = false, raf = 0, watching = false, boundHost = false, t1 = 0, t2 = 0, api = null, dg = null, blockClick = false;
+  const watchRoots = n => { if (!n || !MO || !watching) return; if (n.nodeType === 11 && !seenRoots.has(n)) { seenRoots.add(n); MO.observe(n, MO_OPT); } if (n.shadowRoot) watchRoots(n.shadowRoot); for (const c of (n.children || [])) watchRoots(c); };
+  const skipSw = e => { const path = e.composedPath ? e.composedPath() : [e.target];
+    for (const n of path) { if (!n || n.nodeType !== 1) continue; if (n === host) break;
+      if (n._pg || (n.matches && n.matches("input,textarea,select,[role=slider],.fg,.sh," + PG_MODAL + ",[role=dialog],[data-pg-scroll]"))) return true;
+      if (n.scrollWidth > n.clientWidth + 4 && /(auto|scroll)/.test(getComputedStyle(n).overflowX)) return true; }
+    return false; };
+  const swStart = (kind, id, pt, x, y, e) => { if (S.n < 2 || skipSw(e)) { dg = null; return; } blockClick = false; dg = { kind, id, pt, x0: x, y0: y, x, y, horiz: false, lockV: false }; };
+  const swMove = (x, y, e) => { if (!dg) return; dg.x = x; dg.y = y; const dx = x - dg.x0, dy = y - dg.y0;
+    if (!dg.horiz && !dg.lockV) { if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx) * 1.2) { dg.lockV = true; return; } if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.3) dg.horiz = true; }
+    if (dg.horiz) { if (e && e.cancelable) e.preventDefault(); if (!RM()) { const edge = (S.idx === 0 && dx > 0) || (S.idx >= S.n - 1 && dx < 0); inner.style.transform = `translateX(${Math.round(edge ? dx * 0.25 : dx)}px)`; } } };
+  const swEnd = cancel => { if (!dg) return; const d = dg; dg = null; inner.style.transform = ""; if (cancel) return;
+    const dx = d.x - d.x0, dy = d.y - d.y0;
+    if (d.horiz && Math.abs(dx) > 16) { blockClick = true; setTimeout(() => { blockClick = false; }, 0); }
+    if (!d.lockV && S.n > 1 && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go(S.idx + (dx < 0 ? 1 : -1)); };
+  const onClick = e => { if (blockClick) { blockClick = false; e.preventDefault(); e.stopPropagation(); } };
+  const onTouchStart = e => { const t = e.touches && e.touches[0]; if (!t || e.touches.length !== 1) { dg = null; inner.style.transform = ""; return; }
+    if (dg && dg.kind === "ptr" && dg.pt === "touch") { dg.kind = "touch"; dg.id = t.identifier; return; } swStart("touch", t.identifier, "touch", t.clientX, t.clientY, e); };
+  const onTouchMove = e => { if (!dg || dg.kind !== "touch") return; const t = [...(e.touches || [])].find(x => x.identifier === dg.id) || (e.touches && e.touches[0]); if (t) swMove(t.clientX, t.clientY, e); };
+  const onTouchEnd = e => { if (!dg || dg.kind !== "touch") return; const t = [...(e.changedTouches || [])].find(x => x.identifier === dg.id) || (e.changedTouches && e.changedTouches[0]); if (t) { dg.x = t.clientX; dg.y = t.clientY; } swEnd(false); };
+  const onTouchCancel = () => { if (dg && dg.kind === "touch") swEnd(true); };
+  const onPtrDown = e => { if ((dg && dg.kind === "touch") || e.button > 0) return; swStart("ptr", e.pointerId, e.pointerType || "", e.clientX, e.clientY, e); };
+  const onPtrMove = e => { if (!dg || dg.kind !== "ptr" || dg.id !== e.pointerId) return; swMove(e.clientX, e.clientY, e); };
+  const onPtrUp = e => { if (!dg || dg.kind !== "ptr" || dg.id !== e.pointerId) return; dg.x = e.clientX; dg.y = e.clientY; swEnd(false); };
+  const onPtrCancel = e => { if (dg && dg.kind === "ptr" && dg.id === e.pointerId) swEnd(true); };
+  const onKey = e => { if (e.key === "ArrowRight" && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName || "")) go(S.idx + 1); else if (e.key === "ArrowLeft" && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName || "")) go(S.idx - 1); };
+  const hostEv = [
+    ["click", onClick, true],
+    ["touchstart", onTouchStart, { passive: true }], ["touchmove", onTouchMove, { passive: false }], ["touchend", onTouchEnd, { passive: true }], ["touchcancel", onTouchCancel, { passive: true }],
+    ["pointerdown", onPtrDown, { passive: true }], ["pointermove", onPtrMove, { passive: true }], ["pointerup", onPtrUp, { passive: true }], ["pointercancel", onPtrCancel, { passive: true }],
+    ["keydown", onKey]
+  ];
+  const bindHost = () => { if (boundHost) return; boundHost = true; for (const a of hostEv) host.addEventListener(...a); };
+  const unbindHost = () => { if (!boundHost) return; boundHost = false; for (const a of hostEv) host.removeEventListener(...a); };
+  const attach = () => { if (watching || !host.isConnected || vp.parentNode !== host) return; watching = true;
+    bindHost();
+    if (S.ro) { S.ro.observe(inner); S.ro.observe(vp); }
+    window.addEventListener("resize", later); if (o.fit) window.addEventListener("location-changed", later); if (MO) MO.observe(inner, MO_OPT); };
+  const layout = () => { if (busy) return; busy = true; try {
+    if (host.isConnected && vp.parentNode === host) attach();
+    if (o.fit) o.fit(host);   // e.g. a full page leaves room for the tab bar under it (measured, never guessed)
+    if (SC) { watchRoots(inner); if (inner.scrollHeight > vp.clientHeight + 1) redFirst(inner);   /* a long list still puts its red rows first (Raef 17/11: "A 🔴 is never hidden"): nothing is cut now, the reds are simply on top */
+      S.reds = []; S.starts = [0]; S.ends = [Math.ceil(inner.scrollHeight)]; S.n = 1; S.idx = 0; paint(); return; }   // scrollback 22/11: scroll mode has nothing to cut
+    bar.hidden = true; inner.style.top = "0px"; vp.style.clipPath = ""; let H = vp.clientHeight; if (H < 40) return;   // not drawn yet
+    const wasLast = S.idx >= S.n - 1, top0 = inner.getBoundingClientRect().top, total = Math.ceil(inner.scrollHeight);
+    if (total <= H + 1) { watchRoots(inner); S.reds = []; S.starts = [0]; S.ends = [total]; S.n = 1; S.idx = 0; paint(); return; }
+    bar.hidden = false; H = vp.clientHeight; inner.style.top = "0px";
+    redFirst(inner); const reds = [];   // redpage 17/11: red rows (a .rdot in them) come first, so page 1 holds them
+    const els = []; const walk = n => { if (!n) return; if (n.nodeType === 11 && MO && watching && !seenRoots.has(n)) { seenRoots.add(n); MO.observe(n, MO_OPT); } if (n.nodeType === 1) { if (n.localName === "style" || n.localName === "script") return; const r = n.getBoundingClientRect(); if (r.height > 0 && r.width > 0) els.push({ t: Math.round(r.top - top0), b: Math.round(r.bottom - top0) }); if (n.classList && n.classList.contains("rdot")) reds.push(Math.round(r.top - top0)); if ((n.classList && n.classList.contains("olist")) || (n.hasAttribute && n.hasAttribute("data-pg-scroll"))) return; }
+      else if (n.nodeType === 3) { if (n.nodeValue && n.nodeValue.trim() && els.length < 6000) { const rg = doc.createRange(); rg.selectNodeContents(n); for (const r of rg.getClientRects()) if (r.height > 0 && r.width > 0) els.push({ t: Math.round(r.top - top0), b: Math.round(r.bottom - top0) }); } return; }   // every line of text is a box that is never cut through (a long paragraph breaks between its lines)
+      if (n.shadowRoot) walk(n.shadowRoot); for (const c of (n.childNodes || [])) walk(c); }; walk(inner);
+    S.hard = 0; const T = Math.max(total, ...els.map(x => x.b)), starts = [], ends = []; let s = 0;
+    while (s < T - 1 && starts.length < 60) { const e = T - s <= H + 1 ? T : cuts(els, s, H); starts.push(s); ends.push(e); s = e; }
+    S.reds = reds; S.starts = starts; S.ends = ends; S.n = starts.length; S.idx = o.follow && (wasLast || !S.seen) ? S.n - 1 : Math.min(S.idx, S.n - 1); S.seen = true; paint();
+  } finally { busy = false; } };
+  const dispose = () => { watching = false; dg = null; blockClick = false; inner.style.transform = "";
+    if (raf) { if (window.cancelAnimationFrame) cancelAnimationFrame(raf); else clearTimeout(raf); raf = 0; }
+    clearTimeout(t1); clearTimeout(t2);
+    window.removeEventListener("resize", later); window.removeEventListener("location-changed", later); if (S.ro) S.ro.disconnect(); if (MO) MO.disconnect(); seenRoots = new WeakSet();
+    unbindHost();
+    if (vp.parentNode !== host) { if (host._pg === api) delete host._pg; if (PGM.get(host) === api) PGM.delete(host); } };   // a pop-up that was redrawn or removed lets go of its listeners
+  const later = () => { if (!host.isConnected || vp.parentNode !== host) { dispose(); return; } if (raf) return; raf = (window.requestAnimationFrame || setTimeout)(() => { raf = 0; layout(); }); };
+  bar.addEventListener("click", e => { const b = e.target.closest("button[data-pb]"); if (b) go(S.idx + +b.dataset.pb); });
+  vp.addEventListener("scroll", () => { if (SC) { vp.scrollLeft = 0; if (o.onPage) o.onPage(Math.round(vp.scrollTop)); return; } vp.scrollTop = 0; vp.scrollLeft = 0; });   // a focus or a find-in-page must never scroll the box
+  vp.addEventListener("focusin", e => { const el = (e.composedPath && e.composedPath()[0]) || e.target, t = el && el.getBoundingClientRect ? el.getBoundingClientRect() : null; if (SC || !t || S.n < 2 || (!t.height && !t.width)) return; const ir = inner.getBoundingClientRect(), a = t.top - ir.top, b = t.bottom - ir.top; if (b > S.starts[S.idx] + 1 && a < S.ends[S.idx] - 1) return; const ym = (a + b) / 2; for (let i = 0; i < S.n; i++) if (ym >= S.starts[i] && (i === S.n - 1 ? ym <= S.ends[i] + 1 : ym < S.ends[i])) { if (i !== S.idx) go(i); break; } });   // tapfix 19/11: use composedPath()[0] so shadow-DOM taps stay on their page instead of jumping to the card host on page 1
+  if (window.ResizeObserver) S.ro = new ResizeObserver(later);
+  api = { go, layout, later, attach, dispose, vp, inner, bar, get idx() { return SC ? Math.round(vp.scrollTop) : S.idx; }, get n() { return S.n; }, S };
+  host._pg = api; PGM.set(host, api);
+  bindHost(); attach(); t1 = setTimeout(later, 300); t2 = setTimeout(later, 1200); if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
+  layout(); return api;
+};
+/* a pop-up that redraws itself (new data) keeps its page: HG.fp(sheetEl, key, { keep, tail }). HG.fpClose(key) forgets it. */
+HG.fp = (el, key, o = {}) => { if (!el) return null; const prev = PGK[key] || 0, g = HG.pg(el, Object.assign({ onPage: i => { PGK[key] = i; } }, o)); if (prev) { g.layout(); g.go(prev); } return g; };
+HG.fpClose = key => { delete PGK[key]; };
+/* pop-ups drawn inside a card (shadow root): after any change in that root, every listed sheet that is not paged yet gets its pager. [selector, fixed-above selector, fixed-under selector] */
+const PGSEL = [[".ov > .sh", ".hd,.acts", ""], [".sh4", ".hd", ""], [".fp3", ".hd", ""], [".sheet > .card", "h2", "[data-close]"]];
+HG.pgAuto = root => { if (!root || !root.querySelectorAll) return; const here = new Set();
+  for (const [sel, keep, tail] of PGSEL) for (const e of root.querySelectorAll(sel)) { const key = sel + "|" + (e.getAttribute("aria-label") || ""); here.add(key); if (!e._pg || !e._pg.vp || e._pg.vp.parentNode !== e) HG.fp(e, key, { keep, tail }); }
+  for (const k of Object.keys(PGK)) if (k.includes("|") && PGSEL.some(([s]) => k.startsWith(s + "|")) && !here.has(k) && root._pgKeys && root._pgKeys.has(k)) delete PGK[k];
+  root._pgKeys = here; };
+
+HG.look = look; HG.applyLook = applyLook;   // glass5 g0a: tests and the console can read which look this phone uses
+HG.v4 = { look, G: G4, ring: v4ring, strip: v4strip, spark: v4spark, inst: v4inst, traffic: v4traffic, meter: v4meter, calm: v4calm, ticks: v4ticks, plate: v4plate, avatar: v4avatar,
+  sky: v4sky, skyPic: v4skyPic, floorplan: v4floorplan, rows: v4rows, more: v4more, yn: v4yn, lights: v4lights, hd: v4hd, seg: v4seg, dot: v4dot, ROOMS: V4ROOMS };   // glass5 g0b: for tests and the console
+HG.sb = { isSB, art: sbArt51, tab: sbTab51, fonts: sbFontSync, CSS: SB_CSS, NAV: SB_NAV_CSS, COL: SBCOL, ACC: SBACC, MAP: SBMAP, user: () => SBUSER };   // sbhg: for hg_v51_storybook_test.mjs
+HG.v51 = { isV51, v51Migrate, red: redOf, om: om51, stk: stk51, ring: ring51, spark: spark51, bars: bars51, calt: calt51, rings3: rings3_51, card: card51, hero: hero51, rows: rows51, days: days51, act: (l, r) => act51(l, r), esc, XCSS: V51XCSS, COL: V51COL, CSS: V51CSS_BODY,
+  CARDS: CARDS51, SUM: SUM51, STATUS: STATUS51, open: sheet51Open, close: sheet51Close };   // glass51 s1b: + the card lists and the panel, for tests   // glass51 s1a: tests + console
+HG.go = (path, replace) => {
+  history[replace ? "replaceState" : "pushState"](null, "", path);
+  window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: !!replace } }));
+};
+/* sbfix 18/11 (audit T2-T9, T16, T17): a panel row that opens a list page adds ?hl=<its name>; when that page is drawn the row with that name is found (any shadow root), the pager jumps to its page and it is outlined for a few seconds. No row found = the page just opens. */
+const hlNorm = s => String(s == null ? "" : s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const hlPlain = s => String(s == null ? "" : s).replace(/\p{Extended_Pictographic}[\uFE0F\u200D]*/gu, "").split(" · ")[0].replace(/\s+[+-]?\$[\d,.]+.*$/, "").replace(/\s+/g, " ").trim().slice(0, 40);
+const hlFind = key => { const k = hlNorm(key); if (k.length < 2) return null; let best = null, bl = 1e9;
+  const w = n => { if (!n) return; if (n.nodeType === 1) { const ln = n.localName; if (ln === "style" || ln === "script" || ln === "template") return;
+      if (n.children && !n.shadowRoot && n.children.length === 0) { const tx = hlNorm(n.textContent); if (tx.includes(k) && tx.length < bl) { best = n; bl = tx.length; } } }
+    if (n.shadowRoot) w(n.shadowRoot); for (const c of (n.children || [])) w(c); };
+  w(document.body); return best; };
+HG.hl = { plain: hlPlain, find: hlFind, run: (tries = 0) => { let k = ""; try { k = new URLSearchParams(location.search).get("hl") || ""; } catch (e) { return; } if (!k) return;
+  const el = hlFind(k); if (!el) { if (tries < 12) setTimeout(() => HG.hl.run(tries + 1), 350); else { try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) { /* ignore */ } } return; }
+  let box = el; const up = el.closest ? el.closest("li,.rl,.row,tr,[data-ix],.ev,.card,.c,section") : null; if (up) box = up;
+  try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) { /* ignore */ }
+  const old = box.style.outline, oo = box.style.outlineOffset; box.style.outline = "3px solid #E9B84A"; box.style.outlineOffset = "2px"; box.tabIndex = -1;
+  try { box.focus({ preventScroll: true }); } catch (e) { /* ignore */ } setTimeout(() => { box.style.outline = old; box.style.outlineOffset = oo; }, 6000); } };
+window.addEventListener("location-changed", () => setTimeout(() => HG.hl.run(), 500));
+const stk = {
+  get() { try { return JSON.parse(sessionStorage.getItem("hg_stack") || "[]"); } catch (e) { return []; } },
+  set(a) { try { sessionStorage.setItem("hg_stack", JSON.stringify(a.slice(-30))); } catch (e) { /* private mode: back falls back to the parent tab */ } }
+};
+const isV2 = p => /^\/hg-(now|plan|money|family|house|me)(\/|$)/.test(p || "");
+/* villagehome lane C (Raef 27/11/2026, plan villagehome): Gum Creek Village is Raef's home page at /hg-village/village (a hidden dashboard, see hg_village_dashboard.py; it is NOT a v2 tab page).
+ * THE switch is HG.villageHome (undo = false: no 🏡 button, no landing move, Back as before). Everything here is for RAEF'S LOGIN ONLY, by user id (the Realme test login is mapped to Raef's id by whoHass), and only while the
+ * village dashboard really exists (hass.panels): Nusrat, the family tablet, any other login and a missing dashboard all fail closed to plain Home Glass. */
+const VILLAGE_PATH = "/hg-village/village", VILLAGE_PANEL = "hg-village", VSEEN_KEY = "village_red_seen", VSEEN_MAX = 50;
+HG.villageHome = true;
+const VL = { moved: false, on: false, synth: false, coldPath: "" };
+const villageUser = h => { const u = h && h.user; return !!(u && u.id === RAEF_UID && !h.tabletLocked && h.panels && h.panels[VILLAGE_PANEL]); };
+const villageOn = h => HG.villageHome === true && villageUser(h);
+/* app start: Raef's login that lands on Now moves once to the village (once per page load; a reload or a later visit to Now stays where it is) */
+HG.villageLand = h => {
+  if (VL.moved || !villageOn(h)) return false;
+  VL.moved = true;
+  if (location.pathname !== "/hg-now/now") return false;
+  try { if (navigator.webdriver === true || /Headless/i.test(navigator.userAgent || "")) return false; } catch (e) { /* no navigator: carry on */ }   // the deploy gate and the dry run load every page cold as Raef in a headless browser: they must see the page they asked for, never the village
+  try { const nv = performance.getEntriesByType("navigation")[0]; if (nv && nv.type && nv.type !== "navigate") return false; } catch (e) { /* no timing: treat as a start */ }
+  VL.synth = false; HG.go(VILLAGE_PATH, true); return true;   // the made-up Now entry underneath is no longer a Back target to bounce from: Back from the village is the phone's own
+};
+/* "seen once" for the red pop-up: the last 50 ids, kept on Raef's HA login (frontend user data key village_red_seen) so a 🔴 seen on the phone is seen on the PC; if that store fails, each device remembers (localStorage, same key as the village page's own fallback). Never throws. */
+const VS = { h: null, ids: null, loaded: false };
+const vsLocal = () => { try { const a = JSON.parse(localStorage.getItem(VSEEN_KEY) || "[]"); return Array.isArray(a) ? a.filter(x => typeof x === "string" || typeof x === "number").map(String) : []; } catch (e) { return []; } };
+const vsSave = a => { try { localStorage.setItem(VSEEN_KEY, JSON.stringify(a)); } catch (e) { /* no storage: this page load only */ } };
+const vsList = () => { if (!VS.ids) VS.ids = vsLocal(); return VS.ids; };
+const vsMerge = (a, b) => { const out = []; for (const x of a.concat(b)) { const k = String(x); const i = out.indexOf(k); if (i >= 0) out.splice(i, 1); out.push(k); } return out.slice(-VSEEN_MAX); };
+const vsRemote = () => { const h = VS.h; if (!h || typeof h.callWS !== "function" || !villageOn(h)) return null; return h; };
+HG.villageSeen = {
+  get() { try { return vsList().slice(); } catch (e) { return []; } },
+  mark(id) { try { const k = String(id == null ? "" : id); if (!k) return; VS.ids = vsMerge(vsList(), [k]); vsSave(VS.ids);
+      const h = vsRemote(); if (h) { const p = h.callWS({ type: "frontend/set_user_data", key: VSEEN_KEY, value: VS.ids.slice() }); if (p && p.catch) p.catch(() => { /* HA store failed: the device copy stays */ }); } } catch (e) { /* never throws */ } },
+  bind(h) { try { VS.h = h; if (VS.loaded || !vsRemote()) return; VS.loaded = true;
+      const p = h.callWS({ type: "frontend/get_user_data", key: VSEEN_KEY }); if (p && p.then) p.then(r => { const v = r && r.value; if (Array.isArray(v)) { VS.ids = vsMerge(v.map(String), vsList()); vsSave(VS.ids); } }, () => { VS.loaded = false; VS.retry = (VS.retry || 0) + 1; if (VS.retry > 2) VS.loaded = true; }); } catch (e) { /* never throws */ } }
+};
+const villageHook = p => { VL.on = villageOn(p); if (VL.on) { HG.villageSeen.bind(p); HG.villageLand(p); } };
+HG.track = () => { const p = location.pathname; if (!isV2(p)) return; const s = stk.get().filter(isV2); if (s[s.length - 1] !== p) { s.push(p); } stk.set(s); };
+window.addEventListener("location-changed", () => setTimeout(HG.track, 0));
+/* villagehome: the made-up Now entry only matters while Raef is still on the page that was opened cold; the first move to any other page ends it, so a later in-app Back to a real Now entry is just Now */
+window.addEventListener("location-changed", () => { if (VL.synth && location.pathname !== VL.coldPath) VL.synth = false; });
+/* Phone back button: if it would leave v2 for the old app or HA default dashboard, stay in v2 instead. */
+window.addEventListener("popstate", () => { const p = location.pathname, s = stk.get().filter(isV2);
+  if (VL.synth && VL.on && p === "/hg-now/now") { VL.synth = false; stk.set([]); HG.go(VILLAGE_PATH, true); return; }   // villagehome: Back from a front page opened cold lands on the made-up Now entry; Raef goes home to the village
+  if (!isV2(p)) { if (s.length && (p === "/" || /^\/(home-glass|lovelace)(\/|$)/.test(p))) { stk.set(["/hg-now/now"]); HG.go("/hg-now/now", true); } return; }
+  const i = s.lastIndexOf(p); if (i >= 0) stk.set(s.slice(0, i + 1)); else { s.push(p); stk.set(s); } });
+if (isV2(location.pathname) && history.length <= 2) { try { const p0 = location.pathname + location.search + location.hash; history.replaceState(null, "", "/hg-now/now"); history.pushState(null, "", p0); VL.synth = true; VL.coldPath = location.pathname; } catch (e) { /* ignore */ } }
+/* Back = where I came from. In-app previous page -> history.back(); otherwise (fresh open, notification link) -> the parent tab. */
+HG.back = fallback => { const s = stk.get().filter(isV2); if (s.length > 1 && isV2(s[s.length - 2])) history.back(); else { stk.set([]); HG.go(VL.on && HG.isFront() ? VILLAGE_PATH : fallback || "/hg-now/now"); } };
+HG.toast = (msg, ms) => {
+  let t = document.getElementById("hg-toast");
+  if (!t) { t = document.createElement("div"); t.id = "hg-toast"; t.setAttribute("role", "status"); document.body.appendChild(t); }
+  t.textContent = msg; t.classList.add("on"); clearTimeout(HG._tt); HG._tt = setTimeout(() => t.classList.remove("on"), ms || 2600);
+};
+/* hg-celebrate: shared confetti. <= 120 particles, <= 1.2 s. Skipped when motion is reduced or switched off. */
+HG.celebrate = color => {
+  try { if (RM() || localStorage.getItem("hg_confetti") === "off") return; } catch (e) { if (RM()) return; }
+  const cv = document.createElement("canvas"); cv.id = "hg-confetti"; cv.setAttribute("aria-hidden", "true");
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), W = innerWidth, H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + "px"; cv.style.height = H + "px"; document.body.appendChild(cv);
+  const g = cv.getContext("2d"); g.scale(dpr, dpr);
+  const cols = palette() === "warm" ? ["#FFD166", "#FFA38F", "#7FE3C8", "#9CCBFF", "#FFB1D8", "#C3B7FF"] : [color || "#5EEAD4", "#FCD34D", "#FF8A80", "#A5B4FC", "#F9A8D4", "#4ADE80"];
+  const P = Array.from({ length: 110 }, () => ({ x: W / 2 + (Math.random() - .5) * 80, y: H * .62, vx: (Math.random() - .5) * 11, vy: -7 - Math.random() * 9,
+    r: 4 + Math.random() * 4, c: cols[(Math.random() * cols.length) | 0], a: Math.random() * 6, va: (Math.random() - .5) * .4 }));
+  const t0 = performance.now();
+  const tick = t => {
+    const k = (t - t0) / 1200; g.clearRect(0, 0, W, H);
+    if (k >= 1) { cv.remove(); return; }
+    for (const p of P) { p.vy += .42; p.x += p.vx; p.y += p.vy; p.a += p.va; g.save(); g.globalAlpha = 1 - k * k; g.translate(p.x, p.y); g.rotate(p.a); g.fillStyle = p.c; g.fillRect(-p.r, -p.r / 2, p.r * 2, p.r); g.restore(); }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+};
+
+/* ------------------------------------------------------------------ base class: re-render only when watched entities change */
+const HGEL = new Set();   // live components, so a palette change re-renders them all at once
+let lastPal = palette(), lastLook = String(eyeOn()) + isSB();   // glass5 g0a: a Look or Eye-comfort change must redraw too (glass51 s1a: and the v5.1 switch)
+window.addEventListener("hg-pref", () => {
+  applyLook(); sbFontSync(); const now = palette(), lk = String(eyeOn()) + isSB(); if (now === lastPal && lk === lastLook) return; lastPal = now; lastLook = lk; HG_applyPal();
+  HGEL.forEach(el => { if (!el.isConnected) { HGEL.delete(el); return; }
+    if (typeof el.h51 === "function" && el._built && el.h51() !== el._h51) { el._build(); return; }   // glass51 s1b: the home swaps between six cards and today's cards
+    const pe = el.shadowRoot && el.shadowRoot.getElementById("pal");
+    if (pe) pe.textContent = palCss() + lookPageCss();   // hg-page: only its own style, no rebuild (v4 sets its background)
+    else if (typeof el.render === "function") el.touch(); });
+});
+/* hgdecide 12/11 (Raef tap 08/11 "See it as Raef (Recommended)"): the real test phone is the HA user "Realme". It is Raef's test login, so everywhere in this file it reads as Raef (his shift, his digest, "Hi Raef").
+ * ONE place: every card's hass goes through whoHass() (set hass below and in HgPage). Nusrat and any other user are untouched. A user named Realme is mapped by name only on a user that is not Raef or Nusrat already. */
+const REALME_RE = /^realme\b/i, whoCache = new WeakMap();
+/* familytablet ft2 (Raef 22/11/2026): the shared kitchen tablet signs in as the Home Assistant user "Family tablet". Home Assistant cannot hide dashboards per user, so Home Glass does it:
+ * for that user EVERY Home Glass card gets an EMPTY hass (no states, every call refused), and every Home Glass page draws a calm lock line and sends the tablet back to /hg-tablet/tablet.
+ * Only the hg-tablet page (own file hg-tablet.js, reads a short allow-list) gets the real hass. Raef and Nusrat are never matched. Test: fleet/tools/hg_tablet_kidsafe_test.mjs. */
+/* FAIL CLOSED (attack review 22/11): the tablet is any login that is not Raef, Nusrat or the Realme test login AND is either listed in TABLET_UIDS (fill in the id once Raef has made the login), has "tablet" in its name
+ * (any spacing, case or full-width letters), or is not an administrator (the Family tablet login is made non-admin). A renamed login can therefore not walk out of the lock; a future guest login lands on the family page too. */
+const TABLET_UIDS = [];
+const tabletUser = h => { const u = h && h.user; if (!u || u.id === RAEF_UID || u.id === NUSRAT_UID) return false;
+  const nm = String(u.name || "").normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
+  if (REALME_RE.test(nm) && u.is_admin !== false) return false;   // the real test phone is the Realme login (Raef's view); it is an administrator and never a tablet. A NON-admin login that merely starts with "Realme" is NOT exempt (fail closed, review 24/11)
+  return TABLET_UIDS.includes(u.id) || /tablet/i.test(nm) || u.is_admin === false; };
+const TB_NO_STATES = Object.freeze({}), tbLockCache = new WeakMap();
+const tabletLocked = h => { let p = tbLockCache.get(h); if (!p) { const no = () => Promise.reject(new Error("This screen only shows the family page"));
+  p = Object.freeze({ states: TB_NO_STATES, services: TB_NO_STATES, callService: no, callWS: no, callApi: no, connection: Object.freeze({ subscribeMessage: no, subscribeEvents: no }), themes: h.themes, selectedTheme: null, config: h.config, language: h.language, locale: h.locale, user: h.user, tabletLocked: true }); tbLockCache.set(h, p); } return p; };
+const whoHass = h => { if (tabletUser(h)) return tabletLocked(h); const p = whoHass0(h); try { SBUSER = true; sbFontSync(); } catch (e) { SBUSER = true; } try { villageHook(p); } catch (e) { /* villagehome never breaks a card */ } return p; };   // sbonly: every login uses Storybook
+const whoHass0 = h => {
+  if (!h || typeof h !== "object" || !h.user || h.user.id === RAEF_UID || h.user.id === NUSRAT_UID || !REALME_RE.test(String(h.user.name || ""))) return h;
+  let p = whoCache.get(h);
+  if (!p) { const u = Object.assign({}, h.user, { id: RAEF_UID, name: "Raef Amin", realme: true }); p = new Proxy(h, { get: (t, k) => k === "user" ? u : Reflect.get(t, k, t) }); whoCache.set(h, p); }
+  return p;
+};
+class HgEl extends HTMLElement {
+  constructor() { super(); this.attachShadow({ mode: "open" }); this._prev = null; this._dirty = false; HGEL.add(this);
+    /* glass51 s9: on a v5.1 phone, whatever a card draws inside [data-v4] on a v5.1 page (now or later) has its emoji swapped for OpenMoji pictures */
+    new MutationObserver(rs => { if (!v51Page() || !rs.some(emoRec51)) return; omPage51(this.shadowRoot.querySelector("[data-v4]")); })   // review: always watching (a phone can switch later);
+      .observe(this.shadowRoot, { childList: true, subtree: true, characterData: true });   // only a change that adds emoji costs a walk (count-ups and timers don't)
+    /* 18/10 Job A: every tap gets an instant look (squash + glow) before Home Assistant answers */
+    new MutationObserver(() => { if (this._pgq) return; this._pgq = (window.requestAnimationFrame || setTimeout)(() => { this._pgq = 0; HG.pgAuto(this.shadowRoot); }); }).observe(this.shadowRoot, { childList: true, subtree: true });   // noscroll 17/11: a pop-up in this card gets its pager
+    this.shadowRoot.addEventListener("click", e => { const t = e.target, b = t && t.closest ? t.closest("button,[role=switch],.sc:not(.pgv),.tk") : null; if (!b || b.disabled) return;   // mealback44: .pgv.sc is the pager's scroll box, not a button: a tap on plain space squashed the whole page (Back 42x42)
+      b.style.transition = "transform .12s, box-shadow .25s, filter .2s"; b.style.transform = "scale(.95)"; b.style.filter = "brightness(1.3)"; b.style.boxShadow = "0 0 0 3px var(--now)";
+      setTimeout(() => { b.style.transform = ""; b.style.filter = ""; }, 160); setTimeout(() => { b.style.boxShadow = ""; }, 700); }, true);
+    this.shadowRoot.addEventListener("click", e => { const t = e.target; if (t && t.closest && t.closest("[data-ph]") && HG.photo) HG.photo.open(this._hass, t.closest("[data-ph]").dataset.ph); });
+    this.shadowRoot.addEventListener("click", e => { const t = e.target && e.target.closest ? e.target.closest("[data-hgo],[data-ed]") : null; if (!t) return; if (t.dataset.hgo) HG.go(t.dataset.hgo); else { const i = t.dataset.ed.indexOf(":"); HG.edit.open(this._hass, t.dataset.ed.slice(0, i), t.dataset.ed.slice(i + 1)); } });
+    this.shadowRoot.addEventListener("click", e => { const t = e.target && e.target.closest ? e.target.closest("[data-bo]") : null; if (!t) return; const on = ST(this._hass, "input_boolean.bins_out") === "on";
+      Appr.queue([[{ key: "binsout:" + Date.now(), title: on ? "Bins not out yet" : "Bins out", yesWord: on ? "Marked not out" : "Bins are out ✓", yes: { s: on ? "input_boolean.turn_off" : "input_boolean.turn_on", d: { entity_id: "input_boolean.bins_out" } }, no: null }, "yes"]]); }); }
+  setConfig(c) { this._c = c || {}; this._prev = null; this.config(); if (this._hass) this._maybe(true); }
+  config() {}
+  set hass(h) { this._hass = whoHass(h); if (this._hass) Appr.hass = this._hass; this._maybe(false); }   // apfeedback: any card keeps the one connection a tap uses fresh (it was only set by the page)
+  get hass() { return this._hass; }
+  watch() { return []; }
+  _maybe(force) {
+    const h = this._hass; if (!h || !this._c) return;
+    /* "light.*" = every entity in that domain (18/10 fix: wildcards were never expanded, so the Lights page didn't update after a tap) */
+    const ids = []; for (const e of this.watch()) { if (e.endsWith(".*")) { const pre = e.slice(0, -1); for (const k in h.states) if (k.startsWith(pre)) ids.push(k); } else ids.push(e); }
+    const sig = ids.map(e => h.states[e]), p = this._prev;
+    if (!(force || this._dirty || !p || p.length !== sig.length || sig.some((s, i) => s !== p[i]))) return;
+    this._prev = sig; this._dirty = false; this.render();
+  }
+  touch() { this._dirty = true; this._maybe(false); }
+  getCardSize() { return 3; }
+  getGridOptions() { return { columns: 12, rows: "auto" }; }
+  go(path) { HG.go(path); }
+  /* anchors inside the shadow root: plain clicks navigate inside the app (no page reload) */
+  wireLinks() { this.shadowRoot.querySelectorAll("a[data-go]").forEach(a => a.addEventListener("click", e => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault();
+    const p = a.getAttribute("data-go"); if (!p) HG.toast("That page isn't built yet"); else HG.go(p); })); }
+}
+
+/* ------------------------------------------------------------------ approvals: one queue shared by hero + list, 5 s Undo, confetti at 0 */
+const KIDS = ["aleenah", "raniyah"];
+/* hgdecide 12/11 (Raef tap: "Show what the girls actually get"): the girls' dish is the girls' note when there is one (the recipe page shows the same note), else the kids' dish; always labelled "girls:" */
+const girlsDish = (MP, d) => String(((MP && MP.recipes || {})[d.id] || {}).girls || d.girls || (d.kids && d.kids.name) || "").replace(/\s*\([^)]*\)/g, "").trim();
+function needsItems(h) {
+  const S = h.states, out = [], MP = (S["sensor.lifeos_mealplan"] || {}).attributes || {};
+  for (const kid of KIDS) {
+    const q = String((S["input_text.reward_req_" + kid] || {}).state || "").split("|");
+    if (+q[0] > 0) out.push({ key: "reward:" + kid + ":" + q[1], kind: cap(kid) + " asks", chip: "🎁 " + cap(kid) + " asks", icon: "🎁", title: q[1], sub: (q[2] || "?") + " tokens",
+      yes: { s: "script.reward_answer", d: { kid, ok: true } }, no: { s: "script.reward_answer", d: { kid, ok: false } }, yesWord: "Give it", noWord: "Not now" });
+  }
+  redList(MP.dinners).forEach((d, i) => {
+    if (!d || d.status !== "suggested") return;
+    out.push({ key: "meal:" + d.id + ":" + d.cook, kind: "Dinner idea", chip: (d.emoji || "🍽️") + " Dinner", icon: d.emoji || "🍽️", title: d.name,
+      sub: [dayLbl(d.cook) + (d.left ? " + leftovers " + dayLbl(d.left) : ""), d.mins ? d.mins + " min" : "", girlsDish(MP, d) ? "girls: " + girlsDish(MP, d) : ""].filter(Boolean).join(" · "),
+      short: [dayLbl(d.cook), girlsDish(MP, d) ? "girls: " + girlsDish(MP, d) : ""].filter(Boolean).join(" · "),   // the hero's one-line version
+      yes: { s: "script.meal_op", d: { op: "mp_approve", slot: i } }, no: d.custom ? { s: "script.meal_custom_op", d: { op: "mp_custom_remove", date: d.cook } } : { s: "script.meal_op", d: { op: "mp_swap", slot: i } }, yesWord: "OK", noWord: d.custom ? "Remove" : "Swap", noUndoMs: d.custom ? 10000 : 0 });   // mealmine 28/11: an own meal has no swap, only Remove
+  });
+  const L = MP.lunch;
+  if (L && L.status === "suggested") out.push({ key: "lunch:" + L.id, kind: "Work lunch", chip: "🥡 Work lunch", icon: L.emoji || "🥡", title: L.name, sub: "x" + L.portions + " · cook " + dayLbl(L.cook),
+    yes: { s: "script.meal_op", d: { op: "mp_approve", slot: "lunch" } }, no: { s: "script.meal_op", d: { op: "mp_swap", slot: "lunch" } }, yesWord: "OK", noWord: "Swap" });
+  if (MP.week_of && MP.daily && MP.daily_status !== "approved") out.push({ key: "daily:" + MP.week_of, kind: "Everyday meals", chip: "🎒 Everyday meals", icon: "🎒",
+    title: "Breakfasts, lunchboxes, snacks & Nusrat's lunches", sub: "OK = onto the Coles list · tap Meals to swap any day",
+    yes: { s: "script.meal_op", d: { op: "mp_approve", slot: "daily" } }, no: null, yesWord: "OK", noWord: "Later" });
+  { const me = bMe(h);   // 27/10 Raef "A and B" + "When you tap it": a new board post for me waits here until I tap it (Seen) or open the Board
+    if (me) for (const n of bMine(h, me).filter(n => bIsNewFor(n, me)).sort((x, y) => y.id - x.id).slice(0, 5))
+      out.push({ key: "board:" + n.id, kind: "Board", chip: "📌 Board", icon: (BKIND[n.kind] || BKIND.message)[3], title: String(n.text || "").replace(/\s+/g, " ").slice(0, 120), go: "/hg-plan/board",
+        sub: "From " + bName(n.from) + " · " + bWhen(n.created_at || "", tzOf(h)), yes: { s: "script.lifeos_board", d: { action: "seen" } }, no: null, yesWord: "Seen", noWord: "Later", noBulk: true }); }
+  if (isParent(h) && S["sensor.bins_next_days"] && num((S["sensor.bins_next_days"] || {}).state, 99) <= 1 && (S["input_boolean.bins_out"] || {}).state !== "on") {   // 27/10: the Now status circles are gone, so bin night asks here
+    const d = num(S["sensor.bins_next_days"].state, 1);
+    out.push({ key: "bins:" + ymd(new Date(), tzOf(h)), kind: "Bins", chip: "🗑️ Bins", icon: "🗑️", title: d <= 0 ? "Bins go out today" : "Bins go out tonight", sub: "Tap Done when they're out",
+      yes: { s: "input_boolean.turn_on", d: { entity_id: "input_boolean.bins_out" } }, no: null, yesWord: "Done", noWord: "Later", noBulk: true });
+  }
+  if (isParent(h)) {   // 18/10 Vault: suggestions made from photos, and renewals within 7 days. Equal for Raef and Nusrat.
+    const V = ((vaultSt(h) || {}).attributes) || {};   // Nusrat gets only the shared Vault, never Raef's full one
+    for (const x of redList(V.suggested)) out.push({ key: "vault:" + x.t + ":" + x.id, kind: "Vault suggestion", chip: "🔐 Vault", icon: "🔐", title: vSafe(x.what), go: VAULT_PATH,
+      sub: ["From a photo", x.date ? dmy(x.date) : "", "check it"].filter(Boolean).join(" · "),
+      yes: { s: "script.lifeos_vault", d: { action: "confirm", t: x.t, id: x.id } }, no: { s: "script.lifeos_vault", d: { action: "dismiss", t: x.t, id: x.id } }, yesWord: "Looks right", noWord: "Not vault" });
+    for (const d of redList(V.due)) if (d.kind !== "birthday" && d.days <= 7) out.push({ key: "vaultdue:" + d.src + d.id + ":" + d.date, kind: "Vault", chip: "🔐 Renewal", icon: "🔁", title: vSafe(d.what),
+      sub: (d.days < 0 ? -d.days + " day" + (d.days === -1 ? "" : "s") + " ago" : d.days === 0 ? "TODAY" : "in " + d.days + " day" + (d.days === 1 ? "" : "s")) + " · " + dmy(d.date).slice(0, 5),
+      go: VAULT_PATH, yes: null, no: null, yesWord: "Open", noWord: "Later" });
+  }
+  if (isParent(h)) {   // 18/10 Job C: what the photo sorter did (pantry top-ups with Undo, receipts that match a bill)
+    const PA = (S["sensor.lifeos_photos"] || {}).attributes || {};
+    for (const x of PA.fyi || []) {
+      const ack = { s: "script.lifeos_photo", d: { action: "ack", id: x.id } }, und = { s: "script.lifeos_photo", d: { action: "undo", id: x.id } };
+      if (x.bill) { if (h.user && h.user.id === RAEF_UID) out.push({ key: "photo:" + x.id, kind: "Receipt", chip: "\ud83e\uddfe Receipt", icon: "\ud83e\uddfe", title: x.title, sub: x.sub, yes: { s: "script.lifeos_bill", d: { action: "paid", id: x.bill }, pre: [ack] }, no: ack, yesWord: "Mark paid", noWord: "Not this" }); }
+      else out.push({ key: "photo:" + x.id, kind: "Photo", chip: x.icon + " Photo", icon: x.icon, title: x.title, sub: x.sub, yes: ack, no: x.undo ? und : null, yesWord: "OK", noWord: "Undo" });
+    }
+  }
+  for (const p of PLANTS) { const ps = plantState(h, p); if (ps.isDry) out.push({ key: "dry:" + p.n + ":" + ymd(new Date(), tzOf(h)), kind: "Plant", chip: "\ud83e\udd40 Dry plant", icon: "\ud83e\udd40", title: p.n + " needs water",
+    sub: (ps.soil != null ? "soil " + ps.soil + "% · " : "") + "give it a drink", go: "/hg-house/house", yes: null, no: null, yesWord: "Open", noWord: "Later" }); }
+  const WS = washState(h);   // 18/10 parity: the washing is done until someone taps "Hung out" (remembered on this phone)
+  if (WS.kind === "done") out.push({ key: "wash:" + WS.stamp, kind: "Washing", chip: "\ud83e\uddfa Washing done", icon: "\ud83e\uddfa", title: "The washing is done", sub: "Finished " + fmtMin(WS.ago) + " ago · tap Hung out when it's on the line",
+    yes: { fn: () => setHung(h, WS.stamp) }, no: null, yesWord: "Hung out", noWord: "Later" });
+  const UN = unsortedOf(h);   // 18/10 parity: payments with no category yet. Equal for Raef and Nusrat.
+  if (UN.length) out.push({ key: "unsorted:" + UN.map(x => x.id).join(",").slice(0, 80), kind: "Payments", chip: "\ud83d\udcb3 Sort payments", icon: "\ud83d\udcb3", title: UN.length + " payment" + (UN.length === 1 ? " needs" : "s need") + " sorting",
+    sub: "Pick a category for each one", go: PAYP, yes: null, no: null, yesWord: "Sort", noWord: "Later" });
+  const Q = redList(AT(h, "sensor.lifeos_reports", "plans_queue"));   // hgdecide: the tab bar now counts these too, so a badly shaped attribute is an empty list
+  for (const p of Q) {
