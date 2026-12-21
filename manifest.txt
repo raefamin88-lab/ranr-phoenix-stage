@@ -10,3 +10,4 @@ PKG 010-mqtthandback pkg-010-mqtthandback.sh 90031a866df9d7b632996113f7ce6da85a3
 PKG 012-runsvfix pkg-012-runsvfix.sh 8a3a56d4e0794e65e3868146457e41cfdae655e7af4f678d5dcb4a0573741fea
 PKG 013-logfix pkg-013-logfix.sh fddff1df57d5218df5c3fd49fff90c2dbf1d58057cb47b7976ae2dec9027f315
 PKG 014-logdirfix pkg-014-logdirfix.sh 015915f7a3af2d10f516e1248474835a522bc571a2da8cfee5c7f97b8e24c3e5
+PKG 015-stagep1 pkg-015-stagep1.sh cd2354c55c2bfa4b5c9c2190abb14647585975f59dbbdf0b84c6ddf8ce24ec89
