@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "note": "Third-party card pins for the glass spike. A card loads ONLY when release is set (fail-closed). The files are landed by Muse from the upstream release assets; sha256 is what verify-cards.sh checks them against. Nothing here is a secret.",
+  "cards": [
+    {
+      "id": "bubble-card",
+      "tag": "bubble-card",
+      "upstream": "github.com/Clooos/Bubble-Card",
+      "asset": "bubble-card.js",
+      "file": "www/community/bubble-card/bubble-card.js",
+      "url": "/local/community/bubble-card/bubble-card.js",
+      "release": null,
+      "sha256": null
+    },
+    {
+      "id": "button-card",
+      "tag": "button-card",
+      "upstream": "github.com/custom-cards/button-card",
+      "asset": "button-card.js",
+      "file": "www/community/button-card/button-card.js",
+      "url": "/local/community/button-card/button-card.js",
+      "release": null,
+      "sha256": null
+    },
+    {
+      "id": "stack-in-card",
+      "tag": "stack-in-card",
+      "upstream": "github.com/custom-cards/stack-in-card",
+      "asset": "stack-in-card.js",
+      "file": "www/community/stack-in-card/stack-in-card.js",
+      "url": "/local/community/stack-in-card/stack-in-card.js",
+      "release": null,
+      "sha256": null
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "name": "P-1",
+  "version": "P-1.0.0",
+  "stage": "P",
+  "restart_required": true,
+  "payload_root": "payload/config",
+  "operator_owned": [
+    "www/ranr/cards.json"
+  ],
+  "files": [
+    {
+      "path": "blueprints/automation/ranr/freshness_stamp.yaml",
+      "sha256": "3e90d10efb78cb985b44ba7d9556260cd64f53ac628788b041d11bf7009fb1ad"
+    },
+    {
+      "path": "custom_templates/ranr_fresh.jinja",
+      "sha256": "dd031fd6e7c3e59c7e3663b4ecb7dd9bada2805471563e3c6bbc728cea2563dc"
+    },
+    {
+      "path": "dashboards/ranr_stage.yaml",
+      "sha256": "16ac69e7387745d737c24a99701ffc45ef57d37f873532cfc3707a4cea2d33e6"
+    },
+    {
+      "path": "packages/ranr_stage_p1.yaml",
+      "sha256": "1570e046dd99c595953f4daa88fcea0655f69c7b83164c39389533e216275902"
+    },
+    {
+      "path": "www/ranr/cards.json",
+      "sha256": "435a88d7ec98fd4aad6393aca7226037238091c3d448c7413329ae5dd945373d"
+    },
+    {
+      "path": "www/ranr/ranr-stage-cards.js",
+      "sha256": "b9ecd58eb18a949c671780bab49cbb717f630e5efb244fcc81081792df6694b9"
+    }
+  ]
+}

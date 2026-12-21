@@ -1,0 +1,172 @@
+# RANR Home - Stage P - package P-1                                              (marker: ranr-stage-p1)
+#
+# What this is: the Stage P proof package. Planning/spec: house-ops/dashboard-project-plan-20261221/PLAN-JOINT.md
+#   1. registers the hidden staging dashboard (YAML mode) and the staging card module      -> exit items 1-2
+#   2. the stored-timestamp freshness mechanism, proven on ONE stand-in feed                -> exit item 3
+#      (state path + once-a-minute last_reported poll + stored boot stamp; see the blueprint header)
+#   3. the helpers the glass spike view uses (a harmless hold target)                       -> exit item 8
+#
+# Needs a Home Assistant restart to take effect (dashboards: and frontend: are read at start-up).
+# Contains no credentials, no names, no address, no real house entities.
+# Removing it: apply.sh --rollback (archives, never deletes).
+
+# ---------------------------------------------------------------- staging dashboard + card module
+lovelace:
+  dashboards:
+    ranr-stage:
+      mode: yaml
+      title: RANR staging
+      icon: mdi:flask-outline
+      show_in_sidebar: false      # hidden from the family's sidebar; reachable by URL (see README: why not admin-only)
+      require_admin: false
+      filename: dashboards/ranr_stage.yaml
+
+frontend:
+  extra_module_url:
+    - /local/ranr/ranr-stage-cards.js?v=P-1.0.0
+
+# ---------------------------------------------------------------- recorder (A3: keep the stamps out of the database)
+recorder:
+  exclude:
+    entity_globs:
+      - input_number.ranr_stamp_*
+
+# ---------------------------------------------------------------- the stand-in feed
+# A feed we control. "Report" = write the same value again (the A2 proof case). "Kill" = stop reporting.
+# "Unavailable" = switch the availability helper off. Nothing here touches a real source.
+input_number:
+  ranr_standin_value:
+    name: RANR stand-in value
+    min: 0
+    max: 100
+    step: 1
+  ranr_stamp_standin:             # time of the last real report from the stand-in (epoch seconds; 0 = never)
+    name: RANR stand-in last report (epoch s)
+    min: 0
+    max: 4102444800
+    step: 1
+    mode: box
+  ranr_stamp_boot:                # time of the last Home Assistant start: restored entities are not reports
+    name: RANR last HA start (epoch s)
+    min: 0
+    max: 4102444800
+    step: 1
+    mode: box
+  ranr_fresh_standin_limit_min:
+    name: RANR stand-in freshness limit (minutes)
+    min: 1
+    max: 1440
+    step: 1
+    initial: 10                   # a configuration constant for P-1; S0a sets real limits per unit
+
+input_boolean:
+  ranr_standin_available:         # off at first start = "No feed" until someone switches it on; restored after that
+    name: RANR stand-in available
+  ranr_spike_hold_target:         # what the spike's hold tile toggles (harmless)
+    name: RANR spike hold target
+
+# ---------------------------------------------------------------- the stored timestamps (restart-proof by construction)
+# Epoch seconds in an input_number: 0 (the default) means "never reported". Restored across a restart.
+# (Not input_datetime: that defaults to today at midnight, which would look like a real report.)
+# The stamp helpers are the ranr_stamp_* ones; they are kept out of the recorder (see above).
+# input_number: ranr_stamp_standin / ranr_stamp_boot are defined in the input_number block above.
+
+automation:
+  - id: ranr_fresh_boot
+    alias: "RANR freshness: record the HA start time"
+    mode: single
+    triggers:
+      - trigger: homeassistant
+        event: start
+    actions:
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.ranr_stamp_boot
+        data:
+          value: "{{ now().timestamp() | int }}"
+
+  - id: ranr_fresh_standin_stamp
+    alias: "RANR freshness stamp: stand-in"
+    use_blueprint:
+      path: ranr/freshness_stamp.yaml
+      input:
+        source_entity: input_number.ranr_standin_value
+        stamp_helper: input_number.ranr_stamp_standin
+        boot_helper: input_number.ranr_stamp_boot
+        min_gap_s: 5              # short on purpose for the proof; production units use the 60 s default
+
+script:
+  ranr_standin_report:
+    alias: "Stand-in: report (same value again)"
+    icon: mdi:radar
+    sequence:
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.ranr_standin_value
+        data:
+          value: "{{ states('input_number.ranr_standin_value') | float(0) }}"
+  ranr_standin_change:
+    alias: "Stand-in: report (new value)"
+    icon: mdi:numeric-positive-1
+    sequence:
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.ranr_standin_value
+        data:
+          value: "{{ ((states('input_number.ranr_standin_value') | int(0)) + 1) % 101 }}"
+  ranr_standin_available_on:
+    alias: "Stand-in: available"
+    icon: mdi:link
+    sequence:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.ranr_standin_available
+  ranr_standin_available_off:
+    alias: "Stand-in: unavailable"
+    icon: mdi:link-off
+    sequence:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.ranr_standin_available
+
+# ---------------------------------------------------------------- the stand-in as an entity + the four-state status
+template:
+  - sensor:
+      # What a source looks like to the dashboard: its value, or unavailable.
+      - name: RANR standin feed
+        unique_id: ranr_standin_feed
+        icon: mdi:radar
+        state: "{{ states('input_number.ranr_standin_value') }}"
+        availability: "{{ is_state('input_boolean.ranr_standin_available', 'on') }}"
+
+      # The four states: Live / Stale / No feed / Error.  Never a number, never green on doubt.
+      # The logic lives in custom_templates/ranr_fresh.jinja so S0a adds a unit with a few lines.
+      - name: RANR fresh standin status
+        unique_id: ranr_fresh_standin_status
+        icon: mdi:timer-sand
+        state: >-
+          {% from 'ranr_fresh.jinja' import status %}
+          {{ status('sensor.ranr_standin_feed', 'input_number.ranr_stamp_standin', states('input_number.ranr_fresh_standin_limit_min')) }}
+        attributes:
+          last_report: >-
+            {% from 'ranr_fresh.jinja' import last_report %}{{ last_report('input_number.ranr_stamp_standin') }}
+          stale_since: >-
+            {% from 'ranr_fresh.jinja' import stale_since %}{{ stale_since('input_number.ranr_stamp_standin', states('input_number.ranr_fresh_standin_limit_min')) }}
+          age_min: >-
+            {% from 'ranr_fresh.jinja' import age_min %}{{ age_min('input_number.ranr_stamp_standin') }}
+          limit_min: "{{ states('input_number.ranr_fresh_standin_limit_min') }}"
+          last_report_exact: >-
+            {% from 'ranr_fresh.jinja' import last_report %}{{ last_report('input_number.ranr_stamp_standin', '%d/%m %H:%M:%S') }}
+          last_ha_start: >-
+            {% from 'ranr_fresh.jinja' import when %}{{ when('input_number.ranr_stamp_boot') }}
+          # P exit item 3, part 1: does this HA keep last_reported on state objects?
+          last_reported_present: >-
+            {% set so = expand('input_number.ranr_standin_value') | first | default(none) %}
+            {{ 'yes' if so is not none and so.last_reported is not none else 'no' }}
+          # evidence for the same-value proof: last_reported moves while last_changed stays put
+          source_last_reported: >-
+            {% set so = expand('input_number.ranr_standin_value') | first | default(none) %}
+            {{ so.last_reported.timestamp() | timestamp_custom('%d/%m %H:%M:%S', true) if so is not none and so.last_reported is not none else 'none' }}
+          source_last_changed: >-
+            {% set so = expand('input_number.ranr_standin_value') | first | default(none) %}
+            {{ so.last_changed.timestamp() | timestamp_custom('%d/%m %H:%M:%S', true) if so is not none else 'none' }}

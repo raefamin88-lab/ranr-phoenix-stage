@@ -1,0 +1,220 @@
+# RANR Home - staging dashboard (YAML mode) - Stage P package P-1
+#
+# Hidden from the sidebar, reachable at /ranr-stage. Holds NO real house data: the only real entity it
+# reads is sun.sun (tests that real states render); everything else is the stand-in feed and harmless
+# helpers. selftest.sh enforces this with an entity allow-list.
+#
+# View 1 "proof"  - core cards + RANR cards only. Proves: dashboard delivered and renders (exit 1),
+#                   module registered + version footer (exit 2), freshness mechanism visible (exit 3).
+# View 2 "spike"  - the glass spike (exit 8). Needs the three third-party card files landed first.
+#
+# Glass tokens come from the frozen mockup (head 01a89f9) - see GLASS-TOKENS.md. Do not invent new ones.
+title: RANR staging
+views:
+  # ===================================================================== view 1: proof
+  - title: Proof
+    path: proof
+    icon: mdi:check-decagram-outline
+    cards:
+      - type: markdown
+        content: >-
+          **Stage P · package P-1 · proof view.**
+          Server time {{ now().strftime('%d/%m/%Y %H:%M') }} (HA's own clock).
+          Sun is **{{ states('sun.sun') }}**.
+          If you can read this, the YAML dashboard was delivered and renders.
+
+      - type: entities
+        title: A real state renders
+        entities:
+          - entity: sun.sun
+            name: Sun
+
+      - type: entities
+        title: Freshness mechanism (stand-in feed)
+        show_header_toggle: false
+        entities:
+          - entity: sensor.ranr_fresh_standin_status
+            name: State
+          - type: attribute
+            entity: sensor.ranr_fresh_standin_status
+            attribute: last_report
+            name: Last report stored (DD/MM)
+          - type: attribute
+            entity: sensor.ranr_fresh_standin_status
+            attribute: age_min
+            name: Age (minutes)
+          - type: attribute
+            entity: sensor.ranr_fresh_standin_status
+            attribute: limit_min
+            name: Limit (minutes)
+          - type: attribute
+            entity: sensor.ranr_fresh_standin_status
+            attribute: last_reported_present
+            name: HA keeps last_reported
+          - entity: input_number.ranr_stamp_standin
+            name: Stored stamp (epoch seconds; 0 = never)
+          - entity: sensor.ranr_standin_feed
+            name: Stand-in value (unavailable = No feed)
+          - entity: input_boolean.ranr_standin_available
+            name: Stand-in available
+          - entity: input_number.ranr_stamp_boot
+            name: Last HA start (boot stamp, epoch seconds)
+          - type: attribute
+            entity: sensor.ranr_fresh_standin_status
+            attribute: source_last_reported
+            name: Evidence - source last_reported
+          - type: attribute
+            entity: sensor.ranr_fresh_standin_status
+            attribute: source_last_changed
+            name: Evidence - source last_changed
+          - type: attribute
+            entity: sensor.ranr_fresh_standin_status
+            attribute: last_report_exact
+            name: Evidence - stored stamp (exact)
+
+      - type: horizontal-stack
+        cards:
+          - type: button
+            name: Report
+            icon: mdi:radar
+            tap_action:
+              action: perform-action
+              perform_action: script.ranr_standin_report
+          - type: button
+            name: New value
+            icon: mdi:numeric-positive-1
+            tap_action:
+              action: perform-action
+              perform_action: script.ranr_standin_change
+      - type: horizontal-stack
+        cards:
+          - type: button
+            name: Available
+            icon: mdi:link
+            tap_action:
+              action: perform-action
+              perform_action: script.ranr_standin_available_on
+          - type: button
+            name: Unavailable
+            icon: mdi:link-off
+            tap_action:
+              action: perform-action
+              perform_action: script.ranr_standin_available_off
+
+      - type: custom:ranr-version-footer
+        expect_version: P-1.0.0
+
+  # ===================================================================== view 2: glass spike
+  - title: Glass spike
+    path: spike
+    icon: mdi:flask-outline
+    # something to blur: without content behind it a blur cannot be seen
+    background: linear-gradient(160deg, #05070f 0%, #0f1a3a 48%, #24124a 100%) fixed
+    cards:
+      - type: custom:ranr-version-footer
+        expect_version: P-1.0.0
+
+      - type: custom:ranr-viewport-probe
+
+      - type: markdown
+        content: >-
+          **Glass spike.** Pass criteria and how to read the results: SPIKE-CHECKLIST.md in the package.
+          The three tiles below use the locked tokens: fill rgba(255,255,255,.08), edge
+          rgba(255,255,255,.14), blur 14px, radius 20px.
+
+      # --- Button Card glass tile: tap opens the Bubble pop-up
+      - type: custom:button-card
+        name: Open popup
+        icon: mdi:flask-outline
+        show_state: false
+        tap_action:
+          action: navigate
+          navigation_path: '#ranr-spike-popup'
+        styles:
+          card:
+            - background: rgba(255,255,255,.08)
+            - border: 1px solid rgba(255,255,255,.14)
+            - border-radius: 20px
+            - backdrop-filter: blur(14px)
+            - -webkit-backdrop-filter: blur(14px)
+            - min-height: 72px
+            - color: '#F2F5F9'
+          name:
+            - font-size: 16px
+            - font-weight: 500
+
+      # --- Button Card glass tile with the built-in hold + confirmation (the fallback if 0.8 s is not settable)
+      - type: custom:button-card
+        entity: input_boolean.ranr_spike_hold_target
+        name: Hold (button-card, confirmation)
+        icon: mdi:gesture-tap-hold
+        show_state: true
+        tap_action:
+          action: none
+        hold_action:
+          action: toggle
+          confirmation:
+            text: Hold confirmed. Toggle the harmless test helper?
+        styles:
+          card:
+            - background: rgba(255,255,255,.08)
+            - border: 1px solid rgba(255,255,255,.14)
+            - border-radius: 20px
+            - backdrop-filter: blur(14px)
+            - -webkit-backdrop-filter: blur(14px)
+            - min-height: 72px
+            - color: '#F2F5F9'
+
+      # --- our own 0.8 s hold (built on pointer events, no third-party code)
+      - type: custom:ranr-hold-probe
+        name: Hold 0.8 s (RANR probe)
+        hold_ms: 800
+        entity: input_boolean.ranr_spike_hold_target
+
+      # --- the real mix: flat core cards beside the glass (Duet's proof (a)); a calendar joins in S2c
+      - type: history-graph
+        title: Flat neighbour - stand-in history
+        hours_to_show: 6
+        entities:
+          - entity: input_number.ranr_standin_value
+      - type: entities
+        title: Flat neighbour - status
+        entities:
+          - entity: sensor.ranr_fresh_standin_status
+            name: Freshness state
+
+      # --- Bubble Card pop-up (opens on #ranr-spike-popup; Back and the X close it)
+      # Pop-up first, then its content, inside a vertical-stack (Bubble Card's documented shape).
+      # Content is flat: no glass inside the pop-up (no glass-in-glass), solid #1c1c1c, radius 12.
+      - type: vertical-stack
+        cards:
+          - type: custom:bubble-card
+            card_type: pop-up
+            hash: '#ranr-spike-popup'
+            name: Glass spike popup
+            icon: mdi:flask-outline
+            bg_opacity: 78
+            bg_blur: 26
+            # Best-effort selectors for this Bubble Card release; the spike records which ones took effect.
+            styles: |
+              .bubble-pop-up-container {
+                background: rgba(22,28,54,.78) !important;
+                border: 1px solid rgba(255,255,255,.14);
+                border-bottom: 0;
+                border-radius: 28px 28px 0 0;
+                backdrop-filter: blur(26px);
+                -webkit-backdrop-filter: blur(26px);
+              }
+          - type: custom:stack-in-card
+            mode: vertical
+            cards:
+              - type: markdown
+                content: >-
+                  **Flat inside.** This content sits in a Stack In Card with solid #1c1c1c surfaces and no
+                  blur. The pop-up behind it is glass; nothing inside it is.
+              - type: entities
+                entities:
+                  - entity: sensor.ranr_fresh_standin_status
+                    name: Freshness state
+                  - entity: input_boolean.ranr_spike_hold_target
+                    name: Hold target
