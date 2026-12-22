@@ -13,3 +13,4 @@ PKG 014-logdirfix pkg-014-logdirfix.sh 015915f7a3af2d10f516e1248474835a522bc571a
 PKG 015-stagep1 pkg-015-stagep1.sh cd2354c55c2bfa4b5c9c2190abb14647585975f59dbbdf0b84c6ddf8ce24ec89
 PKG 016-backup pkg-016-backup.sh ddf0b04c7a481fb458791e4b5080d4a0e96dcbc918be12aae16de516c898efc6
 PKG 017-backupfix pkg-017-backupfix.sh 0eeb448fc01b838bad7b33191dd5a15a95fbe7180a20b53894aea0385a32f559
+PKG 018-backupdiag pkg-018-backupdiag.sh a72145549028517669df6ce5ac6e2f720b8a436fe528aea545a4e5cca8a2ef94
