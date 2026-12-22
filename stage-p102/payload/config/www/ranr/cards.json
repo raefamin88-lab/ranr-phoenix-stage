@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "note": "The three third-party cards the staging dashboard uses. All three are ALREADY registered Lovelace resources on Phoenix (served from /local/community/), so registered:true tells the loader NOT to import them again; it only waits for each element to define itself and reports it. release and sha256 are what verify-cards.sh checks the files against (read from the served files on 22/12). A card without registered:true loads only when release is set (fail-closed). Nothing here is a secret.",
+  "cards": [
+    {
+      "id": "bubble-card",
+      "tag": "bubble-card",
+      "upstream": "github.com/Clooos/Bubble-Card",
+      "asset": "bubble-card.js",
+      "file": "www/community/Bubble-Card/bubble-card.js",
+      "url": "/local/community/Bubble-Card/bubble-card.js",
+      "release": "v3.4.3",
+      "sha256": "51b54894e51624d8a4596a576ad82b084df69cc7c9473aeaa167f255e01fb396",
+      "registered": true
+    },
+    {
+      "id": "button-card",
+      "tag": "button-card",
+      "upstream": "github.com/custom-cards/button-card",
+      "asset": "button-card.js",
+      "file": "www/community/button-card/button-card.js",
+      "url": "/local/community/button-card/button-card.js",
+      "release": "v7.1.1",
+      "sha256": "c0a6266473621edb052170eb4a8793f634c568115e7ec0f9e928a64d3f290521",
+      "registered": true
+    },
+    {
+      "id": "stack-in-card",
+      "tag": "stack-in-card",
+      "upstream": "github.com/custom-cards/stack-in-card",
+      "asset": "stack-in-card.js",
+      "file": "www/community/stack-in-card/stack-in-card.js",
+      "url": "/local/community/stack-in-card/stack-in-card.js",
+      "release": "0.2.0",
+      "sha256": "3eb3c890907277c5e49f0951fff787af700f04c3315be4c0d7ad948e4ef011bd",
+      "registered": true
+    }
+  ]
+}

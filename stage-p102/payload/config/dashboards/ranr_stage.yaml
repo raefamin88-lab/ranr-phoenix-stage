@@ -1,0 +1,316 @@
+# RANR Home - staging dashboard (YAML mode) - Stage P package P-1
+#
+# Hidden from the sidebar, reachable at /ranr-stage. Holds NO real house data: the only real entity it
+# reads is sun.sun (tests that real states render); everything else is the stand-in feed and harmless
+# helpers. selftest.sh enforces this with an entity allow-list.
+#
+# View 1 "proof"  - core cards + RANR cards only. Proves: dashboard delivered and renders (exit 1),
+#                   module registered + version footer (exit 2), freshness mechanism visible (exit 3).
+# View 2 "spike"  - the glass spike (exit 8). Uses the three third-party cards that are already registered on Phoenix.
+#
+# Glass tokens: GLASS-TOKENS.md (frozen mockup head 01a89f9, revised 23/12 to glass-lite: no blur). Do not invent new ones.
+title: RANR staging
+# Card colours for the dark glass view, the same in the phone's light and dark mode (Raef, 23/12). Not a theme: nothing
+# is installed. These are Home Assistant's own dark values, set only on the cards that sit inside this wrapper. EVERY core
+# card on the spike view must be inside it, or it turns white in light mode. The same list is in the pop-up's styles.
+button_card_templates:
+  ranr_flat:
+    show_name: false
+    show_icon: false
+    show_state: false
+    show_label: false
+    tap_action:
+      action: none
+    hold_action:
+      action: none
+    styles:
+      card:
+        - padding: 0
+        - background: none
+        - border: none
+        - box-shadow: none
+        - overflow: visible
+        - --card-background-color: '#1c1c1c'
+        - --ha-card-background: '#1c1c1c'
+        - --primary-text-color: '#e1e1e1'
+        - --secondary-text-color: '#9b9b9b'
+        - --disabled-text-color: '#6f6f6f'
+        - --divider-color: 'rgba(225,225,225,.12)'
+        - --ha-card-border-color: 'rgba(225,225,225,.12)'
+        - --primary-background-color: '#111111'
+        - --secondary-background-color: '#282828'
+        - --ha-color-text-primary: '#ffffff'
+        - --ha-color-text-secondary: '#cccccc'
+        - --ha-color-surface-default: '#202020'
+        - --ha-color-form-background: '#363636'
+        - --ha-color-fill-neutral-quiet-resting: '#141414'
+        - --ha-color-border-neutral-quiet: '#5e5e5e'
+        - --ha-color-on-neutral-quiet: '#b1b1b1'
+      grid:
+        - grid-template-areas: '"c"'
+        - grid-template-columns: minmax(0, 1fr)
+      custom_fields:
+        c:
+          - justify-self: stretch
+          - text-align: left
+          - white-space: normal
+views:
+  # ===================================================================== view 1: proof
+  - title: Proof
+    path: proof
+    icon: mdi:check-decagram-outline
+    cards:
+      - type: markdown
+        content: >-
+          **Stage P · package P-1 · proof view.**
+          Server time {{ now().strftime('%d/%m/%Y %H:%M') }} (HA's own clock).
+          Sun is **{{ states('sun.sun') }}**.
+          If you can read this, the YAML dashboard was delivered and renders.
+
+      - type: entities
+        title: A real state renders
+        entities:
+          - entity: sun.sun
+            name: Sun
+
+      - type: entities
+        title: Freshness mechanism (stand-in feed)
+        show_header_toggle: false
+        entities:
+          - entity: sensor.ranr_fresh_standin_status
+            name: State
+          - type: attribute
+            entity: sensor.ranr_fresh_standin_status
+            attribute: last_report
+            name: Last report stored (DD/MM)
+          - type: attribute
+            entity: sensor.ranr_fresh_standin_status
+            attribute: age_min
+            name: Age (minutes)
+          - type: attribute
+            entity: sensor.ranr_fresh_standin_status
+            attribute: limit_min
+            name: Limit (minutes)
+          - type: attribute
+            entity: sensor.ranr_fresh_standin_status
+            attribute: last_reported_present
+            name: HA keeps last_reported
+          - entity: input_number.ranr_stamp_standin
+            name: Stored stamp (epoch seconds; 0 = never)
+          - entity: sensor.ranr_standin_feed
+            name: Stand-in value (unavailable = No feed)
+          - entity: input_boolean.ranr_standin_available
+            name: Stand-in available
+          - entity: input_number.ranr_stamp_boot
+            name: Last HA start (boot stamp, epoch seconds)
+          - type: attribute
+            entity: sensor.ranr_fresh_standin_status
+            attribute: source_last_reported
+            name: Evidence - source last_reported
+          - type: attribute
+            entity: sensor.ranr_fresh_standin_status
+            attribute: source_last_changed
+            name: Evidence - source last_changed
+          - type: attribute
+            entity: sensor.ranr_fresh_standin_status
+            attribute: last_report_exact
+            name: Evidence - stored stamp (exact)
+
+      - type: horizontal-stack
+        cards:
+          - type: button
+            name: Report
+            icon: mdi:radar
+            tap_action:
+              action: perform-action
+              perform_action: script.ranr_standin_report
+          - type: button
+            name: New value
+            icon: mdi:numeric-positive-1
+            tap_action:
+              action: perform-action
+              perform_action: script.ranr_standin_change
+      - type: horizontal-stack
+        cards:
+          - type: button
+            name: Available
+            icon: mdi:link
+            tap_action:
+              action: perform-action
+              perform_action: script.ranr_standin_available_on
+          - type: button
+            name: Unavailable
+            icon: mdi:link-off
+            tap_action:
+              action: perform-action
+              perform_action: script.ranr_standin_available_off
+
+      - type: custom:ranr-version-footer
+        expect_version: P-1.0.2
+
+  # ===================================================================== view 2: glass spike
+  - title: Glass spike
+    path: spike
+    icon: mdi:flask-outline
+    # decoration behind the translucent fill (there is no blur any more; the colours stay as they were)
+    # QUOTED on purpose: unquoted, YAML reads ' #05070f' as a comment and Home Assistant got only 'linear-gradient(160deg,'
+    # (P-1.0.0 shipped it unquoted, so the spike had no gradient and the glass had nothing to blur).
+    background: 'linear-gradient(160deg, #05070f 0%, #0f1a3a 48%, #24124a 100%) fixed'
+    cards:
+      - type: custom:ranr-version-footer
+        expect_version: P-1.0.2
+
+      - type: custom:ranr-viewport-probe
+
+      - type: custom:button-card
+        template: ranr_flat
+        custom_fields:
+          c:
+            card:
+              type: markdown
+              content: >-
+                **Glass spike.** Pass criteria and how to read the results: SPIKE-CHECKLIST.md in the package.
+                The three tiles below use the locked tokens: fill rgba(255,255,255,.08), edge
+                rgba(255,255,255,.14), no blur (glass-lite), radius 20px.
+
+
+      # --- Button Card glass tile: tap opens the Bubble pop-up
+      - type: custom:button-card
+        name: Open popup
+        icon: mdi:flask-outline
+        show_state: false
+        layout: icon_name              # icon beside the name: a 72 px tile, not a 190 px one (Button Card's default icon is 40% of the width)
+        size: 28px
+        tap_action:
+          action: navigate
+          navigation_path: '#ranr-spike-popup'
+        styles:
+          card:
+            - background: rgba(255,255,255,.08)
+            - border: 1px solid rgba(255,255,255,.14)
+            - border-radius: 20px
+            - min-height: 72px
+            - color: '#F2F5F9'
+          icon:
+            - color: '#F2F5F9'
+          name:
+            - font-size: 16px
+            - font-weight: 500
+
+      # --- Button Card glass tile with the built-in hold + confirmation (the fallback if 0.8 s is not settable)
+      - type: custom:button-card
+        entity: input_boolean.ranr_spike_hold_target
+        name: Hold (confirm dialog)
+        icon: mdi:gesture-tap-hold
+        show_state: true
+        layout: icon_name_state
+        size: 28px
+        tap_action:
+          action: none
+        hold_action:
+          action: toggle
+          confirmation:
+            text: Hold confirmed. Toggle the harmless test helper?
+        styles:
+          card:
+            - background: rgba(255,255,255,.08)
+            - border: 1px solid rgba(255,255,255,.14)
+            - border-radius: 20px
+            - min-height: 72px
+            - color: '#F2F5F9'
+        state:
+          - value: 'off'
+            styles:
+              icon:
+                - color: '#9DC3E6'
+
+      # --- our own 0.8 s hold (built on pointer events, no third-party code)
+      - type: custom:ranr-hold-probe
+        name: Hold 0.8 s (RANR probe)
+        hold_ms: 800
+        entity: input_boolean.ranr_spike_hold_target
+
+      # --- the real mix: flat core cards beside the glass (Duet's proof (a)); a calendar joins in S2c
+      - type: custom:button-card
+        template: ranr_flat
+        custom_fields:
+          c:
+            card:
+              type: history-graph
+              title: Flat neighbour - stand-in history
+              hours_to_show: 6
+              entities:
+                - entity: input_number.ranr_standin_value
+      - type: custom:button-card
+        template: ranr_flat
+        custom_fields:
+          c:
+            card:
+              type: entities
+              title: Flat neighbour - status
+              entities:
+                - entity: sensor.ranr_fresh_standin_status
+                  name: Freshness state
+
+
+      # --- Bubble Card pop-up (opens on #ranr-spike-popup; Back and the X close it)
+      # STANDALONE format (Bubble Card v3.2.0 and later; the installed release is v3.4.3): the pop-up card
+      # carries its content in `cards:`; there is no vertical-stack wrapper. This block is exactly what Bubble
+      # Card's own migration code produces from the P-1.0.0 pop-up (tests/popup_migration_test.py re-runs
+      # that code against the served bubble-card.js and compares); changed afterwards: `styles`, and bg_blur to 0.
+      # Content is flat: no glass inside the pop-up (no glass-in-glass), solid #1c1c1c, radius 12.
+      # `:host` pins the dim layer behind the sheet (it was grey in light mode and near-black in dark mode).
+      - type: custom:bubble-card
+        card_type: pop-up
+        hash: '#ranr-spike-popup'
+        name: Glass spike popup
+        icon: mdi:flask-outline
+        bg_blur: 0                     # glass-lite (Raef, 23/12): no blur
+        # The sheet's ONE fill, edge and top corners come from Bubble's documented CSS variables (all three are
+        # read by bubble-card.js v3.4.3: --bubble-pop-up-main-background-color, --bubble-pop-up-border,
+        # --bubble-pop-up-border-radius). P-1.0.0 styled `.bubble-pop-up-container` instead: that put a second
+        # translucent layer on top of the theme's own background layer, and its radius never took effect.
+        styles: |
+          :host {
+            --bubble-backdrop-background-color: rgba(17,17,17,.8);
+          }
+          .bubble-pop-up {
+            --bubble-pop-up-main-background-color: rgba(22,28,54,.78);
+            --bubble-pop-up-border: 1px solid rgba(255,255,255,.14);
+            --bubble-pop-up-border-radius: 28px;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            --card-background-color: #1c1c1c;
+            --ha-card-background: #1c1c1c;
+            --primary-text-color: #e1e1e1;
+            --secondary-text-color: #9b9b9b;
+            --disabled-text-color: #6f6f6f;
+            --divider-color: rgba(225,225,225,.12);
+            --ha-card-border-color: rgba(225,225,225,.12);
+            --primary-background-color: #111111;
+            --secondary-background-color: #282828;
+            --ha-color-text-primary: #ffffff;
+            --ha-color-text-secondary: #cccccc;
+            --ha-color-surface-default: #202020;
+            --ha-color-form-background: #363636;
+            --ha-color-fill-neutral-quiet-resting: #141414;
+            --ha-color-border-neutral-quiet: #5e5e5e;
+            --ha-color-on-neutral-quiet: #b1b1b1;
+          }
+        cards:
+          - type: custom:stack-in-card
+            mode: vertical
+            cards:
+              - type: markdown
+                content: >-
+                  **Flat inside.** This content sits in a Stack In Card with solid #1c1c1c surfaces and no
+                  blur. The pop-up behind it is glass; nothing inside it is.
+              - type: entities
+                entities:
+                  - entity: sensor.ranr_fresh_standin_status
+                    name: Freshness state
+                  - entity: input_boolean.ranr_spike_hold_target
+                    name: Hold target
+            grid_options:
+              columns: 12
+              rows: auto

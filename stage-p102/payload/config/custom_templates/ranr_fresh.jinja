@@ -1,0 +1,46 @@
+{#- RANR Home - Stage P package P-1 - freshness macros.
+    One status sensor per unit calls these, so a unit is a few lines (S0a), not a 60-line copy.
+    Usage in a template sensor:
+        state: "{% from 'ranr_fresh.jinja' import status %}{{ status('sensor.some_source', 'input_number.ranr_stamp_x', 120) }}"
+    The stamp is the stored epoch-seconds helper written by the freshness_stamp blueprint (0 = never).
+    The boot stamp is written at every HA start. Four states: Live / Stale / No feed / Error.
+    Error = the mechanism cannot be trusted: limit missing, stamp unreadable, no boot stamp, or a stamp more
+    than 5 minutes in the FUTURE (a clock fault would otherwise read Live for days).
+    No feed = the source is unavailable/unknown, or it has never reported. Never a number, never Live on doubt. -#}
+
+{% macro status(source, stamp, limit_min, boot='input_number.ranr_stamp_boot') -%}
+{%- set limit = limit_min | float(none) -%}
+{%- set ts = states(stamp) | float(0) -%}
+{%- set b = states(boot) | float(0) -%}
+{%- if limit is none or states(stamp) in ['unavailable', 'unknown'] or b < 946684800 or ts > now().timestamp() + 300 -%}Error
+{%- elif states(source) in ['unavailable', 'unknown'] -%}No feed
+{%- elif ts < 946684800 -%}No feed
+{%- elif (now().timestamp() - ts) > (limit * 60) -%}Stale
+{%- else -%}Live
+{%- endif -%}
+{%- endmacro %}
+
+{# "DD/MM HH:MM" of the last stored report, or 'never' #}
+{% macro last_report(stamp, fmt='%d/%m %H:%M') -%}
+{%- set ts = states(stamp) | float(0) -%}
+{{- ts | timestamp_custom(fmt, true) if ts >= 946684800 else 'never' -}}
+{%- endmacro %}
+
+{# when it turned/turns Stale, or '' if it never reported #}
+{% macro stale_since(stamp, limit_min, fmt='%d/%m %H:%M') -%}
+{%- set ts = states(stamp) | float(0) -%}
+{%- set limit = limit_min | float(none) -%}
+{{- (ts + limit * 60) | timestamp_custom(fmt, true) if ts >= 946684800 and limit is not none else '' -}}
+{%- endmacro %}
+
+{# minutes since the last stored report, or '' #}
+{% macro age_min(stamp) -%}
+{%- set ts = states(stamp) | float(0) -%}
+{{- ((now().timestamp() - ts) / 60) | round(1) if ts >= 946684800 else '' -}}
+{%- endmacro %}
+
+{# 'DD/MM HH:MM:SS' of a stored epoch value (boot stamp etc.), or 'unknown' #}
+{% macro when(stamp) -%}
+{%- set v = states(stamp) | float(0) -%}
+{{- v | timestamp_custom('%d/%m %H:%M:%S', true) if v >= 946684800 else 'unknown' -}}
+{%- endmacro %}
