@@ -11,6 +11,11 @@ PULLER_STATUS="$HOME/puller/status.txt"
 
 puller_report() {
   local pkg="$1" result="$2" sha="${3:--}"
+  # HARD CAP (22 Dec, pkg-016 lesson): the helper input_text max is 255
+  # chars and HA silently REJECTS an over-length set_value - pkg-016's
+  # ~330-char report posted "successfully" and never landed. Keep the
+  # whole composed value under 240: pkg + report + sha + framing.
+  result="${result:0:185}"
   local msg="$pkg $result sha=${sha:0:8} $(date '+%d/%m %H:%M')"
   local posted="no" verified="unverified" attempt
   for attempt in 1 2 3; do
