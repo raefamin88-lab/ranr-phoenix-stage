@@ -1,0 +1,104 @@
+# RANR Home - Stage P package P-1 - freshness stamp (generalises to every unit in S0a)
+#
+# Stores the time of the last REAL report from a source as a VALUE (epoch seconds) in an input_number helper.
+# (An input_number is used rather than an input_datetime: its default is 0 = "never reported", an
+# input_datetime defaults to today at midnight, which looks like a real report. Epoch seconds also
+# remove any time-zone or daylight-saving question.)
+# The value is never derived from Home Assistant's own state records at read time (a restart rebuilds
+# those): after a restart the helper is restored, so a feed that was dead before the restart is still
+# old after it. Restore data is dumped every 15 min and on a clean stop, so a restored value can only
+# be OLDER than the truth: the failure direction is "reads Stale", never "reads Live".
+#
+# THE WRITE PATH (A2). Home Assistant does not let an automation listen to its `state_reported` event
+# (it refuses: "Can't listen to state_reported in event trigger"), so a same-value re-report cannot be
+# caught by an event. Two paths instead:
+#   changed  - a state trigger: the source changed its state or any attribute. Stamp = now.
+#   poll     - every minute: read the source's own `last_reported` (HA updates it on EVERY write, same
+#              value or not). If it is newer than the stored stamp AND newer than the boot stamp, stamp
+#              it with that time. This is what catches a steady value that keeps reporting.
+# The BOOT GUARD is what makes the poll restart-proof: at start-up HA re-creates every restored
+# entity with last_reported = start-up time, which would make a dead feed look freshly reported.
+# `boot_helper` holds the time of the last HA start (written by ranr_fresh_boot at the start event);
+# a last_reported at or before it is a restore, not a report, and is ignored. If the boot helper is
+# missing or unreadable the poll writes nothing (fail closed).
+#
+# What never counts as a report: the first appearance of an entity (no previous state); a value of
+# unavailable / unknown / none / empty.
+# Write rate (A3): the poll writes at most once a minute; the state path is capped by min_gap_s.
+# Exclude the stamp helpers (input_number.ranr_stamp_*) from the recorder (the package does).
+blueprint:
+  name: RANR freshness stamp
+  description: Stores the last real report time of a source in an input_number helper (epoch seconds).
+  domain: automation
+  author: RANR (Claude Code, Stage P package P-1)
+  input:
+    source_entity:
+      name: Source entity (the feed that reports)
+      selector:
+        entity: {}
+    stamp_helper:
+      name: Stamp helper (input_number holding epoch seconds; 0 = never reported)
+      selector:
+        entity:
+          domain: input_number
+    boot_helper:
+      name: Boot helper (input_number written at every HA start, epoch seconds)
+      default: input_number.ranr_stamp_boot
+      selector:
+        entity:
+          domain: input_number
+    min_gap_s:
+      name: Minimum seconds between stamp writes on the state path
+      default: 60
+      selector:
+        number:
+          min: 1
+          max: 3600
+          mode: box
+
+mode: queued
+max: 10
+max_exceeded: silent
+
+variables:
+  src: !input source_entity
+  stamp: !input stamp_helper
+  boot: !input boot_helper
+  gap: !input min_gap_s
+  cur: "{{ states(src) }}"
+  # whole seconds; 0 means "absent"
+  lr: >-
+    {% set so = expand(src) | first | default(none) %}
+    {{ so.last_reported.timestamp() | int(0) if so is not none and so.last_reported is not none else 0 }}
+  stamp_ts: "{{ states(stamp) | float(0) | int(0) }}"
+  boot_ts: "{{ states(boot) | float(0) | int(0) }}"
+
+triggers:
+  - trigger: state
+    entity_id: !input source_entity
+    id: changed
+  - trigger: time_pattern
+    minutes: "/1"
+    id: poll
+
+conditions:
+  - condition: template
+    alias: There is a real report to stamp
+    value_template: >-
+      {{ cur | lower not in ['unavailable', 'unknown', 'none', '']
+         and (
+           (trigger.id == 'changed'
+             and trigger.from_state is not none
+             and (stamp_ts < 946684800 or (now().timestamp() - stamp_ts) >= (gap | int(60))))
+           or
+           (trigger.id == 'poll'
+             and lr > 0 and boot_ts >= 946684800
+             and lr > boot_ts and lr > stamp_ts)
+         ) }}
+
+actions:
+  - action: input_number.set_value
+    target:
+      entity_id: !input stamp_helper
+    data:
+      value: "{{ now().timestamp() | int if trigger.id == 'changed' else lr }}"
