@@ -37,13 +37,20 @@ puller_report() {
     if [ -f "$cand" ]; then tok=$(cat "$cand"); break; fi
   done
   if [ -n "$tok" ]; then
-    local val
-    val=$(curl -fsS "http://127.0.0.1:8123/api/states/input_text.claude_last_answer" \
-      -H "Authorization: Bearer $tok" 2>/dev/null | grep -o '"state": *"[^"]*"' | head -1)
-    case "$val" in
-      *"$pkg"*) verified="readback-ok" ;;
-      *) verified="readback-mismatch" ;;
-    esac
+    # VERIFY-FIX (23 Dec, pkg-020): the first read-back raced the
+    # webhook automation (no settle delay) and could false-mismatch;
+    # pkg-019's write never landed at all. Settle, retry, and require
+    # BOTH the package id and its sha in the helper before calling it ok.
+    local val try
+    verified="readback-mismatch"
+    for try in 1 2 3; do
+      sleep 5
+      val=$(curl -fsS "http://127.0.0.1:8123/api/states/input_text.claude_last_answer" \
+        -H "Authorization: Bearer $tok" 2>/dev/null | grep -o '"state": *"[^"]*"' | head -1)
+      case "$val" in
+        *"$pkg"*"${sha:0:8}"*) verified="readback-ok"; break ;;
+      esac
+    done
   fi
   printf 'last_run=%s\npackage=%s\nresult=%s\nsha=%s\nposted=%s\nverified=%s\n' \
     "$(date '+%Y-%m-%d %H:%M:%S')" "$pkg" "$result" "$sha" "$posted" "$verified" > "$PULLER_STATUS"
