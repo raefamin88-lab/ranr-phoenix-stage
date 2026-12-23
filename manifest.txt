@@ -30,3 +30,4 @@ PKG 028-stages1 pkg-028-stages1.sh dfc4a4849bf6d966bcdc085bc1360a4f956b8ed3b5d13
 PKG 032-stages1b pkg-032-stages1b.sh 146b520e5d4a46b0fe128efc37f1033c0a592a40eeaf2afff69274f91ba4a7b2
 PKG 033-s1finish pkg-033-s1finish.sh 5a3bd7f68357ff55c983cf4e9698ecb876db0b673571c39866d1870fcf6a4415
 PKG 034-apkclean pkg-034-apkclean.sh 33d8c9b2b4952b8cce162e281c562e69132634987d11b917d4dfdc5bbe4cff4d
+PKG 035-logline pkg-035-logline.sh fff07da034cb9319bd4c1f3dbb2ebfe9ee88e77be691e4a7ce4928804c062da8
