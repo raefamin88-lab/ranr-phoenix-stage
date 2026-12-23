@@ -6,3 +6,10 @@ Fix for pkg-024: the battery status feed. Replaces one Home Assistant template f
 nothing in Zigbee2MQTT and restarts nothing; after its report run the action
 `homeassistant.reload_custom_templates`. Undo, inside the Debian guest:
 `/opt/havenv312/bin/python /opt/stage-s0afix/install.py --config /opt/haconfig --rollback`
+
+## pkg-028-stages1
+RANR Home S1: places the Phase 1 pieces that are missing (two dashboard card files, two template macro files,
+one python_script, one fire danger integration) and reports. Changes one line of the S0a freshness file.
+Restarts nothing; Home Assistant is restarted afterwards by hand. Third-party files and their licences are
+listed at the top of the script. Undo, inside the Debian guest:
+`/opt/havenv312/bin/python /opt/stage-s1/install.py --config /opt/haconfig --rollback`
