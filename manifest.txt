@@ -26,3 +26,4 @@ PKG 029-z2mgaps2 pkg-029-z2mgaps2.sh fd6fbbeade7b467e7d90512a788ae90ec19405a18eb
 PKG 030-z2mgaps3 pkg-030-z2mgaps3.sh 79005766fc4b549a3c1a9713f46c9a75444c800dee688c82fcf32e1fc9695599
 PKG 031-avail120 pkg-031-avail120.sh 67a8f18fb3d3907842994ee9a7f32b7c7bbeebb770c4c742f04c57ba06b5ba78
 PKG 028-stages1 pkg-028-stages1.sh dfc4a4849bf6d966bcdc085bc1360a4f956b8ed3b5d13301cabec89ac1eebab0
+PKG 032-stages1b pkg-032-stages1b.sh 146b520e5d4a46b0fe128efc37f1033c0a592a40eeaf2afff69274f91ba4a7b2

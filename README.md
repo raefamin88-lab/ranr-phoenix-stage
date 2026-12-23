@@ -13,3 +13,11 @@ one python_script, one fire danger integration) and reports. Changes one line of
 Restarts nothing; Home Assistant is restarted afterwards by hand. Third-party files and their licences are
 listed at the top of the script. Undo, inside the Debian guest:
 `/opt/havenv312/bin/python /opt/stage-s1/install.py --config /opt/haconfig --rollback`
+
+## pkg-032-stages1b
+Replaces pkg-028-stages1, which refused itself and changed nothing.
+RANR Home S1: places the Phase 1 pieces that are missing (two dashboard card files, two template macro files,
+one python_script, one fire danger integration) and reports. Changes one line of the S0a freshness file.
+Restarts nothing; Home Assistant is restarted afterwards by hand. Third-party files and their licences are
+listed at the top of the script. Undo, inside the Debian guest:
+`/opt/havenv312/bin/python /opt/stage-s1/install.py --config /opt/haconfig --rollback`
