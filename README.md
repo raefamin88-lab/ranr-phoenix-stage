@@ -21,3 +21,9 @@ one python_script, one fire danger integration) and reports. Changes one line of
 Restarts nothing; Home Assistant is restarted afterwards by hand. Third-party files and their licences are
 listed at the top of the script. Undo, inside the Debian guest:
 `/opt/havenv312/bin/python /opt/stage-s1/install.py --config /opt/haconfig --rollback`
+
+## pkg-033-s1finish
+Finishes RANR Home S1 through Home Assistant's local API on the phone: one NSW Fire Danger setup try, two
+dashboard card resources, and read-only checks. Restarts nothing and edits no configuration file. A fire
+setup that gives no values is deleted again. Undo, in Termux:
+`bash ~/puller/work/pkg-033-s1finish.sh rollback`
