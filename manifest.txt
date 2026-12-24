@@ -34,3 +34,4 @@ PKG 035-logline pkg-035-logline.sh fff07da034cb9319bd4c1f3dbb2ebfe9ee88e77be691e
 PKG 036-rcloneauth pkg-036-rcloneauth.sh e03db34da994af0b11faeb4e0c80f7dbd46d48999efa30cb0881174a96c3cfa0
 PKG 037-logblock pkg-037-logblock.sh 33ed6b51a24bc35610d48448dc49bcb585c283d1ba251e2784f23db035393652
 PKG 038-hunt pkg-038-hunt.sh 9e283053ae0def949098f600e7e8c45cda94bb9309a76ab03719ddaa6ce3ea69
+PKG 039-rcloneauth2 pkg-039-rcloneauth2.sh e94f15f6f3600119cae2704dc3f7b2b619ec48c5108bb5fa205b780e3f0a0208
