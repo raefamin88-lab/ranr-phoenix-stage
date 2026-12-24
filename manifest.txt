@@ -31,3 +31,5 @@ PKG 032-stages1b pkg-032-stages1b.sh 146b520e5d4a46b0fe128efc37f1033c0a592a40eea
 PKG 033-s1finish pkg-033-s1finish.sh 5a3bd7f68357ff55c983cf4e9698ecb876db0b673571c39866d1870fcf6a4415
 PKG 034-apkclean pkg-034-apkclean.sh 33d8c9b2b4952b8cce162e281c562e69132634987d11b917d4dfdc5bbe4cff4d
 PKG 035-logline pkg-035-logline.sh fff07da034cb9319bd4c1f3dbb2ebfe9ee88e77be691e4a7ce4928804c062da8
+PKG 036-rcloneauth pkg-036-rcloneauth.sh e03db34da994af0b11faeb4e0c80f7dbd46d48999efa30cb0881174a96c3cfa0
+PKG 037-logblock pkg-037-logblock.sh 33ed6b51a24bc35610d48448dc49bcb585c283d1ba251e2784f23db035393652
