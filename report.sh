@@ -9,6 +9,17 @@
 PULLER_WEBHOOK="http://127.0.0.1:8123/api/webhook/ranr_puller_06d71d3a61f1c27e14a2376b"
 PULLER_STATUS="$HOME/puller/status.txt"
 
+# JSON-ESCAPE (24 Dec, pkg-043): a quote or backslash in a report made the
+# posted body invalid and the report was lost. Control characters become
+# spaces; backslash and quote are escaped.
+puller_json() {
+  local s="$1" b='\' q='"'
+  s="${s//[[:cntrl:]]/ }"
+  s="${s//"$b"/"$b$b"}"
+  s="${s//"$q"/"$b$q"}"
+  printf '%s' "$s"
+}
+
 puller_report() {
   local pkg="$1" result="$2" sha="${3:--}"
   # HARD CAP (22 Dec, pkg-016 lesson): the helper input_text max is 255
@@ -18,9 +29,10 @@ puller_report() {
   result="${result:0:185}"
   local msg="$pkg $result sha=${sha:0:8} $(date '+%d/%m %H:%M')"
   local posted="no" verified="unverified" attempt
+  local body="{\"package\":\"$(puller_json "$pkg")\",\"report\":\"$(puller_json "$result sha=${sha:0:8}")\"}"
   for attempt in 1 2 3; do
     if curl -fsS -X POST "$PULLER_WEBHOOK" -H 'Content-Type: application/json' \
-      -d "{\"package\":\"$pkg\",\"report\":\"$result sha=${sha:0:8}\"}" >/dev/null 2>&1; then
+      -d "$body" >/dev/null 2>&1; then
       posted="yes"
       break
     fi
@@ -46,7 +58,7 @@ puller_report() {
     for try in 1 2 3; do
       sleep 5
       val=$(curl -fsS "http://127.0.0.1:8123/api/states/input_text.claude_last_answer" \
-        -H "Authorization: Bearer $tok" 2>/dev/null | grep -o '"state": *"[^"]*"' | head -1)
+        -H "Authorization: Bearer $tok" 2>/dev/null | grep -o '"state": *"\(\\.\|[^"\\]\)*"' | head -1)
       case "$val" in
         *"$pkg"*"${sha:0:8}"*) verified="readback-ok"; break ;;
       esac

@@ -36,3 +36,5 @@ PKG 037-logblock pkg-037-logblock.sh 33ed6b51a24bc35610d48448dc49bcb585c283d1ba2
 PKG 038-hunt pkg-038-hunt.sh 9e283053ae0def949098f600e7e8c45cda94bb9309a76ab03719ddaa6ce3ea69
 PKG 039-rcloneauth2 pkg-039-rcloneauth2.sh e94f15f6f3600119cae2704dc3f7b2b619ec48c5108bb5fa205b780e3f0a0208
 PKG 040-s0b pkg-040-s0b.sh 8b27026b88834a0706e01b3b85a6cce8090f2ca7118bc7dfa10aa7f8fa0d91e1
+PKG 043-reportjson pkg-043-reportjson.sh daf5ae7da8265b991e7eacaaf95bbd9ad250336db73aefda36bea5dfc39c7db1
+PKG 044-drive pkg-044-drive.sh 8ce469d5d515c778aa7e49dc1e3c24066135073caaa66f548b67b2811ac6086c
