@@ -27,3 +27,8 @@ Finishes RANR Home S1 through Home Assistant's local API on the phone: one NSW F
 dashboard card resources, and read-only checks. Restarts nothing and edits no configuration file. A fire
 setup that gives no values is deleted again. Undo, in Termux:
 `bash ~/puller/work/pkg-033-s1finish.sh rollback`
+
+## pkg-040-s0b
+RANR Home S0b: registers Fire and Bins. Places one Home Assistant package and one template file, reloads them
+(no restart), checks each readout against its source and takes itself out again if one does not match.
+Undo, in Termux: `bash ~/puller/work/pkg-040-s0b.sh rollback`
