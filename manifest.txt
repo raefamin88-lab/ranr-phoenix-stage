@@ -33,3 +33,4 @@ PKG 034-apkclean pkg-034-apkclean.sh 33d8c9b2b4952b8cce162e281c562e69132634987d1
 PKG 035-logline pkg-035-logline.sh fff07da034cb9319bd4c1f3dbb2ebfe9ee88e77be691e4a7ce4928804c062da8
 PKG 036-rcloneauth pkg-036-rcloneauth.sh e03db34da994af0b11faeb4e0c80f7dbd46d48999efa30cb0881174a96c3cfa0
 PKG 037-logblock pkg-037-logblock.sh 33ed6b51a24bc35610d48448dc49bcb585c283d1ba251e2784f23db035393652
+PKG 038-hunt pkg-038-hunt.sh 9e283053ae0def949098f600e7e8c45cda94bb9309a76ab03719ddaa6ce3ea69
