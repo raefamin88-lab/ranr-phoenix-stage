@@ -59,3 +59,6 @@ Installs NOTHING and reports STOP: tuya-local is not in this house's Marketplace
 
 ## 061-s6 (25/12, not yet reviewed by Duet)
 Installs nothing and reports OK nothing to install: all five are present, unverified or unused.
+
+## 052r4-hideblank (25/12, not yet reviewed by Duet)
+Opens on ranr-home, keeps ranr-stage out of the sidebar, and restarts Home Assistant once by day (the restart the earlier packages owe; the puller does not restart by itself). Expected line: HIDE OK LOGERR=0 default=ranr-home stage=hidden others=same. Undo: run it with the word rollback.
