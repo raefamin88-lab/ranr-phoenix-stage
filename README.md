@@ -41,3 +41,6 @@ not there it changes nothing and reports what is there. Undo, in Termux:
 
 ## 055-s2b (25/12, not yet reviewed by Duet)
 RANR Home House tab, and rooms filed from the accepted name draft. Needs S2a landed. No restart by itself: restart by day, then run check. Screen tests: layout passed in a test copy; taps not proven (see the package header).
+
+## 056-s2c (25/12, not yet reviewed by Duet)
+RANR Home Today tab. No restart by itself: restart by day, then run check. Screen tests: layout passed in a test copy; taps and Stop all not proven in a browser (see the package header).
