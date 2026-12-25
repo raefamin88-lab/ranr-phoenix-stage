@@ -62,3 +62,6 @@ Installs nothing and reports OK nothing to install: all five are present, unveri
 
 ## 052r4-hideblank (25/12, not yet reviewed by Duet)
 Opens on ranr-home, keeps ranr-stage out of the sidebar, and restarts Home Assistant once by day (the restart the earlier packages owe; the puller does not restart by itself). Expected line: HIDE OK LOGERR=0 default=ranr-home stage=hidden others=same. Undo: run it with the word rollback.
+
+## 057-s2d (25/12, not yet reviewed by Duet)
+GATED on package 048. RANR Home Money and Me tabs. While the three money feeds are missing it reports STOP and changes nothing. The puller runs an id once, so after 048 lands it must be run by hand or published under a new id.
