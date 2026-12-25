@@ -65,3 +65,6 @@ Opens on ranr-home, keeps ranr-stage out of the sidebar, and restarts Home Assis
 
 ## 057-s2d (25/12, not yet reviewed by Duet)
 GATED on package 048. RANR Home Money and Me tabs. While the three money feeds are missing it reports STOP and changes nothing. The puller runs an id once, so after 048 lands it must be run by hand or published under a new id.
+
+## 060r2-s5 (25/12, not yet reviewed by Duet)
+S5 rev 2. Adds make-all/tuya-local as a custom Marketplace source and installs, idle, the release the Marketplace then reports (written in the result line). localtuya and smartthinq are already installed; mini-climate card has no screen. Tested against a stand-in Marketplace only.
