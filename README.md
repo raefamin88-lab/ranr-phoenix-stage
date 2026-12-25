@@ -53,3 +53,6 @@ Installs six behaviour add-ons idle, at the releases written inside: browser_mod
 
 ## 059-s4 (25/12, not yet reviewed by Duet)
 Installs one energy add-on idle: utility_meter_evolved. Five others are left out (present, unused or waiting on a feed).
+
+## 060-s5 (25/12, not yet reviewed by Duet)
+Installs NOTHING and reports STOP: tuya-local is not in this house's Marketplace list so no release is written; the other three are present or unused. S5 is therefore not finished.
