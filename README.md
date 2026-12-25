@@ -44,3 +44,6 @@ RANR Home House tab, and rooms filed from the accepted name draft. Needs S2a lan
 
 ## 056-s2c (25/12, not yet reviewed by Duet)
 RANR Home Today tab. No restart by itself: restart by day, then run check. Screen tests: layout passed in a test copy; taps and Stop all not proven in a browser (see the package header).
+
+## 054-rainfence (25/12, not yet reviewed by Duet)
+Keeps HA's Cast off the three night-sound speakers with an allow list of the other devices. Day only. No restart by itself: restart by day with night sounds off, then run check. Accepted effect: HA's bedtime and wake-up scripts stop reaching those speakers.
