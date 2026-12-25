@@ -272,10 +272,15 @@ fenced, whoever their members are.
 
 It changes the Cast entry only, through HA's own options flow. Nothing disconnects until HA restarts, and that restart
 is a separate step: do it with the Bedroom rain off, because HA closes its link to the speaker as it goes down.
+
+--check reads only what its verdict needs: the Cast entry in .storage, the one speaker's state, and HA's log. It is OK
+when the list is the intended three, no Cast errors are logged, and HA shows the speaker as `restored` (HA no longer
+provides it; a speaker that is merely offline does not count).
 """
 import json
 import pathlib
 import time
+import urllib.error
 
 from common import Refused, diag, fp, load_json, log_errors, run, save_json, stamp
 
@@ -409,17 +414,68 @@ def install(args, cfg: pathlib.Path, ha) -> str:
             "restart OWED (rain off), then check")
 
 
+def read(what: str, fn):
+    """One read check cannot do without. A failure says which one, by type only."""
+    try:
+        return fn()
+    except Refused:
+        raise
+    except Exception as e:
+        raise Refused(f"check could not read {what} ({type(e).__name__})")
+
+
+def speaker_attributes(ha) -> dict:
+    try:
+        return ha.get(f"/api/states/{SPEAKER}")["attributes"]
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+        return {}                                         # HA has no state for it at all: that is not `restored`
+
+
+def old_reads(ha, cfg: pathlib.Path, entry_id: str) -> None:
+    """DIAG only: try what the first check also read, to name its 26/12 JSONDecodeError. Never changes the verdict.
+
+    The options flow is opened and closed without saving. Only sizes and positions are printed, never content.
+    """
+    for name, fn in (("record", lambda: load_json(cfg / RECORD, {})),
+                     ("options", lambda: read_options(ha, entry_id)),
+                     ("registry", lambda: cast_devices(ha)),
+                     ("states-all", ha.states)):
+        try:
+            fn()
+            diag("old-read", name, "ok")
+        except Exception as e:
+            where = (f"len {len(e.doc)} pos {e.pos}",) if isinstance(e, json.JSONDecodeError) else ()
+            diag("old-read", name, type(e).__name__, *where)
+
+
 def check(args, cfg: pathlib.Path, ha) -> str:
-    entry = entry_of(cfg)
-    listed = read_options(ha, entry["entry_id"])["uuid"]
-    devices = cast_devices(ha)
-    logerr = log_errors(ha, load_json(cfg / RECORD, {}).get("at", 0), LOG_WORDS)
+    entry = read("the Cast entry", lambda: entry_of(cfg))
+    listed = read("the Cast entry", lambda: entry["data"]["uuid"])
     kind = shape(listed)
-    verdict = {"four": "NOT-FENCED", "other": "DRIFT"}.get(kind) or ("OK" if logerr == "0" else "BAD")
-    # after the restart a fenced speaker reads unavailable: HA holds no link to it
-    state = ha.states().get(SPEAKER, {})
-    closed = state.get("state") == "unavailable" or state.get("attributes", {}).get("restored")
-    return f"CHECK {verdict} LOGERR={logerr} {seen(listed, devices)} ha-link={'closed' if closed else 'open'}"
+    attributes = read("the speaker state", lambda: speaker_attributes(ha))
+    closed = attributes.get("restored") is True
+    try:
+        record = load_json(cfg / RECORD, {})
+        since, undo = record.get("at", 0), shape(record.get("previous", {}).get("uuid", [])) == "four"
+    except Exception as e:
+        since, undo = 0, False                            # no time to count from: every Cast error counts
+        diag("record", type(e).__name__)
+    logerr = log_errors(ha, since, LOG_WORDS)
+    if kind == "three":
+        counted = seen(listed, {})                        # the three are known single speakers: no registry needed
+    else:
+        try:
+            counted = seen(listed, cast_devices(ha))
+        except Exception as e:
+            diag("registry", type(e).__name__)
+            counted = seen(listed, {}).rsplit("=", 1)[0] + "=?"
+    verdict = ({"four": "NOT-FENCED", "other": "DRIFT"}.get(kind)
+               or ("BAD" if logerr != "0" else "OK" if closed else "OPEN"))
+    old_reads(ha, cfg, entry["entry_id"])
+    bad_undo = "; rollback-record=BAD" if kind == "three" and not undo else ""
+    return f"CHECK {verdict} LOGERR={logerr} {counted} ha-link={'closed' if closed else 'open'}{bad_undo}"
 
 
 def rollback(args, cfg: pathlib.Path, ha) -> str:

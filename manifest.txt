@@ -65,4 +65,4 @@ PKG 065-mealstoday pkg-065-mealstoday.sh 9029ab3f85000771df0ea4101720d26a0b51d72
 PKG 070-routines-off pkg-070-routines-off.sh fdc199b564acb0d0d2ce35e825582363e291c4350b3921ce894fedb0c70b2145
 PKG 068-s2bfix pkg-068-s2bfix.sh 2c8810d214d67d7f6d4313bcc0e5d616cbd105f61f1717977660e6161b3562e6
 PKG 069-calsync pkg-069-calsync.sh 9000b2149172f585f326ea74207cdf8e671a2be7d38b277fa17ffb6156e74a61
-PKG 076-bedroomfence pkg-076-bedroomfence.sh d89eba7dc585da6efcf586bcbe4405383d899d51f8e6cfd68e679c69de44b922
+PKG 076-bedroomfence pkg-076-bedroomfence.sh 79c233d9cff8801ad895b53781e4b0e1e24bae92a5867347aaf4ad79dd0b00b6
