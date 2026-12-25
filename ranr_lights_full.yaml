@@ -1,0 +1,28 @@
+# RANR: all lights always at 100% (Raef's order, 25 Dec 2026).
+# Any light that is on below full brightness is put back to 100%.
+automation:
+  - alias: "RANR lights always 100"
+    id: ranr_lights_always_100
+    trigger:
+      - platform: state
+        entity_id:
+          - light.bathroom_light_1
+          - light.bathroom_light_2
+          - light.hallway_light
+          - light.kitchen_light_1
+          - light.kitchen_light_2
+          - light.dining_light
+          - light.living_area_light_1
+          - light.living_area_light_2
+          - light.front_door_light
+          - light.back_door_light
+    condition:
+      - condition: template
+        value_template: "{{ trigger.to_state.state == 'on' and trigger.to_state.attributes.brightness is not none and trigger.to_state.attributes.brightness < 255 }}"
+    action:
+      - service: light.turn_on
+        target:
+          entity_id: "{{ trigger.entity_id }}"
+        data:
+          brightness_pct: 100
+    mode: parallel
