@@ -68,3 +68,6 @@ GATED on package 048. RANR Home Money and Me tabs. While the three money feeds a
 
 ## 060r2-s5 (25/12, not yet reviewed by Duet)
 S5 rev 2. Adds make-all/tuya-local as a custom Marketplace source and installs, idle, the release the Marketplace then reports (written in the result line). localtuya and smartthinq are already installed; mini-climate card has no screen. Tested against a stand-in Marketplace only.
+
+## 052r4b-hideblank (25/12, not yet reviewed by Duet)
+Re-check of 052 rev 4 with NO restart: sets ranr-home as the opening page if needed and reads it back. Published because rev 4's result line did not arrive around the 15:33 restart.
