@@ -50,3 +50,6 @@ Keeps HA's Cast off the three night-sound speakers with an allow list of the oth
 
 ## 058-s3 (25/12, not yet reviewed by Duet)
 Installs six behaviour add-ons idle, at the releases written inside: browser_mod, scheduler, adaptive lighting, retry, chime TTS, magic areas. Nothing is configured. Three others are left out (they need AppDaemon or are design only). Restart by day, then run check.
+
+## 059-s4 (25/12, not yet reviewed by Duet)
+Installs one energy add-on idle: utility_meter_evolved. Five others are left out (present, unused or waiting on a feed).
