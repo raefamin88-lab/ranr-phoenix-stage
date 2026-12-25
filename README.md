@@ -32,3 +32,9 @@ setup that gives no values is deleted again. Undo, in Termux:
 RANR Home S0b: registers Fire and Bins. Places one Home Assistant package and one template file, reloads them
 (no restart), checks each readout against its source and takes itself out again if one does not match.
 Undo, in Termux: `bash ~/puller/work/pkg-040-s0b.sh rollback`
+
+## pkg-052r3-hideblank
+052, third try, for dashboards set up in YAML files. Opening page = family-home (HA's own setting); hg-live and
+ranr-v3 get show_in_sidebar: false in their own YAML entry; Home Assistant restarts once, by day. If family-home is
+not there it changes nothing and reports what is there. Undo, in Termux:
+`bash ~/puller/work/pkg-052r3-hideblank.sh rollback`
