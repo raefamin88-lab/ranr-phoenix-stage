@@ -56,3 +56,6 @@ Installs one energy add-on idle: utility_meter_evolved. Five others are left out
 
 ## 060-s5 (25/12, not yet reviewed by Duet)
 Installs NOTHING and reports STOP: tuya-local is not in this house's Marketplace list so no release is written; the other three are present or unused. S5 is therefore not finished.
+
+## 061-s6 (25/12, not yet reviewed by Duet)
+Installs nothing and reports OK nothing to install: all five are present, unverified or unused.
