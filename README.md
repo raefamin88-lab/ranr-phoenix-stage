@@ -38,3 +38,6 @@ Undo, in Termux: `bash ~/puller/work/pkg-040-s0b.sh rollback`
 ranr-v3 get show_in_sidebar: false in their own YAML entry; Home Assistant restarts once, by day. If family-home is
 not there it changes nothing and reports what is there. Undo, in Termux:
 `bash ~/puller/work/pkg-052r3-hideblank.sh rollback`
+
+## 055-s2b (25/12, not yet reviewed by Duet)
+RANR Home House tab, and rooms filed from the accepted name draft. Needs S2a landed. No restart by itself: restart by day, then run check. Screen tests: layout passed in a test copy; taps not proven (see the package header).

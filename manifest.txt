@@ -48,3 +48,4 @@ PKG 051-lockout pkg-051-lockout.sh df838f33786455d98bee01949ddb7fe437d0dc093b571
 PKG 053-wakeonlan pkg-053-wakeonlan.sh 8551f5ac3f1db4b7005a2ea2f786a39409a819d2c1ec17158b6d38445db9638f
 PKG 052-hideblank pkg-052-hideblank.sh 2734bf0a47ef8726218425454546b2e6dfd75e66cb834e770e52f03a00cf1940
 PKG 052r3-hideblank pkg-052r3-hideblank.sh ee84e4ada270567b8b75c90b17ee87670ddeea61746667c0baedd665269a8fbb
+PKG 055-s2b pkg-055-s2b.sh bec29d7ba20fa7ba71668d1369066e88586e7b49ec123e5a12c3ed2ecf2cd6fe
