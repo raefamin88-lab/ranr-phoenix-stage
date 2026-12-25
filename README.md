@@ -47,3 +47,6 @@ RANR Home Today tab. No restart by itself: restart by day, then run check. Scree
 
 ## 054-rainfence (25/12, not yet reviewed by Duet)
 Keeps HA's Cast off the three night-sound speakers with an allow list of the other devices. Day only. No restart by itself: restart by day with night sounds off, then run check. Accepted effect: HA's bedtime and wake-up scripts stop reaching those speakers.
+
+## 058-s3 (25/12, not yet reviewed by Duet)
+Installs six behaviour add-ons idle, at the releases written inside: browser_mod, scheduler, adaptive lighting, retry, chime TTS, magic areas. Nothing is configured. Three others are left out (they need AppDaemon or are design only). Restart by day, then run check.
