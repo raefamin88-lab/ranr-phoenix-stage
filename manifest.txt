@@ -72,3 +72,4 @@ PKG 078-noop pkg-078-noop.sh 9f77636696a2aa7db703e6ecbedcf1ec150bb3e076166792b07
 PKG 077-bedroomfence-record-repair pkg-077-bedroomfence-record-repair.sh 96a5dc72ead1f942d28370fed6d711bd87fb7dc962d62747abb83e4608e7b6f0
 PKG 082-drivetime pkg-082-drivetime.sh 54db826562069a834a11e946ba1e0754b6c001e72ab80d98485f38465f9f5c73
 PKG 067r2-lightsloop pkg-067r2-lightsloop.sh 5328e5c0f51f89bacbcf10767c88f3efc472e99ca80748b6747cd86d9a31b14b
+PKG 048-fmoney pkg-048-fmoney.sh ae6eaa239265519b0e7f20098f6371f10e93ec52713d38b7aab7c33405496adb
