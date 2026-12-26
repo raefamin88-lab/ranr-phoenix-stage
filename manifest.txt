@@ -68,3 +68,4 @@ PKG 069-calsync pkg-069-calsync.sh 9000b2149172f585f326ea74207cdf8e671a2be7d38b2
 PKG 076-bedroomfence pkg-076-bedroomfence.sh 79c233d9cff8801ad895b53781e4b0e1e24bae92a5867347aaf4ad79dd0b00b6
 PKG 080-sshkeys pkg-080-sshkeys.sh 862a68d82915c8015cf2a2451b6f7c1fbe9d83e2e50a3b525b4c08c27d4cb672
 PKG 078-pullerlock pkg-078-pullerlock.sh 06230853a29d64293772c7001286f7b6f2b2f88aef8422e9f43dc5839c8ecea3
+PKG 078-noop pkg-078-noop.sh 9f77636696a2aa7db703e6ecbedcf1ec150bb3e076166792b073d74ed43e7811
