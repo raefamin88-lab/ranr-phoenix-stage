@@ -79,3 +79,4 @@ PKG 079-sshfwd pkg-079-sshfwd.sh 8e4a2c609206998c52ed93d001e486620aee36906adf2ab
 PKG 081-sshaudit pkg-081-sshaudit.sh 1fbd095fddbbb5a4af21d81439a9858e13bd0b56ee3457ec029731cd2a1a4703
 PKG 048r1-fmoneylimit pkg-048r1-fmoneylimit.sh eee65d51fa8e51c1faf3055c95e64a2265cc3a0abd77ba980ba2205b38dffeee
 PKG 062r1-moneyrestrict pkg-062r1-moneyrestrict.sh 369232225664c2457f097c2f99bbba50a4e4773ae7f957b7ebb23b4a365c86e1
+PKG 048r2-fmoneylimit3h pkg-048r2-fmoneylimit3h.sh 0910c67e41eb1828b30a957d4cd247554e0b07d2d2a4a59fc4fa364cd59aa59b
