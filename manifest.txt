@@ -70,3 +70,4 @@ PKG 080-sshkeys pkg-080-sshkeys.sh 862a68d82915c8015cf2a2451b6f7c1fbe9d83e2e50a3
 PKG 078-pullerlock pkg-078-pullerlock.sh 06230853a29d64293772c7001286f7b6f2b2f88aef8422e9f43dc5839c8ecea3
 PKG 078-noop pkg-078-noop.sh 9f77636696a2aa7db703e6ecbedcf1ec150bb3e076166792b073d74ed43e7811
 PKG 077-bedroomfence-record-repair pkg-077-bedroomfence-record-repair.sh 96a5dc72ead1f942d28370fed6d711bd87fb7dc962d62747abb83e4608e7b6f0
+PKG 082-drivetime pkg-082-drivetime.sh 54db826562069a834a11e946ba1e0754b6c001e72ab80d98485f38465f9f5c73
