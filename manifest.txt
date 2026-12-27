@@ -82,3 +82,4 @@ PKG 062r1-moneyrestrict pkg-062r1-moneyrestrict.sh 369232225664c2457f097c2f99bbb
 PKG 048r2-fmoneylimit3h pkg-048r2-fmoneylimit3h.sh 0910c67e41eb1828b30a957d4cd247554e0b07d2d2a4a59fc4fa364cd59aa59b
 PKG 075-choresync pkg-075-choresync.sh b0f32606f8792751a9cbf4318ae7c30c84fcb6718749841f7c05c3256c952a94
 PKG 082r1-driveverify pkg-082r1-driveverify.sh 30bc8d91e9f2e92394a03aa58253d2607764bcf8e19cf288e5abe9cf35ff736b
+PKG 067r3-lightsloop-off pkg-067r3-lightsloop-off.sh bc495814a38f708192e7fc98e427b985a56495bcfdfbe88feedec64dbc397f56
