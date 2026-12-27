@@ -81,3 +81,4 @@ PKG 048r1-fmoneylimit pkg-048r1-fmoneylimit.sh eee65d51fa8e51c1faf3055c95e64a226
 PKG 062r1-moneyrestrict pkg-062r1-moneyrestrict.sh 369232225664c2457f097c2f99bbba50a4e4773ae7f957b7ebb23b4a365c86e1
 PKG 048r2-fmoneylimit3h pkg-048r2-fmoneylimit3h.sh 0910c67e41eb1828b30a957d4cd247554e0b07d2d2a4a59fc4fa364cd59aa59b
 PKG 075-choresync pkg-075-choresync.sh b0f32606f8792751a9cbf4318ae7c30c84fcb6718749841f7c05c3256c952a94
+PKG 082r1-driveverify pkg-082r1-driveverify.sh 30bc8d91e9f2e92394a03aa58253d2607764bcf8e19cf288e5abe9cf35ff736b
